@@ -1,0 +1,437 @@
+#!/usr/bin/env python3
+"""Remove clean git worktrees whose work already landed on the remote.
+
+A linked worktree is removed only when every check passes:
+
+- it is not locked, prunable, broken, or matched by --exclude
+- no process has its working directory inside it, and Orca neither pins it
+  nor has a live terminal in it
+- its git metadata and Orca activity are older than --min-idle-days
+- `git status` reports no changes, including untracked files
+- no pull request for its branch is open
+- its HEAD is contained in origin's default branch, or in the head commit of
+  a merged or closed pull request for its branch
+
+Any failed git, gh, orca, or lsof lookup aborts the run before anything is removed.
+Broken checkouts, including leftover directories that ghq still lists, are
+reported and kept.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import unicodedata
+import time
+from dataclasses import dataclass
+from functools import cached_property
+from pathlib import Path
+
+
+SECONDS_PER_DAY = 24 * 60 * 60
+COMMAND_TIMEOUT_SECONDS = 300
+GITHUB_REMOTE = re.compile(r"github\.com[:/](?P<slug>[^/]+/[^/]+?)(?:\.git)?/?$")
+# Never let git or gh wait for interactive credentials inside the scheduled job.
+NON_INTERACTIVE_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GH_PROMPT_DISABLED": "1"}
+
+
+@dataclass(frozen=True)
+class Worktree:
+    path: str
+    main_repo: str
+    git_dir: str
+    head: str
+    branch: str | None
+    locked: bool
+    prunable: bool
+
+
+@dataclass(frozen=True)
+class OrcaWorktree:
+    pinned: bool
+    live_terminals: int
+    last_activity_epoch: float | None
+
+
+@dataclass(frozen=True)
+class Decision:
+    worktree: Worktree
+    remove: bool
+    reason: str
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Remove clean, idle linked worktrees whose commits are already in the "
+            "default branch or in a merged or closed pull request."
+        )
+    )
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="remove matching worktrees; otherwise only print the candidates",
+    )
+    parser.add_argument(
+        "--repo",
+        action="append",
+        type=Path,
+        help="main repository to inspect (repeatable; default: every `ghq list` repository)",
+    )
+    parser.add_argument(
+        "--exclude",
+        action="append",
+        default=[],
+        metavar="GLOB",
+        help="keep worktrees whose absolute path matches this glob (repeatable)",
+    )
+    parser.add_argument(
+        "--min-idle-days",
+        type=int,
+        default=2,
+        help="keep worktrees active within this many days (default: 2)",
+    )
+    parser.add_argument(
+        "--now-epoch",
+        type=float,
+        help="override the current epoch for deterministic checks",
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="also print the reason for every kept worktree",
+    )
+    return parser.parse_args()
+
+
+def fail(message: str) -> None:
+    raise RuntimeError(message)
+
+
+def normalize_path(raw_path: str | Path) -> str:
+    return unicodedata.normalize("NFC", os.path.realpath(raw_path))
+
+
+def is_within(target: str, parent: str) -> bool:
+    return target == parent or target.startswith(parent.rstrip("/") + "/")
+
+
+def run(command: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=COMMAND_TIMEOUT_SECONDS,
+            env=NON_INTERACTIVE_ENV,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        fail(f"failed to run {' '.join(command)}: {error}")
+    if check and result.returncode != 0:
+        fail(f"{' '.join(command)} exited {result.returncode}: {result.stderr.strip()}")
+    return result
+
+
+def git(repo: str, *args: str) -> str:
+    return run(["git", "-C", repo, *args]).stdout.strip()
+
+
+def discover_main_repos(requested: list[Path] | None) -> list[str]:
+    if requested:
+        candidates = [str(path) for path in requested]
+    else:
+        candidates = run(["ghq", "list", "--full-path"]).stdout.splitlines()
+
+    main_repos: set[str] = set()
+    for candidate in candidates:
+        result = run(
+            ["git", "-C", candidate, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            check=bool(requested),
+        )
+        if result.returncode != 0:
+            # ghq also lists leftover directories of removed worktrees; report them
+            # instead of letting one broken checkout block every other repository.
+            print(f"SKIP not-a-git-checkout {candidate}: {result.stderr.strip()}")
+            continue
+        common_dir = Path(result.stdout.strip())
+        if common_dir.name != ".git":
+            print(f"SKIP bare-or-unusual-git-dir {candidate}")
+            continue
+        main_repos.add(normalize_path(common_dir.parent))
+    return sorted(main_repos)
+
+
+def list_worktrees(main_repo: str) -> list[Worktree]:
+    output = git(main_repo, "-c", "core.quotePath=false", "worktree", "list", "--porcelain")
+    worktrees: list[Worktree] = []
+    for block in output.split("\n\n"):
+        fields: dict[str, str] = {}
+        for line in block.splitlines():
+            key, _, value = line.partition(" ")
+            fields[key] = value
+        if "worktree" not in fields or "bare" in fields:
+            continue
+        path = normalize_path(fields["worktree"])
+        if path == main_repo:
+            continue
+        prunable = "prunable" in fields
+        branch_ref = fields.get("branch")
+        git_dir = ""
+        if not prunable:
+            result = run(
+                ["git", "-C", path, "rev-parse", "--path-format=absolute", "--git-dir"],
+                check=False,
+            )
+            if result.returncode == 0:
+                git_dir = result.stdout.strip()
+            else:
+                # A registered worktree whose .git file is broken is kept, never removed.
+                print(f"SKIP broken-checkout {path}: {result.stderr.strip()}")
+        worktrees.append(
+            Worktree(
+                path=path,
+                main_repo=main_repo,
+                git_dir=git_dir,
+                head=fields.get("HEAD", ""),
+                branch=branch_ref.removeprefix("refs/heads/") if branch_ref else None,
+                locked="locked" in fields,
+                prunable=prunable,
+            )
+        )
+    return worktrees
+
+
+def read_orca_worktrees() -> dict[str, OrcaWorktree]:
+    # A machine without Orca has no Orca-managed worktrees to protect.
+    if shutil.which("orca") is None:
+        return {}
+    payload = json.loads(run(["orca", "worktree", "ps", "--json"]).stdout)
+    if payload.get("ok") is not True:
+        fail(f"orca worktree ps failed: {payload}")
+    states: dict[str, OrcaWorktree] = {}
+    for entry in payload["result"]["worktrees"]:
+        last_activity_ms = entry.get("lastActivityAt")
+        states[normalize_path(entry["path"])] = OrcaWorktree(
+            pinned=entry.get("isPinned") is True,
+            live_terminals=int(entry.get("liveTerminalCount") or 0),
+            last_activity_epoch=None if last_activity_ms is None else last_activity_ms / 1000,
+        )
+    return states
+
+
+def read_process_cwds() -> list[str]:
+    output = run(["lsof", "-a", "-u", str(os.getuid()), "-d", "cwd", "-Fn"]).stdout
+    return sorted(
+        {normalize_path(line[1:]) for line in output.splitlines() if line.startswith("n/")}
+    )
+
+
+def last_git_activity_epoch(worktree: Worktree) -> float:
+    latest = 0.0
+    for name in ("index", "HEAD", "logs/HEAD"):
+        metadata_file = Path(worktree.git_dir) / name
+        if metadata_file.exists():
+            latest = max(latest, metadata_file.stat().st_mtime)
+    return latest
+
+
+def is_clean(worktree: Worktree) -> bool:
+    # --no-optional-locks keeps status from refreshing the index, so this job's
+    # own check does not make the worktree look recently active on the next run.
+    status = git(worktree.path, "--no-optional-locks", "status", "--porcelain")
+    return status == ""
+
+
+def is_ancestor(repo: str, commit: str, target: str) -> bool:
+    """Return False also when git cannot compare, such as for a missing object."""
+    result = run(["git", "-C", repo, "merge-base", "--is-ancestor", commit, target], check=False)
+    return result.returncode == 0
+
+
+class RepoContext:
+    """Remote facts for one main repository, looked up only when a worktree needs them."""
+
+    def __init__(self, main_repo: str) -> None:
+        self.main_repo = main_repo
+
+    @cached_property
+    def default_branch(self) -> str | None:
+        """Fetched `origin/<default>`; None when origin/HEAD is not configured."""
+        result = run(
+            ["git", "-C", self.main_repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+            check=False,
+        )
+        if result.returncode != 0:
+            return None
+        remote_branch = result.stdout.strip()
+        git(self.main_repo, "fetch", "--quiet", "origin", remote_branch.removeprefix("origin/"))
+        return remote_branch
+
+    @cached_property
+    def github_slug(self) -> str | None:
+        # Read the configured URL, not `remote get-url`, which applies insteadOf rewrites.
+        result = run(["git", "-C", self.main_repo, "config", "--get", "remote.origin.url"], check=False)
+        match = GITHUB_REMOTE.search(result.stdout.strip()) if result.returncode == 0 else None
+        return match.group("slug") if match else None
+
+    def pull_requests(self, branch: str) -> list[dict[str, object]]:
+        if self.github_slug is None:
+            return []
+        output = run(
+            ["gh", "pr", "list", "-R", self.github_slug, "--head", branch, "--state", "all",
+             "--limit", "50", "--json", "number,state,headRefOid"]
+        ).stdout
+        return json.loads(output)
+
+
+def landed_reason(worktree: Worktree, context: RepoContext) -> str | None:
+    pull_requests = [] if worktree.branch is None else context.pull_requests(worktree.branch)
+    if any(pr["state"] == "OPEN" for pr in pull_requests):
+        return None
+    default_branch = context.default_branch
+    if default_branch is not None and is_ancestor(worktree.main_repo, worktree.head, default_branch):
+        return f"in-{default_branch}"
+    for pr in pull_requests:
+        head_oid = str(pr["headRefOid"])
+        if worktree.head == head_oid or is_ancestor(worktree.main_repo, worktree.head, head_oid):
+            return f"pr-{pr['number']}-{str(pr['state']).lower()}"
+    return None
+
+
+def in_use_reason(
+    worktree: Worktree, orca: dict[str, OrcaWorktree], cwds: list[str]
+) -> str | None:
+    if any(is_within(cwd, worktree.path) for cwd in cwds):
+        return "process-cwd"
+    state = orca.get(worktree.path)
+    if state is not None and state.pinned:
+        return "orca-pinned"
+    if state is not None and state.live_terminals > 0:
+        return "orca-live-terminal"
+    return None
+
+
+def decide(
+    worktree: Worktree,
+    context: RepoContext,
+    args: argparse.Namespace,
+    orca: dict[str, OrcaWorktree],
+    cwds: list[str],
+    cutoff_epoch: float,
+) -> Decision:
+    def keep(reason: str) -> Decision:
+        return Decision(worktree, False, reason)
+
+    if worktree.prunable:
+        return keep("prunable")
+    if not worktree.git_dir:
+        return keep("broken-checkout")
+    if worktree.locked:
+        return keep("locked")
+    if any(fnmatch.fnmatch(worktree.path, pattern) for pattern in args.exclude):
+        return keep("excluded")
+    in_use = in_use_reason(worktree, orca, cwds)
+    if in_use is not None:
+        return keep(in_use)
+    activity = last_git_activity_epoch(worktree)
+    orca_state = orca.get(worktree.path)
+    if orca_state is not None and orca_state.last_activity_epoch is not None:
+        activity = max(activity, orca_state.last_activity_epoch)
+    if activity > cutoff_epoch:
+        return keep("recently-active")
+    if not is_clean(worktree):
+        return keep("uncommitted-changes")
+    reason = landed_reason(worktree, context)
+    if reason is None:
+        return keep("not-landed")
+    return Decision(worktree, True, reason)
+
+
+def remove(worktree: Worktree, orca: dict[str, OrcaWorktree]) -> None:
+    if worktree.path in orca:
+        # Orca must deregister its own worktrees; it also deletes a local branch it
+        # can prove is merged.
+        payload = json.loads(
+            run(["orca", "worktree", "rm", "--worktree", f"path:{worktree.path}", "--json"]).stdout
+        )
+        if payload.get("ok") is not True:
+            fail(f"orca worktree rm failed for {worktree.path}: {payload}")
+        return
+    # Without --force, git refuses to remove a worktree that became dirty.
+    git(worktree.main_repo, "worktree", "remove", worktree.path)
+
+
+def main() -> int:
+    args = parse_args()
+    if args.min_idle_days < 0:
+        fail("--min-idle-days must be zero or greater")
+    now_epoch = args.now_epoch if args.now_epoch is not None else time.time()
+    cutoff_epoch = now_epoch - args.min_idle_days * SECONDS_PER_DAY
+
+    main_repos = discover_main_repos(args.repo)
+    worktrees = [worktree for repo in main_repos for worktree in list_worktrees(repo)]
+    orca = read_orca_worktrees()
+    cwds = read_process_cwds()
+    contexts = {repo: RepoContext(repo) for repo in main_repos}
+
+    decisions = [
+        decide(worktree, contexts[worktree.main_repo], args, orca, cwds, cutoff_epoch)
+        for worktree in worktrees
+    ]
+    kept_paths = set(main_repos) | {d.worktree.path for d in decisions if not d.remove}
+    candidates: list[Decision] = []
+    for decision in decisions:
+        if not decision.remove:
+            if args.verbose:
+                print(f"KEEP {decision.reason} {decision.worktree.path}")
+            continue
+        path = decision.worktree.path
+        if any(kept != path and is_within(kept, path) for kept in kept_paths):
+            print(f"KEEP contains-kept-worktree {path}")
+            kept_paths.add(path)
+            continue
+        print(f"CANDIDATE {decision.reason} {path}")
+        candidates.append(decision)
+
+    if not args.apply:
+        print(f"DRY-RUN candidates={len(candidates)} inspected={len(worktrees)}")
+        return 0
+
+    # Collection can take minutes, so re-read live usage before deleting anything.
+    orca = read_orca_worktrees()
+    cwds = read_process_cwds()
+    removed = 0
+    failed = 0
+    for decision in sorted(candidates, key=lambda d: d.worktree.path.count("/"), reverse=True):
+        worktree = decision.worktree
+        in_use = in_use_reason(worktree, orca, cwds)
+        if in_use is not None:
+            print(f"KEEP-UPDATED {in_use} {worktree.path}")
+            continue
+        try:
+            remove(worktree, orca)
+        except RuntimeError as error:
+            failed += 1
+            print(f"FAILED {worktree.path}: {error}", file=sys.stderr)
+            continue
+        removed += 1
+        print(f"REMOVED {decision.reason} {worktree.path}")
+
+    for repo in main_repos:
+        git(repo, "worktree", "prune")
+    print(f"APPLIED removed={removed} failed={failed} inspected={len(worktrees)}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, RuntimeError, json.JSONDecodeError, KeyError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        sys.exit(1)

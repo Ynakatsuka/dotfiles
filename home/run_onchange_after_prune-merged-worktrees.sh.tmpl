@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Reload the daily merged-worktree cleanup job whenever its definition changes.
+#
+# launch-agent: {{ include "private_Library/private_LaunchAgents/com.dotfiles.prune-merged-worktrees.plist.tmpl" | sha256sum }}
+
+set -euo pipefail
+
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  exit 0
+fi
+
+readonly JOB_LABEL="com.dotfiles.prune-merged-worktrees"
+readonly JOB_PLIST="${HOME}/Library/LaunchAgents/${JOB_LABEL}.plist"
+
+plutil -lint "${JOB_PLIST}" >/dev/null
+
+launch_domain="gui/$(id -u)"
+if launchctl print "${launch_domain}/${JOB_LABEL}" >/dev/null 2>&1; then
+  launchctl bootout "${launch_domain}/${JOB_LABEL}"
+fi
+launchctl bootstrap "${launch_domain}" "${JOB_PLIST}"
+
+echo "Loaded ${JOB_LABEL}."
