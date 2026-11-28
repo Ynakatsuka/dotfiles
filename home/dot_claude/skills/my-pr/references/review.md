@@ -112,8 +112,8 @@ Use the absolute review Markdown path printed by the runner. Give the execution 
 - disables nested agents, hooks, shell, web, browser, apps, plugins, and configured MCP servers, and uses a read-only sandbox
 - derives the artifact root from the required context-file argument, so reviewer processes do not need to inherit `MY_PR_ARTIFACT_DIR`
 - stores stdout/stderr under that artifact root instead of streaming token-heavy output to the parent tool
-- requires JSON Schema output with matching SHA-256 receipts and an unpredictable nonce disclosed only after the final diff boundary
-- exits non-zero on missing input, oversized prompt, Codex failure, incomplete status, or receipt mismatch
+- requires JSON Schema output whose receipt repeats the 12-digit SHA-256 prefixes of the context and diff, which identify the review target, and a random 12-digit nonce disclosed only after the final diff boundary, which shows Codex received the input through its end; it does not prove every line was reviewed
+- exits non-zero on missing input, oversized prompt, Codex failure, incomplete status, or receipt mismatch; a mismatch prints each differing field with its expected and actual values
 
 If the runner exits non-zero, Codex lacks quota, the generated prompt is oversized, the receipt does not match, or Codex returns incomplete output, stop before integration. Do not replace Codex with Claude/local review without explicit user approval.
 

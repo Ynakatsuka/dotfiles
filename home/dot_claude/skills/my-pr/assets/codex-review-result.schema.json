@@ -7,8 +7,8 @@
     "reviewer",
     "chunk_id",
     "chunk_count",
-    "context_sha256",
-    "diff_sha256",
+    "context_sha256_prefix",
+    "diff_sha256_prefix",
     "end_nonce",
     "saw_context_end",
     "saw_diff_end",
@@ -31,17 +31,17 @@
       "type": "integer",
       "minimum": 1
     },
-    "context_sha256": {
+    "context_sha256_prefix": {
       "type": "string",
-      "pattern": "^[a-f0-9]{64}$"
+      "pattern": "^[a-f0-9]{12}$"
     },
-    "diff_sha256": {
+    "diff_sha256_prefix": {
       "type": "string",
-      "pattern": "^[a-f0-9]{64}$"
+      "pattern": "^[a-f0-9]{12}$"
     },
     "end_nonce": {
       "type": "string",
-      "pattern": "^[a-f0-9]{64}$"
+      "pattern": "^[a-f0-9]{12}$"
     },
     "saw_context_end": {
       "type": "boolean"

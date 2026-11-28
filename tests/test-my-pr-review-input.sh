@@ -295,14 +295,14 @@ chunk_id=${receipt#* chunk_id=}
 chunk_id=${chunk_id%% *}
 chunk_count=${receipt#* chunk_count=}
 chunk_count=${chunk_count%% *}
-context_sha=${receipt#* context_sha256=}
+context_sha=${receipt#* context_sha256_prefix=}
 context_sha=${context_sha%% *}
-diff_sha=${receipt#* diff_sha256=}
+diff_sha=${receipt#* diff_sha256_prefix=}
 diff_sha=${diff_sha%% *}
 end_nonce=${receipt#* end_nonce=}
 end_nonce=${end_nonce%% *}
 if [[ "${FAKE_BAD_RECEIPT:-0}" == "1" ]]; then
-  diff_sha=0000000000000000000000000000000000000000000000000000000000000000
+  diff_sha=000000000000
 fi
 
 if [[ "${FAKE_SHORT_MARKDOWN:-0}" == "1" ]]; then
@@ -340,8 +340,8 @@ jq -n \
     reviewer: $reviewer,
     chunk_id: $chunk_id,
     chunk_count: $chunk_count,
-    context_sha256: $context_sha,
-    diff_sha256: $diff_sha,
+    context_sha256_prefix: $context_sha,
+    diff_sha256_prefix: $diff_sha,
     end_nonce: $end_nonce,
     saw_context_end: true,
     saw_diff_end: true,
@@ -402,6 +402,10 @@ test_runner() {
     /bin/bash "$runner_script" reviewer-c full 1 "$prompt_file" "$context_file" "$diff_file" \
     >"$tmp_dir/reviewer-c-output.txt"
   assert_file_contains "$tmp_dir/reviewer-c-args.txt" 'model="gpt-6.2-sol"'
+  local diff_sha_prefix
+  diff_sha_prefix=$({ sha256sum "$diff_file" 2>/dev/null || shasum -a 256 "$diff_file"; } | cut -c 1-12)
+  grep -Eq "^MY_PR_END_RECEIPT reviewer=C chunk_id=full chunk_count=1 context_sha256_prefix=[a-f0-9]{12} diff_sha256_prefix=${diff_sha_prefix} end_nonce=[a-f0-9]{12} saw_context_end=true saw_diff_end=true\$" \
+    "$tmp_dir/reviewer-c-input.md" || fail "end receipt does not carry 12-digit prefixes and nonce"
   assert_file_contains "$tmp_dir/reviewer-c-args.txt" 'model_reasoning_effort="medium"'
   awk '/^<review_input_contract>/{exit} {print}' "$tmp_dir/reviewer-c-input.md" >"$tmp_dir/reviewer-c-instructions.md"
   assert_file_not_contains "$tmp_dir/reviewer-c-instructions.md" '<simplify_output_contract>'
@@ -435,6 +439,8 @@ test_runner() {
     fail "bad receipt unexpectedly succeeded"
   fi
   assert_file_contains "$tmp_dir/bad-receipt-error.txt" "receipt or status is invalid"
+  assert_file_contains "$tmp_dir/bad-receipt-error.txt" "field=diff_sha256_prefix expected=\"$diff_sha_prefix\" actual=\"000000000000\""
+  assert_file_not_contains "$tmp_dir/bad-receipt-error.txt" "field=context_sha256_prefix"
 
   mkdir -p "$artifact_dir/reviewer-results/reviewer-c/stale"
   cp "$artifact_dir/reviewer-results/reviewer-c/full/result.json" \
@@ -468,6 +474,7 @@ test_runner() {
     fail "incomplete reviewer status unexpectedly succeeded"
   fi
   assert_file_contains "$tmp_dir/incomplete-error.txt" "receipt or status is invalid"
+  assert_file_contains "$tmp_dir/incomplete-error.txt" 'field=status expected="COMPLETE" actual="REVIEW_INCOMPLETE"'
 
   if MY_PR_CODEX_BIN="$fake_codex" \
     FAKE_ARGS="$tmp_dir/missing-args.txt" \

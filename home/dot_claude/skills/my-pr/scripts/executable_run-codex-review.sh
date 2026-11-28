@@ -75,23 +75,18 @@ sha256_file() {
   return 1
 }
 
-sha256_stdin() {
-  if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 | awk '{print $1}'
-    return
-  fi
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum | awk '{print $1}'
-    return
-  fi
-  echo "ERROR: neither shasum nor sha256sum is available" >&2
-  return 1
-}
-
 context_sha=$(sha256_file "$context_file")
 diff_sha=$(sha256_file "$diff_file")
-boundary="MY_PR_INPUT_${context_sha%${context_sha#????????????}}_${diff_sha%${diff_sha#????????????}}"
-end_nonce=$(printf '%s' "$$:$RANDOM:$RANDOM:$(date +%s)" | sha256_stdin)
+# The model copies receipt values back by hand and has mangled 64-digit hashes,
+# so the receipt carries 12-digit hash prefixes and a 48-bit nonce instead.
+context_sha_prefix=${context_sha%${context_sha#????????????}}
+diff_sha_prefix=${diff_sha%${diff_sha#????????????}}
+boundary="MY_PR_INPUT_${context_sha_prefix}_${diff_sha_prefix}"
+end_nonce=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+if [[ ! "$end_nonce" =~ ^[a-f0-9]{12}$ ]]; then
+  echo "ERROR: failed to generate a 12-digit end nonce from /dev/urandom: $end_nonce" >&2
+  exit 1
+fi
 for input_file in "$prompt_file" "$context_file" "$diff_file"; do
   if grep -Fq "$boundary" "$input_file"; then
     echo "ERROR: generated review boundary already exists in input: $input_file" >&2
@@ -165,8 +160,8 @@ EOF
   printf '\n</%s-pr-context>\n\n<%s-review-diff>\n' "$boundary" "$boundary"
   cat "$diff_file"
   printf '\n</%s-review-diff>\n' "$boundary"
-  printf 'MY_PR_END_RECEIPT reviewer=%s chunk_id=%s chunk_count=%s context_sha256=%s diff_sha256=%s end_nonce=%s saw_context_end=true saw_diff_end=true\n' \
-    "$reviewer" "$chunk_id" "$chunk_count" "$context_sha" "$diff_sha" "$end_nonce"
+  printf 'MY_PR_END_RECEIPT reviewer=%s chunk_id=%s chunk_count=%s context_sha256_prefix=%s diff_sha256_prefix=%s end_nonce=%s saw_context_end=true saw_diff_end=true\n' \
+    "$reviewer" "$chunk_id" "$chunk_count" "$context_sha_prefix" "$diff_sha_prefix" "$end_nonce"
 } >"$input_prompt"
 
 prompt_bytes=$(wc -c <"$input_prompt" | tr -d ' ')
@@ -219,25 +214,41 @@ if [[ ! -s "$result_json" ]]; then
   exit 1
 fi
 
-if ! jq -e \
+expected_receipt=$(jq -n \
   --arg reviewer "$reviewer" \
   --arg chunk_id "$chunk_id" \
   --argjson chunk_count "$chunk_count" \
-  --arg context_sha "$context_sha" \
-  --arg diff_sha "$diff_sha" \
-  --arg end_nonce "$end_nonce" '
-    .status == "COMPLETE" and
-    .reviewer == $reviewer and
-    .chunk_id == $chunk_id and
-    .chunk_count == $chunk_count and
-    .context_sha256 == $context_sha and
-    .diff_sha256 == $diff_sha and
-    .end_nonce == $end_nonce and
-    .saw_context_end == true and
-    .saw_diff_end == true and
-    (.review_markdown | type == "string" and length > 0)
-  ' "$result_json" >/dev/null; then
-  echo "ERROR: Codex reviewer receipt or status is invalid: $result_json" >&2
+  --arg context_sha_prefix "$context_sha_prefix" \
+  --arg diff_sha_prefix "$diff_sha_prefix" \
+  --arg end_nonce "$end_nonce" '{
+    status: "COMPLETE",
+    reviewer: $reviewer,
+    chunk_id: $chunk_id,
+    chunk_count: $chunk_count,
+    context_sha256_prefix: $context_sha_prefix,
+    diff_sha256_prefix: $diff_sha_prefix,
+    end_nonce: $end_nonce,
+    saw_context_end: true,
+    saw_diff_end: true
+  }')
+if ! receipt_mismatches=$(jq -r --argjson expected "$expected_receipt" '
+    . as $result
+    | $expected | to_entries[]
+    | select($result[.key] != .value)
+    | "  field=\(.key) expected=\(.value | tojson) actual=\($result[.key] | tojson)"
+  ' "$result_json"); then
+  echo "ERROR: Codex reviewer result is not a JSON object: $result_json" >&2
+  exit 1
+fi
+if [[ -n "$receipt_mismatches" ]]; then
+  {
+    echo "ERROR: Codex reviewer receipt or status is invalid: reviewer=$reviewer chunk=$chunk_id result=$result_json"
+    printf '%s\n' "$receipt_mismatches"
+  } >&2
+  exit 1
+fi
+if ! jq -e '.review_markdown | type == "string" and length > 0' "$result_json" >/dev/null; then
+  echo "ERROR: Codex reviewer review_markdown is missing or empty: $result_json" >&2
   exit 1
 fi
 
