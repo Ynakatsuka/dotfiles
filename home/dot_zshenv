@@ -36,7 +36,9 @@ fi
 # the whole command line. Keep bash-like behavior: an unmatched glob is passed
 # through literally (NULL_GLOB would turn `ls nope*` into `ls` and `grep x *.ts`
 # into a stdin read), and `echo ====` is not a `=cmd` lookup. Set here so that
-# `zsh -c` also gets it; human shells have no CLAUDECODE and are unchanged.
-if [[ -n "$CLAUDECODE" ]]; then
+# `zsh -c` also gets it. CLAUDECODE is not forwarded over SSH, so also match the
+# non-interactive shell that sshd starts for `ssh host cmd`; SHLVL 1 excludes
+# scripts launched from within an SSH session. Interactive shells are unchanged.
+if [[ -n "$CLAUDECODE" || ( -n "$SSH_CONNECTION" && "$SHLVL" -eq 1 && ! -o interactive ) ]]; then
   unsetopt NOMATCH EQUALS
 fi
