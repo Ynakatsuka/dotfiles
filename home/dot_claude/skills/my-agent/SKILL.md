@@ -41,7 +41,7 @@ Treat the first argument as a provider only when it is exactly `codex`, `gemini`
 codex exec "<PROMPT>" </dev/null
 ```
 
-`codex exec` reads stdin whenever stdin is not a terminal, so always redirect it. For Chrome operation, Computer Use, or Slack posts, use `codex-task` as the Claude instructions require instead. For long prompts, image input, resume, and model override, read `references/codex.md`.
+`codex exec` reads stdin whenever stdin is not a terminal, so always redirect it. For Chrome operation, Computer Use, or Slack access, use `codex-task` as the agent instructions require instead. For long prompts, image input, resume, and model override, read `references/codex.md`.
 
 ## Gemini
 

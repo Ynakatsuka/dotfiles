@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run one Codex task non-interactively for another agent, for work that needs
 # Codex's own tools: its Chrome plugin, Computer Use, or Slack app. Claude
-# Code routes these tasks here. Playbooks in ../share/codex-task/playbooks
+# Code and Antigravity CLI route these tasks here. Playbooks in ../share/codex-task/playbooks
 # give Codex the tool names and steps for each kind of task, so it can start
 # without searching for them.
 #
@@ -23,7 +23,7 @@ configuration. Give the exact target and content in the task, including the
 absolute path of any file to attach.
 
 --use adds a playbook with the tools and steps for one kind of task:
-  slack         drafts, posts, threads, scheduled posts, and file uploads
+  slack         reading, drafts, posts, threads, scheduled posts, and file uploads
   computer-use  macOS desktop apps through Computer Use
   chrome        the user's Chrome through the Chrome plugin
 
