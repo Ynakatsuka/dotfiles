@@ -59,7 +59,7 @@ Always edit in the ghq repo, never in `~/`.
 | `home/dot_local/bin/executable_{bulk-read,code-write}` | `BULK_READ_MODEL`, `CODE_WRITE_MODEL` | `"gpt-6-luna"` | Cheaper delegated reader and writer models. |
 | `home/dot_claude/skills/my-pr/` | Reviewer C `-c 'model=...'` in `run-codex-review.sh` | `"gpt-6.2-sol"` | Pinned review model; my-pr's review reference and `test-my-pr-review-input.sh` repeat it. |
 | `home/dot_claude/agents/my-pr-reviewer.md`, my-pr `run-claude-review.sh` | `model:`, `--model` | `opus` | Claude reviewer alias. |
-| `home/dot_claude/skills/my-japanese-editor/` | `ANTIGRAVITY_MODEL` and `ANTIGRAVITY_EFFORT` in `rewrite_with_antigravity.py` and its Antigravity reference | `gemini-3.8-flash-medium` | Antigravity model pinned by a tested workflow. Choose replacements from `agy models`; keep the effort matching the model suffix. |
+| `home/dot_claude/skills/my-japanese-editor/` | `ANTIGRAVITY_MODEL` and `ANTIGRAVITY_EFFORT` in `rewrite_with_antigravity.py` and its Antigravity reference | `gemini-4-hydrogen-medium` | Antigravity model pinned by a tested workflow. Choose replacements from `agy models`; keep the effort matching the model suffix. |
 
 Do NOT modify model IDs that appear inside skill examples
 (e.g., `home/dot_claude/skills/my-agent/SKILL.md`). Those are illustrative only.
@@ -168,16 +168,18 @@ the failure and stop before proposing or applying an update.
    version did not change as expected.
 10. **Apply approved model edits.** Edit the ghq repo with the Edit tool. Change
    one field per edit.
-11. **Update and run the tests for edited config.** Tests in `scripts/` assert
-   managed defaults, so a model edit is incomplete until they match. For each
-   edited file and old value, list the tests that read the file or pin the
+11. **Update and run the tests for edited config.** Repository tests assert
+   managed defaults, so a model edit is incomplete until they match. Tests live
+   in `tests/`, in skill `tests/` directories, and in `*.test.mjs` files. For
+   each edited file and old value, list the tests that read the file or pin the
    value, then update only assertions of the managed default in the same change:
    ```bash
-   rg -l -F -e '<edited file path>' -e '<old value>' scripts/
+   rg -l -F -e '<edited file name>' -e '<old value>' -g '**/tests/**' -g '*.test.mjs'
    ```
-   Leave fixtures that deliberately use an older ID. Run each affected test by
-   name with the repository test runner, `(cd scripts && bash test.sh <test-name>)`;
-   if one fails, report its output and stop before deploying.
+   Leave fixtures that deliberately use an older ID. From the repository root,
+   run each affected test by its registered name (`bash tests/test.sh --list`)
+   with `bash tests/test.sh <test-name>...`; if one fails, report its output and
+   stop before deploying.
 12. **Scan the invoking repository.** Scan for hardcoded model IDs as described
    below.
 13. **Deploy model config changes.** Tell the user the deploy steps; only run
