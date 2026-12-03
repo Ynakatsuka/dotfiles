@@ -37,13 +37,14 @@ export PATH="$TMP_DIR/bin:/usr/bin:/bin"
 export RTK_TEST_CALLS="$TMP_DIR/rtk-calls"
 
 run_hook() {
-  local command=$1
-  jq -cn --arg command "$command" '{
+  local command=$1 mode=${2:-default} hook=${3:-$HOOK}
+  jq -cn --arg command "$command" --arg mode "$mode" '{
     hook_event_name: "PreToolUse",
+    permission_mode: $mode,
     tool_name: "Bash",
     tool_input: {command: $command, description: "test"}
   }' >"$TMP_DIR/input.json"
-  bash "$HOOK" <"$TMP_DIR/input.json"
+  bash "$hook" <"$TMP_DIR/input.json"
 }
 
 assert_rewritten() {
@@ -98,5 +99,29 @@ assert_version_bypassed() {
 assert_version_bypassed 0.43.0 'need >= 0.49.0'
 assert_version_bypassed 0.48.9 'need >= 0.49.0'
 assert_version_bypassed unknown 'cannot determine rtk version'
+
+PATH_HOOK="$REPO_ROOT/home/dot_claude/hooks/executable_ensure-mise-path.sh"
+export MISE_DATA_DIR="$TMP_DIR/mise"
+mkdir -p "$MISE_DATA_DIR/shims"
+
+output="$(run_hook 'git status --short' default "$PATH_HOOK")"
+[ "$(jq -r '.hookSpecificOutput.updatedInput.command' <<<"$output")" = \
+  "export PATH=\"$MISE_DATA_DIR/shims:\$PATH\"; git status --short" ] || {
+  echo "FAIL: mise shims were not prepended" >&2
+  exit 1
+}
+
+: >"$RTK_TEST_CALLS"
+for hook in "$HOOK" "$PATH_HOOK"; do
+  output="$(run_hook 'git status --short' plan "$hook")"
+  [ -z "$output" ] || {
+    echo "FAIL: command was rewritten in plan mode: $hook" >&2
+    exit 1
+  }
+done
+[ ! -s "$RTK_TEST_CALLS" ] || {
+  echo "FAIL: RTK rewrite was called in plan mode" >&2
+  exit 1
+}
 
 echo "test-rtk-rewrite-hook: OK"
