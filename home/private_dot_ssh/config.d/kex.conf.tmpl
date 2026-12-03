@@ -1,0 +1,13 @@
+{{- /* OpenSSH 9.0 and later already prefer a post-quantum hybrid KEX by default,
+       and 10.0 prefers mlkem768x25519-sha256; rendering nothing there keeps
+       those defaults instead of demoting them. */ -}}
+{{- $sshVersion := output "sh" "-c" "ssh -V 2>&1" -}}
+{{- $sshMajor := regexReplaceAll "^OpenSSH_([0-9]+)\\..*" (trim $sshVersion) "${1}" -}}
+{{- if not (regexMatch "^[0-9]+$" $sshMajor) -}}
+{{-   fail (printf "kex.conf: cannot parse OpenSSH version from %q" $sshVersion) -}}
+{{- end -}}
+{{- if lt (atoi $sshMajor) 9 -}}
+# Prefer the post-quantum hybrid KEX; "^" keeps the client defaults after it
+# so servers without it still negotiate curve25519-sha256.
+KexAlgorithms ^sntrup761x25519-sha512@openssh.com
+{{ end -}}
