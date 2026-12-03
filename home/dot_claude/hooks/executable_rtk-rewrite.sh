@@ -42,6 +42,13 @@ if [ "$MAJOR" -eq 0 ] && [ "$MINOR" -lt 49 ]; then
 fi
 
 INPUT=$(cat)
+
+# Plan mode auto-approves native read-only commands only. A rewritten command
+# (`rtk grep ...`) needs approval, which read-only sessions cannot give.
+if [ "$(echo "$INPUT" | jq -r '.permission_mode // empty')" = "plan" ]; then
+  exit 0
+fi
+
 CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
 
 if [ -z "$CMD" ]; then

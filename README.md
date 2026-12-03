@@ -181,6 +181,8 @@ RTK reduces token-heavy shell output. Codex is instructed to invoke it directly,
 2. `ensure-mise-path.sh` exposes mise-managed tools.
 3. `rtk-rewrite.sh` delegates supported commands to `rtk rewrite`.
 
+In plan mode, `ensure-mise-path.sh` and `rtk-rewrite.sh` leave commands unchanged, because rewritten read-only commands would require approval.
+
 Run `bash tests/test-rtk-rewrite-hook.sh` after changing RTK, either hook, or their ordering.
 
 ### Model Delegation

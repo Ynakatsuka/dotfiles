@@ -16,6 +16,13 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 INPUT=$(cat)
+
+# Plan mode rejects the prefixed command because `export PATH=...:$PATH` is
+# runtime-determined, so even read-only commands would need approval.
+if [ "$(echo "$INPUT" | jq -r '.permission_mode // empty')" = "plan" ]; then
+  exit 0
+fi
+
 CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
 
 if [ -z "$CMD" ]; then
