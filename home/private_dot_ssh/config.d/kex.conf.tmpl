@@ -1,13 +1,16 @@
-{{- /* OpenSSH 9.0 and later already prefer a post-quantum hybrid KEX by default,
-       and 10.0 prefers mlkem768x25519-sha256; rendering nothing there keeps
-       those defaults instead of demoting them. */ -}}
-{{- $sshVersion := output "sh" "-c" "ssh -V 2>&1" -}}
-{{- $sshMajor := regexReplaceAll "^OpenSSH_([0-9]+)\\..*" (trim $sshVersion) "${1}" -}}
-{{- if not (regexMatch "^[0-9]+$" $sshMajor) -}}
-{{-   fail (printf "kex.conf: cannot parse OpenSSH version from %q" $sshVersion) -}}
+{{- /* Keep only the names this client supports: an unknown name in
+       KexAlgorithms makes ssh reject the whole config. OpenSSH 8.5-9.8 know
+       only the @openssh.com name of sntrup761x25519; 9.9 adds ML-KEM and the
+       standard sntrup761x25519 name. */ -}}
+{{- $supported := splitList "\n" (output "ssh" "-Q" "kex") -}}
+{{- $kex := list -}}
+{{- range list "mlkem768x25519-sha256" "sntrup761x25519-sha512" "sntrup761x25519-sha512@openssh.com" -}}
+{{-   if has . $supported -}}
+{{-     $kex = append $kex . -}}
+{{-   end -}}
 {{- end -}}
-{{- if lt (atoi $sshMajor) 9 -}}
-# Prefer the post-quantum hybrid KEX; "^" keeps the client defaults after it
-# so servers without it still negotiate curve25519-sha256.
-KexAlgorithms ^sntrup761x25519-sha512@openssh.com
+{{- if $kex -}}
+# Prefer post-quantum hybrid KEX; "^" keeps the client defaults after them
+# so servers without them still negotiate curve25519-sha256.
+KexAlgorithms ^{{ join "," $kex }}
 {{ end -}}

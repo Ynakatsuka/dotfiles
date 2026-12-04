@@ -10,9 +10,11 @@
   ft = fetch
   cm = commit
   br = branch
-{{- if eq .chezmoi.os "darwin" }}
 [url "git@github.com:"]
+  # SSH gets the post-quantum hybrid KEX from ~/.ssh/config.d/kex.conf;
+  # HTTPS through OpenSSL before 3.5 negotiates only classical TLS key exchange.
   insteadOf = https://github.com/
+{{- if eq .chezmoi.os "darwin" }}
 [credential]
   helper = osxkeychain
 {{- end }}
