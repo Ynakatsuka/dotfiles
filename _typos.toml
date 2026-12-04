@@ -1,0 +1,7 @@
+[files]
+# age ciphertext is armored base64, not prose.
+extend-exclude = ["*.age"]
+
+[default]
+# Bech32-encoded age recipients are random strings.
+extend-ignore-re = ["age1(pq1)?[02-9ac-hj-np-z]+"]

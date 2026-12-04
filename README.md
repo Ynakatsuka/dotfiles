@@ -384,7 +384,7 @@ chezmoi add --encrypt <file>
 
 ### Install `age`
 
-chezmoi needs `age` before `mise install` runs, so bootstrap installs it first: the macOS Brewfile and the Linux full plan (`apt-get install age`). mise also manages it afterward.
+The encrypted files use a post-quantum hybrid recipient (ML-KEM-768 + X25519), which requires `age` 1.3.0 or later. chezmoi needs `age` before `mise install` runs, so bootstrap installs it first: the macOS Brewfile and, on Linux, `mise install age` from the managed mise configuration (Ubuntu's apt package is too old). The chezmoi templates prefer mise installs and skip any `age` older than 1.3.0.
 
 ### First-Time Setup on a New Machine
 

@@ -1,24 +1,25 @@
 {{- /*
-Resolve a usable age binary path; output is the path, or empty if not found.
-mise installs age under either <version>/bin/age or <version>/age/age
-depending on the backend, so both layouts are globbed.
+Resolve an age binary that supports post-quantum (age1pq) recipients;
+output is the path, or empty if none is found.
+age 1.3.0 added ML-KEM-768 + X25519 hybrid keys, so older builds such as
+Ubuntu's apt package are skipped. mise installs are tried first and use
+either <version>/bin/age or <version>/age/age depending on the backend.
 Shared by .chezmoiignore and private_chezmoi.toml.tmpl via includeTemplate.
 .chezmoi.toml.tmpl duplicates this logic intentionally: the config template
 is rendered at `chezmoi init` time and must stay self-contained.
 */ -}}
 {{- $ageCmd := "" -}}
-{{- range $candidate := list "/usr/bin/age" "/usr/local/bin/age" "/opt/homebrew/bin/age" (joinPath .chezmoi.homeDir ".local/bin/age") -}}
-{{-   if and (not $ageCmd) (stat $candidate) -}}
-{{-     $ageCmd = $candidate -}}
-{{-   end -}}
-{{- end -}}
-{{- range $candidate := concat (glob (joinPath .chezmoi.homeDir ".local/share/mise/installs/age/*/bin/age")) (glob (joinPath .chezmoi.homeDir ".local/share/mise/installs/age/*/age/age")) -}}
-{{-   if not $ageCmd -}}
-{{-     $ageCmd = $candidate -}}
-{{-   end -}}
-{{- end -}}
+{{- $candidates := concat (glob (joinPath .chezmoi.homeDir ".local/share/mise/installs/age/*/bin/age")) (glob (joinPath .chezmoi.homeDir ".local/share/mise/installs/age/*/age/age")) (list "/usr/local/bin/age" "/opt/homebrew/bin/age" (joinPath .chezmoi.homeDir ".local/bin/age") "/usr/bin/age") -}}
 {{- $pathAge := lookPath "age" -}}
-{{- if and (not $ageCmd) $pathAge (not (contains "mise/shims/age" $pathAge)) -}}
-{{-   $ageCmd = $pathAge -}}
+{{- if and $pathAge (not (contains "mise/shims/age" $pathAge)) -}}
+{{-   $candidates = append $candidates $pathAge -}}
+{{- end -}}
+{{- range $candidate := $candidates -}}
+{{-   if and (not $ageCmd) (stat $candidate) -}}
+{{-     $version := regexFind `[0-9]+\.[0-9]+\.[0-9]+` (output $candidate "--version") -}}
+{{-     if and $version (semverCompare ">=1.3.0" $version) -}}
+{{-       $ageCmd = $candidate -}}
+{{-     end -}}
+{{-   end -}}
 {{- end -}}
 {{- $ageCmd -}}

@@ -22,14 +22,6 @@ done
 
 require_ubuntu
 
-has_apt() { command -v apt-get >/dev/null 2>&1; }
-
-if command -v age >/dev/null 2>&1; then
-  log "age already installed, skipping"
-elif [ "$SKIP_AGE" -eq 0 ] && has_apt && confirm "Install age (file encryption)?"; then
-  run sudo apt-get install -y age
-fi
-
 # gh is managed by mise (see private_dot_config/mise/config.toml). gh-dash extension is installed
 # from main.sh after `mise install` completes.
 
@@ -41,6 +33,20 @@ elif confirm "Install mise (via official installer)?"; then
 fi
 
 # uv, direnv, and gcloud are managed by mise (see private_dot_config/mise/config.toml).
+
+# chezmoi secrets use post-quantum age recipients, which need age 1.3.0 or later.
+# Ubuntu's apt package is older, so install the version pinned in the mise config
+# before `chezmoi init`; the chezmoi templates prefer mise installs.
+MISE_CONFIG_DIR="${ROOT_DIR}/home/private_dot_config/mise"
+if [ "$SKIP_AGE" -eq 0 ]; then
+  if ! mise_cmd="$(resolve_mise)"; then
+    warn "mise not found; skipping age installation."
+  elif "$mise_cmd" -C "$MISE_CONFIG_DIR" where age >/dev/null 2>&1; then
+    log "age already installed via mise, skipping"
+  elif confirm "Install age (file encryption) via mise?"; then
+    run "$mise_cmd" -C "$MISE_CONFIG_DIR" install age
+  fi
+fi
 
 if command -v tailscale >/dev/null 2>&1; then
   log "tailscale already installed, skipping"
