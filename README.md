@@ -234,7 +234,7 @@ rollouts are not listed; use `codex resume` for them.
 
 ### Git
 
-Git aliases (`git st`, `git ch`, `git chb`, `git ps`, `git pl`, `git ft`, `git cm`, `git br`, `git sync`) are defined in `home/dot_gitconfig.tmpl`.
+Git aliases (`git st`, `git ch`, `git chb`, `git ps`, `git pl`, `git ft`, `git cm`, `git br`, `git latest`, `git sync`) are defined in `home/dot_gitconfig.tmpl`.
 
 | Command | Action |
 |---------|--------|

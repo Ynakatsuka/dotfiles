@@ -10,10 +10,11 @@
   ft = fetch
   cm = commit
   br = branch
-  # `git latest` comes from ~/.local/bin/git-latest; `git sync` updates the
-  # local ref to origin without leaving the current branch.
+  # `git latest` / `git sync` invoke ~/.local/bin/git-latest via an explicit
+  # path so non-interactive environments without ~/.local/bin on PATH still work.
   # https://zenn.dev/buko106/articles/git-latest-alias
-  sync = latest --no-switch
+  latest = !{{ .chezmoi.homeDir }}/.local/bin/git-latest
+  sync = !{{ .chezmoi.homeDir }}/.local/bin/git-latest --no-switch
 {{- if eq .chezmoi.os "darwin" }}
 [credential]
   helper = osxkeychain

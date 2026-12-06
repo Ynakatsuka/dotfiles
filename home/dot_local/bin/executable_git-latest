@@ -9,19 +9,29 @@ usage() {
   echo "Usage: git latest [--no-switch] [branch]"
 }
 
-resolve_default_branch() {
-  local ref
-  ref=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
-  if [ -z "$ref" ]; then
-    git remote set-head origin --auto >/dev/null
-    ref=$(git symbolic-ref --short refs/remotes/origin/HEAD)
+# Resolve the remote default branch name without requiring local tracking refs
+# to exist beforehand (e.g. right after `git init && git remote add origin`).
+resolve_remote_default_branch() {
+  local branch
+  branch=$(git ls-remote --symref origin HEAD | awk '
+    /^ref: refs\/heads\/.*\tHEAD$/ {
+      sub(/^ref: refs\/heads\//, "")
+      sub(/\tHEAD$/, "")
+      print
+      exit
+    }
+  ')
+  if [ -z "$branch" ]; then
+    echo "git-latest: could not determine origin default branch" >&2
+    return 1
   fi
-  printf '%s\n' "${ref#origin/}"
+  printf '%s\n' "$branch"
 }
 
 main() {
   local no_switch=0
   local branch=""
+  local set_origin_head=0
 
   while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -62,39 +72,71 @@ main() {
   git rev-parse --git-dir >/dev/null
 
   if [ -z "$branch" ]; then
-    branch=$(resolve_default_branch)
+    local origin_head_ref
+    origin_head_ref=$(git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null || true)
+    case "$origin_head_ref" in
+      refs/remotes/origin/*)
+        branch=${origin_head_ref#refs/remotes/origin/}
+        ;;
+      *)
+        branch=$(resolve_remote_default_branch)
+        set_origin_head=1
+        ;;
+    esac
   fi
 
   local local_ref="refs/heads/$branch"
   local remote_ref="refs/remotes/origin/$branch"
 
+  # Validate the ref name before passing it to `git fetch` so glob characters
+  # cannot turn the refspec into a multi-branch wildcard fetch.
+  if ! git check-ref-format "$local_ref"; then
+    echo "git-latest: invalid branch name: $branch" >&2
+    return 2
+  fi
+
   # Fetch only the requested branch into its remote-tracking ref so large
-  # repositories do not wait on unrelated refs, regardless of remote.origin.fetch.
+  # repositories do not wait on unrelated branches.
   git fetch --quiet origin "+refs/heads/$branch:$remote_ref"
+  if [ "$set_origin_head" -eq 1 ]; then
+    git symbolic-ref refs/remotes/origin/HEAD "$remote_ref"
+  fi
 
   local current
   current=$(git branch --show-current)
 
-  if [ "$current" = "$branch" ]; then
-    git merge --ff-only "$remote_ref"
-    return 0
-  fi
-
   if git show-ref --verify --quiet "$local_ref"; then
-    local local_sha remote_sha count
+    local local_sha remote_sha after_sha count
     local_sha=$(git rev-parse "$local_ref")
     remote_sha=$(git rev-parse "$remote_ref")
+
     if [ "$local_sha" = "$remote_sha" ]; then
       echo "$branch: up to date"
+      if [ "$current" != "$branch" ] && [ "$no_switch" -eq 0 ]; then
+        git switch "$branch"
+      fi
+      return 0
+    fi
+
+    # Fail consistently when the local branch is ahead of or diverged from
+    # origin, regardless of whether it is currently checked out.
+    if ! git merge-base --is-ancestor "$local_sha" "$remote_sha"; then
+      echo "git-latest: $branch has commits not on origin/$branch; left unchanged" >&2
+      return 1
+    fi
+
+    if [ "$current" = "$branch" ]; then
+      git merge --ff-only "$remote_ref"
     else
       # Without `+`, fetching into the local ref rejects non-fast-forward
       # updates and branches checked out in another worktree.
       git fetch --quiet . "$remote_ref:$local_ref"
-      count=$(git rev-list --count "$local_sha..$remote_sha")
-      echo "$branch: ${local_sha:0:7}..${remote_sha:0:7} ($count commits)"
-    fi
-    if [ "$no_switch" -eq 0 ]; then
-      git switch "$branch"
+      after_sha=$(git rev-parse "$local_ref")
+      count=$(git rev-list --count "$local_sha..$after_sha")
+      echo "$branch: ${local_sha:0:7}..${after_sha:0:7} ($count commits)"
+      if [ "$no_switch" -eq 0 ]; then
+        git switch "$branch"
+      fi
     fi
   elif [ "$no_switch" -eq 1 ]; then
     git branch --track "$branch" "$remote_ref"

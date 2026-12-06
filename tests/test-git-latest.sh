@@ -112,21 +112,54 @@ assert_ref "$REPO" refs/heads/release refs/remotes/origin/release
 [ "$(git -C "$REPO" rev-parse --abbrev-ref 'release@{upstream}')" = "origin/release" ] ||
   fail "release upstream was not set to origin/release"
 
-# 6. Missing origin/HEAD falls back to `git remote set-head origin --auto`.
+# 6. Fresh `git init && git remote add origin` (no tracking refs yet) resolves default branch.
+FRESH="$TMP_DIR/fresh"
+git init --quiet -b tmp "$FRESH"
+git -C "$FRESH" remote add origin "$ORIGIN"
+git -C "$FRESH" latest >/dev/null
+assert_branch "$FRESH" staging
+assert_ref "$FRESH" refs/heads/staging refs/remotes/origin/staging
+[ "$(git -C "$FRESH" symbolic-ref refs/remotes/origin/HEAD)" = "refs/remotes/origin/staging" ] ||
+  fail "fresh repo did not set refs/remotes/origin/HEAD"
+
+# Missing origin/HEAD in an existing clone also resolves via remote HEAD.
 git -C "$REPO" remote set-head origin -d >/dev/null
 commit_file "$SEED" remote-6
 git -C "$SEED" push --quiet origin staging
 git -C "$REPO" latest --no-switch >/dev/null
 assert_branch "$REPO" dev
 assert_ref "$REPO" refs/heads/staging refs/remotes/origin/staging
+[ "$(git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD)" = "refs/remotes/origin/staging" ] ||
+  fail "existing repo did not restore refs/remotes/origin/HEAD"
 
-# 7. Diverged local branch fails without losing commits (both off-branch and on-branch).
+# 7. Ahead-only local branch fails consistently both on-branch and off-branch.
 git -C "$REPO" switch --quiet staging
 commit_file "$REPO" local-only
 LOCAL_SHA=$(git -C "$REPO" rev-parse refs/heads/staging)
+
+if git -C "$REPO" latest --no-switch >/dev/null 2>&1; then
+  fail "ahead-only on-branch git sync succeeded unexpectedly"
+fi
+if git -C "$REPO" latest >/dev/null 2>&1; then
+  fail "ahead-only on-branch git latest succeeded unexpectedly"
+fi
+assert_branch "$REPO" staging
+[ "$(git -C "$REPO" rev-parse refs/heads/staging)" = "$LOCAL_SHA" ] ||
+  fail "ahead-only on-branch staging moved"
+
+git -C "$REPO" switch --quiet dev
+if git -C "$REPO" latest --no-switch >/dev/null 2>&1; then
+  fail "ahead-only off-branch git sync succeeded unexpectedly"
+fi
+assert_branch "$REPO" dev
+[ "$(git -C "$REPO" rev-parse refs/heads/staging)" = "$LOCAL_SHA" ] ||
+  fail "ahead-only off-branch staging moved"
+
+# Diverged local branch also fails without losing commits (on-branch and off-branch).
 commit_file "$SEED" remote-7
 git -C "$SEED" push --quiet origin staging
 
+git -C "$REPO" switch --quiet staging
 if git -C "$REPO" latest >/dev/null 2>&1; then
   fail "diverged on-branch git latest succeeded unexpectedly"
 fi
@@ -159,12 +192,29 @@ assert_branch "$REPO" dev
 [ ! -f "$WT/remote-8" ] || fail "other worktree working tree was modified"
 git -C "$REPO" worktree remove "$WT"
 
-# 9. Missing remote branch and invalid flags fail.
+# 9. Wildcard branch input is rejected before fetching any ref.
+rm -f "$REPO/.git/FETCH_HEAD"
+REFS_BEFORE=$(git -C "$REPO" show-ref)
+if git -C "$REPO" latest '*' >/dev/null 2>&1; then
+  fail "wildcard branch name succeeded unexpectedly"
+fi
+[ ! -e "$REPO/.git/FETCH_HEAD" ] || fail "wildcard branch triggered a fetch"
+[ "$(git -C "$REPO" show-ref)" = "$REFS_BEFORE" ] || fail "wildcard branch mutated refs"
+
+# 10. Missing remote branch and invalid flags fail.
 if git -C "$REPO" latest nope >/dev/null 2>&1; then
   fail "missing remote branch succeeded unexpectedly"
 fi
 if git -C "$REPO" latest --unknown >/dev/null 2>&1; then
   fail "unknown flag succeeded unexpectedly"
 fi
+
+# 11. Explicit-path aliases work even when git-latest is not on PATH.
+PATH_WITHOUT_BIN=${PATH#"$TMP_DIR/bin:"}
+PATH="$PATH_WITHOUT_BIN" git -C "$REPO" \
+  -c "alias.sync=!$TMP_DIR/bin/git-latest --no-switch" \
+  sync >/dev/null
+assert_branch "$REPO" dev
+assert_ref "$REPO" refs/heads/staging refs/remotes/origin/staging
 
 echo "test-git-latest: OK"
