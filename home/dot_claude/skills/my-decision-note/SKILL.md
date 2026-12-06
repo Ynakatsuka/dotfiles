@@ -1,0 +1,89 @@
+---
+name: my-decision-note
+description: >-
+  Attach a phone-readable, styled HTML note to a large Homeport Inbox item so the user can
+  decide without opening the details: conclusion first, before-and-after images, a table of
+  checks with colored results, what remains, and links. Use before posting a pull request
+  verification, a design fork, or another decision that needs evidence to the Inbox with
+  post_inbox_item, and when the user says "判断ノート", "decision note", or "Inbox にノートを添えて".
+  Do NOT use for yes-or-no confirmations that a one- or two-line summary settles, progress
+  reports, records that need no decision, or standalone HTML reports and dashboards.
+compatibility: >-
+  Needs the ccv-user-question MCP server with register_artifact and post_inbox_item (Homeport).
+  Rendering checks need agent-browser on PATH. Works offline.
+---
+
+# Decision Note
+
+## 1. Decide whether to write one
+
+Write a note only when the user would otherwise have to open a pull request, a diff, or a log to
+decide. Typical cases: verifying a pull request before merge, choosing between designs, accepting
+a risky migration, or anything that needs images or several checks as evidence.
+
+Skip the note and post the item alone when any of these holds:
+
+- The answer is yes or no, or a choice the title and a one- or two-line summary fully explain.
+- There is no evidence to show beyond what fits in the summary.
+- The item is a progress report or a record that needs no decision.
+
+## 2. Read the style preferences
+
+Read `references/style.md` before writing every note. Its lines override the defaults below
+when they conflict.
+
+## 3. Write the note
+
+Copy `assets/note.html` to `.ccv/artifacts/decision-<topic>.html` under the current project
+directory. Do not commit it; when `git check-ignore -q <note>` fails in a Git repository, add
+`.ccv/` to `.git/info/exclude`.
+
+Fill the sections in the template's order and delete those with nothing to say:
+
+1. **Tags**: the kind (`PR の検証`, `設計の判断`, and so on) and the target (repository and pull
+   request number, or the component). Two tags at most.
+2. **Heading**: what is being decided, in one line with a subject and a verb.
+3. **Conclusion**: one or two sentences in the emphasized box: your recommendation and the
+   single fact it rests on.
+4. **Before and after**: only for visible changes. Embed each image as a `data:` URI, shrunk to
+   about 800 px wide (JPEG or WebP), so the file stays well under the 5 MiB artifact limit.
+   Describe each image in `alt`. Add the `stack` class when details are too small side by side.
+5. **Checks**: one row per check with a result class: `ok` (合格), `warn` (注意), `ng` (失敗),
+   or `skip` (未確認). Keep the result word; the icon and color only reinforce it. Put the count
+   per result in the caption, and name the command or view under a check when the user may want
+   to repeat it.
+6. **Remaining**: limitations, follow-ups, and risks that stay after approval.
+7. **Links**: the pull request, CI run, or design document, with full `https://` URLs. Use the
+   destination's name as the link text, never 「こちら」 or 「詳細」.
+
+Do not write the options or a call to action in the note; Homeport shows them in its decision
+bar. Write in plain words in the user's language, use no network resources, and keep it within
+the length that `references/style.md` sets. When the note has images or a wide table, render it
+at 390 px as in the `my-mock` skill and fix any overflow before posting.
+
+Keep the template's type sizes, spacing, and colors. Before changing the template or adding an
+element it lacks, read `references/design-principles.md` and keep its contrast and
+not-by-color-alone rules.
+
+## 4. Register and attach
+
+1. Call `register_artifact` from the `ccv-user-question` MCP server with the note's path and a
+   short name. It returns `artifactId` and a link of the form
+   `/api/projects/<projectId>/artifacts/<artifactId>/html`; take `projectId` from that link.
+2. Call `post_inbox_item` with the usual title, summary, options, and recommendation, and add
+   `{"type": "artifact", "projectId": "<projectId>", "artifactId": "<artifactId>", "label": "判断ノート"}`
+   to `attachments`. Keep the title and summary sufficient on their own; do not copy the note
+   into `body`.
+3. When the note changes after posting, edit the file, call `register_artifact` again with the
+   same `artifactId`, and update the item by reusing its `fingerprint`.
+
+## 5. Grow the style preferences
+
+When the user's answer, clarification, or change request comments on how a note looks or reads
+(length, order, images, tables, wording), update `references/style.md` before continuing:
+
+- Add one dated line, `- YYYY-MM-DD: <preference>`, or rewrite the existing line it contradicts
+  and update its date. Keep one line per preference; do not record one-off content choices.
+- Edit the source of truth. When `chezmoi source-path <file>` succeeds for the deployed
+  `style.md`, edit that source file and apply it with `chezmoi apply <file>`; otherwise edit the
+  file in place. Tell the user what line changed; commit only when asked.
