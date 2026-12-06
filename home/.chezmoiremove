@@ -76,6 +76,10 @@ Library/Application Support/com.mitchellh.ghostty/config
 .config/zsh/copy-last-output.zsh
 .raycast/.rayconfig
 .claude/skills/my-ccv
+.config/git/1password.gitconfig
+.config/git/allowed_signers
+.ssh/config.d/1password.conf
+.ssh/1password-github.pub
 
 {{- if ne .chezmoi.os "darwin" }}
 
