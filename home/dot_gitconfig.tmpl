@@ -10,14 +10,16 @@
   ft = fetch
   cm = commit
   br = branch
-[url "git@github.com:"]
-  # SSH gets the post-quantum hybrid KEX from ~/.ssh/config.d/kex.conf;
-  # HTTPS through OpenSSL before 3.5 negotiates only classical TLS key exchange.
-  insteadOf = https://github.com/
 {{- if eq .chezmoi.os "darwin" }}
 [credential]
   helper = osxkeychain
 {{- end }}
+[credential "https://github.com"]
+  helper =
+  helper = !{{ .chezmoi.homeDir }}/.local/share/mise/shims/gh auth git-credential
+[credential "https://gist.github.com"]
+  helper =
+  helper = !{{ .chezmoi.homeDir }}/.local/share/mise/shims/gh auth git-credential
 [push]
   # `simple` (git >= 2.0 default) refuses to push when the upstream branch
   # name differs from the current branch, preventing accidental pushes when a
@@ -28,14 +30,7 @@
   # `git worktree add` took 4.3s serially and 2.7s in parallel.
   workers = 0
 [include]
-{{- $sshSigner := "/opt/1Password/op-ssh-sign" }}
-{{- if eq .chezmoi.os "darwin" }}
-{{-   $sshSigner = "/Applications/1Password.app/Contents/MacOS/op-ssh-sign" }}
-{{- end }}
-{{- if stat $sshSigner }}
-  path = ~/.config/git/1password.gitconfig
-{{- end }}
-  # Machine-local settings that must survive `chezmoi apply` (e.g. the
-  # credential helpers written by `gh auth setup-git`). Keep such state in
-  # ~/.gitconfig.local instead of this managed file.
+  # Machine-local settings that must survive `chezmoi apply` (e.g. host-specific
+  # credential or signing overrides). Keep such state in ~/.gitconfig.local
+  # instead of this managed file.
   path = ~/.gitconfig.local
