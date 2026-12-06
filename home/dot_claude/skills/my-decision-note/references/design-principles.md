@@ -1,0 +1,37 @@
+# ノートに採用したデザイン原則
+
+`assets/note.html` はこの原則に沿っている。テンプレートを変えるときや、ノートに新しい要素を足すときに読む。ユーザーの好み（`style.md`）と食い違うときは好みを優先する。
+
+## 文字
+
+- 本文は 16px、行間 1.7、字間 0.02em。14px 未満の文字は使わない。補足・タグ・結果表示も 14px にする。出典: [デジタル庁 タイポグラフィ](https://design.digital.go.jp/dads/foundations/typography/)（本文と UI は 16px 以上、14px 未満は原則不可、本文の行間は 1.5 倍以上で 1.7 前後が標準）
+- 見出しは h1 20px・行間 1.5、h2 17px・行間 1.7 で、どちらも太字。階層は h1 → h2 の2段だけにする。出典: 同上（Std-20B-150、Std-17B-170）
+- 文字を画像にしない。拡大 200% でも崩れないよう、幅と高さを固定せず rem で組む。出典: [デジタル庁 タイポグラフィのアクセシビリティ](https://design.digital.go.jp/dads/foundations/typography/accessibility/)、[Apple HIG Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)（200% 以上の拡大に対応）
+- 日本語の改行は `word-break: auto-phrase` で文節単位にする（対応ブラウザだけ効き、ほかでは通常の改行になる）。
+
+## 色とコントラスト
+
+- 文字と背景は 4.5:1 以上、意味のある枠線とアイコンは 3:1 以上。ライトとダークの両方で満たす。色の組み合わせを足すときは計算して確かめる。出典: [デジタル庁 カラー](https://design.digital.go.jp/dads/foundations/color/)、[Apple HIG Dark Mode](https://developer.apple.com/design/human-interface-guidelines/dark-mode)
+- 色だけで意味を伝えない。結果は「アイコン＋文言＋色」で示す（✓ 合格、⚠ 注意、✕ 失敗、− 未確認）。文言は消さない。出典: [デジタル庁 チップラベル](https://design.digital.go.jp/dads/components/chip-label/)、[GOV.UK Tag](https://design-system.service.gov.uk/components/tag/)、[Apple HIG Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
+- 意味の色は色相を変えない（失敗は赤、合格は緑、注意は黄）。色数を増やさない。出典: [デジタル庁 カラー](https://design.digital.go.jp/dads/foundations/color/)、[デジタル庁 チップラベル](https://design.digital.go.jp/dads/components/chip-label/)
+
+## 余白
+
+- 8px を単位に、関連する要素 8px、まとまり 16px、セクション間 32px の3段で揃える。同じ種類の要素には同じ間隔を使い、近いものは関係が深く見えるようにする。出典: [デジタル庁 余白](https://design.digital.go.jp/dads/foundations/spacing/)
+
+## 構成と部品
+
+- 1列で組み、大事なことを先に置く。結論は強調枠に1〜2文で書く。出典: [GOV.UK Layout](https://design-system.service.gov.uk/styles/layout/)、[GOV.UK Clear structure](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-structure/)
+- タグは状態や分類を示すだけで、押せない。種類と対象の2つまでにする。出典: [デジタル庁 チップラベル](https://design.digital.go.jp/dads/components/chip-label/)、[GOV.UK Tag](https://design-system.service.gov.uk/components/tag/)
+- 確かめたことは表にし、行見出しに `th scope="row"`、件数の要約を `caption` に書く。行の区切り線は残す。出典: [GOV.UK Table](https://design-system.service.gov.uk/components/table/)、[GOV.UK Summary list](https://design-system.service.gov.uk/components/summary-list/)
+- リンクは下線付きで、タップ領域を高さ 48px（44pt 以上）取る。新しいタブで開くリンクは末尾に印を付ける。出典: [デジタル庁 リンクテキスト](https://design.digital.go.jp/dads/foundations/link-text/)、[Apple HIG Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)（iOS の推奨 44×44pt）
+- フォーカスは黒と黄の二重の輪で示す。出典: [デジタル庁 カラー](https://design.digital.go.jp/dads/foundations/color/)
+
+## 文章
+
+デジタル庁デザインシステムには文章の書き方のページがないため、GOV.UK の基準を日本語に当てはめる。
+
+- 平易な言葉で、主語と動詞をはっきりさせ、一文を短くする。専門用語は初出で説明する。出典: [GOV.UK Clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/)
+- 見出しは中身を表す言葉にし、大事な語を前に置く。「概要」のような汎用の見出しは使わない。出典: [GOV.UK Clear structure](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-structure/)
+- リンクの文言はリンク先の名前にする。「こちら」「詳細」は使わない。出典: [GOV.UK Add links](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/add-links/)
+- 画像の `alt` には、何が写っているかを一言で書く。

@@ -41,22 +41,29 @@ directory. Do not commit it; when `git check-ignore -q <note>` fails in a Git re
 Fill the sections in the template's order and delete those with nothing to say:
 
 1. **Tags**: the kind (`PR の検証`, `設計の判断`, and so on) and the target (repository and pull
-   request number, or the component).
-2. **Heading**: what is being decided, in one line.
-3. **Conclusion**: one or two lines in the emphasized box: your recommendation and the single
-   fact it rests on.
+   request number, or the component). Two tags at most.
+2. **Heading**: what is being decided, in one line with a subject and a verb.
+3. **Conclusion**: one or two sentences in the emphasized box: your recommendation and the
+   single fact it rests on.
 4. **Before and after**: only for visible changes. Embed each image as a `data:` URI, shrunk to
    about 800 px wide (JPEG or WebP), so the file stays well under the 5 MiB artifact limit.
-5. **Checks**: one row per check with a result class: `ok` (passed), `ng` (failed), `warn`
-   (passed with caveats), or `skip` (not run). Name the command or view in a short note under
-   the check when the user may want to repeat it.
+   Describe each image in `alt`. Add the `stack` class when details are too small side by side.
+5. **Checks**: one row per check with a result class: `ok` (合格), `warn` (注意), `ng` (失敗),
+   or `skip` (未確認). Keep the result word; the icon and color only reinforce it. Put the count
+   per result in the caption, and name the command or view under a check when the user may want
+   to repeat it.
 6. **Remaining**: limitations, follow-ups, and risks that stay after approval.
-7. **Links**: the pull request, CI run, or design document. Use full `https://` URLs.
+7. **Links**: the pull request, CI run, or design document, with full `https://` URLs. Use the
+   destination's name as the link text, never 「こちら」 or 「詳細」.
 
 Do not write the options or a call to action in the note; Homeport shows them in its decision
-bar. Write in the user's language, use no network resources, and keep it within the length that
-`references/style.md` sets. When the note has images or a wide table, render it at 390 px as in
-the `my-mock` skill and fix any overflow before posting.
+bar. Write in plain words in the user's language, use no network resources, and keep it within
+the length that `references/style.md` sets. When the note has images or a wide table, render it
+at 390 px as in the `my-mock` skill and fix any overflow before posting.
+
+Keep the template's type sizes, spacing, and colors. Before changing the template or adding an
+element it lacks, read `references/design-principles.md` and keep its contrast and
+not-by-color-alone rules.
 
 ## 4. Register and attach
 

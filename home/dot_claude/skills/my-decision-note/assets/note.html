@@ -1,9 +1,12 @@
 <!doctype html>
 <!--
-  Decision note for a Homeport Inbox item, sized for a 390 px phone screen.
+  Decision note for a Homeport Inbox item, designed for a 390 px phone screen.
   Replace every bracketed placeholder and delete sections with nothing to say.
   Use no network resources: embed images as data: URIs.
-  Result classes for .result: ok (passed), ng (failed), warn (caveat), skip (not run).
+  Result classes: ok (合格), warn (注意), ng (失敗), skip (未確認). Each shows an icon and the
+  word as well as a color, so never leave the word out.
+  Colors meet 4.5:1 for text and 3:1 for meaningful borders in both light and dark; check any
+  new color pair before adding it. See references/design-principles.md.
 -->
 <html lang="ja">
 <head>
@@ -12,144 +15,189 @@
 <title>[見出し]</title>
 <style>
   :root {
-    --ink: #1f2328;
-    --muted: #59636e;
-    --line: #d1d9e0;
-    --surface: #ffffff;
-    --soft: #f6f8fa;
-    --accent: #0969da;
-    --accent-soft: #ddf4ff;
-    --ok: #1a7f37;
-    --ok-soft: #dafbe1;
-    --ng: #cf222e;
-    --ng-soft: #ffebe9;
-    --warn: #9a6700;
-    --warn-soft: #fff8c5;
+    --text: #1a1a1c;
+    --muted: #4d4d55;
+    --bg: #ffffff;
+    --soft: #f2f2f5;
+    --divider: #8e8e96;
+    --link: #0031d8;
+    --visited: #5c10be;
+    --accent: #0031d8;
+    --accent-bg: #e8f0fe;
+    --ok: #1a6b3c;
+    --ok-bg: #e6f5ec;
+    --ng: #c0262d;
+    --ng-bg: #fdeceb;
+    --warn: #7a5c00;
+    --warn-bg: #fdf6d8;
+    --focus: #ffd43d;
+    /* 8 px rhythm: related items 8, groups 16, sections 32. */
+    --s1: 0.5rem;
+    --s2: 1rem;
+    --s4: 2rem;
     color-scheme: light dark;
-    font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif;
-    color: var(--ink);
-    background: var(--surface);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --ink: #e6edf3;
-      --muted: #9198a1;
-      --line: #3d444d;
-      --surface: #0d1117;
-      --soft: #151b23;
-      --accent: #4493f8;
-      --accent-soft: #0d2a4a;
-      --ok: #3fb950;
-      --ok-soft: #12321d;
-      --ng: #f85149;
-      --ng-soft: #3c1618;
-      --warn: #d29922;
-      --warn-soft: #3a2d0b;
+      --text: #f2f2f5;
+      --muted: #b4b4bd;
+      --bg: #16161a;
+      --soft: #24242b;
+      --divider: #6e6e78;
+      --link: #8ab4ff;
+      --visited: #c9a6ff;
+      --accent: #8ab4ff;
+      --accent-bg: #14254a;
+      --ok: #6fd99a;
+      --ok-bg: #123222;
+      --ng: #ff9a94;
+      --ng-bg: #3d1517;
+      --warn: #f2cc4d;
+      --warn-bg: #352a08;
     }
   }
   * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
   body {
-    margin: 0 auto;
-    max-width: 390px;
-    padding: 16px;
-    font-size: 15px;
-    line-height: 1.6;
+    margin: 0;
+    padding: var(--s2) var(--s2) var(--s4);
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
+    font-size: 1rem;
+    line-height: 1.7;
+    letter-spacing: 0.02em;
     overflow-wrap: anywhere;
+    word-break: auto-phrase;
   }
-  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  .tag {
-    padding: 1px 8px;
-    border: 1px solid var(--line);
+  main { max-width: 40rem; margin: 0 auto; }
+  p, ul, figure, table { margin: 0; }
+
+  .tags { display: flex; flex-wrap: wrap; gap: var(--s1); margin-bottom: var(--s1); padding: 0; list-style: none; }
+  .tags li {
+    padding: 0 0.625rem;
+    border: 1px solid var(--divider);
     border-radius: 999px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 0.875rem;
+    line-height: 1.75rem;
   }
-  .tag.kind { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  h1 { margin: 0 0 12px; font-size: 20px; line-height: 1.4; }
+  .tags li.kind { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); font-weight: 700; }
+
+  h1 { margin: 0 0 var(--s2); font-size: 1.25rem; line-height: 1.5; }
+  h2 { margin: 0 0 var(--s1); font-size: 1.0625rem; line-height: 1.7; }
+
   .verdict {
-    margin: 0 0 20px;
-    padding: 12px 14px;
-    border-left: 4px solid var(--accent);
-    border-radius: 6px;
-    background: var(--accent-soft);
-    font-size: 16px;
-    font-weight: 600;
+    margin-bottom: var(--s4);
+    padding: var(--s2);
+    border-left: 0.375rem solid var(--accent);
+    border-radius: 0.5rem;
+    background: var(--accent-bg);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.6;
   }
-  section { margin-bottom: 20px; }
-  h2 { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
-  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .compare figure { margin: 0; }
-  .compare img {
-    display: block;
-    width: 100%;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-  }
-  .compare figcaption { color: var(--muted); font-size: 12px; text-align: center; }
+  section { margin-bottom: var(--s4); }
+
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s1); }
+  .compare.stack { grid-template-columns: 1fr; gap: var(--s2); }
+  .compare img { display: block; width: 100%; height: auto; border: 1px solid var(--divider); border-radius: 0.5rem; }
+  .compare figcaption { margin-top: 0.25rem; font-size: 0.875rem; font-weight: 700; text-align: center; }
+
   table { width: 100%; border-collapse: collapse; }
-  td { padding: 8px 0; border-top: 1px solid var(--line); vertical-align: top; }
-  tr:first-child td { border-top: 0; }
-  td.result { width: 4.5em; padding-left: 8px; text-align: right; }
-  .note { display: block; color: var(--muted); font-size: 12px; }
+  caption { margin-bottom: var(--s1); color: var(--muted); font-size: 0.875rem; text-align: left; }
+  th, td { padding: 0.75rem 0; border-top: 1px solid var(--divider); text-align: left; vertical-align: top; }
+  tr:last-child th, tr:last-child td { border-bottom: 1px solid var(--divider); }
+  th { font-weight: 400; }
+  .detail { display: block; color: var(--muted); font-size: 0.875rem; line-height: 1.6; }
+  td.result { width: 1%; padding-left: var(--s2); text-align: right; white-space: nowrap; }
   .result span {
-    display: inline-block;
-    padding: 0 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0 0.5rem;
+    border: 1px solid currentColor;
     border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
-    white-space: nowrap;
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.625rem;
   }
-  .ok span { background: var(--ok-soft); color: var(--ok); }
-  .ng span { background: var(--ng-soft); color: var(--ng); }
-  .warn span { background: var(--warn-soft); color: var(--warn); }
-  .skip span { background: var(--soft); color: var(--muted); }
-  ul { margin: 0; padding-left: 1.2em; }
-  .links { display: flex; flex-direction: column; gap: 8px; }
+  .result span::before {
+    content: "";
+    width: 1em;
+    height: 1em;
+    background: currentColor;
+    -webkit-mask: var(--icon) center / contain no-repeat;
+    mask: var(--icon) center / contain no-repeat;
+  }
+  .ok span { color: var(--ok); background: var(--ok-bg); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3 3 7-7' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+  .ng span { color: var(--ng); background: var(--ng-bg); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8M12 4l-8 8' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+  .warn span { color: var(--warn); background: var(--warn-bg); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M8 1.5L15 14H1zM7.1 6h1.8v4H7.1zM7.1 11h1.8v1.6H7.1z'/%3E%3C/svg%3E"); }
+  .skip span { color: var(--muted); background: var(--soft); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' stroke='%23000' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+
+  ul.remaining { padding-left: 1.25em; }
+  ul.remaining li + li { margin-top: var(--s1); }
+
+  .links { display: grid; gap: var(--s1); padding: 0; list-style: none; }
   .links a {
-    display: block;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s1);
+    min-height: 3rem;
+    padding: 0.5rem var(--s2);
+    border: 1px solid var(--divider);
+    border-radius: 0.5rem;
     background: var(--soft);
-    color: var(--accent);
-    text-decoration: none;
+    color: var(--link);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
+  .links a:visited { color: var(--visited); }
+  .links a::after { content: "↗"; display: inline-block; }
+  a:focus-visible { outline: 2px solid #000; outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus); }
 </style>
 </head>
 <body>
-<div class="tags">
-  <span class="tag kind">[PR の検証]</span>
-  <span class="tag">[repo #123]</span>
-</div>
-<h1>[何を決めるか]</h1>
-<p class="verdict">[推奨と、それを支える一番の事実を1〜2行で]</p>
-
-<section>
-  <div class="compare">
-    <figure><img src="data:image/webp;base64,[...]" alt="修正前"><figcaption>修正前</figcaption></figure>
-    <figure><img src="data:image/webp;base64,[...]" alt="修正後"><figcaption>修正後</figcaption></figure>
-  </div>
-</section>
-
-<section>
-  <h2>確かめたこと</h2>
-  <table>
-    <tr><td>[確認した内容]<span class="note">[コマンドや画面]</span></td><td class="result ok"><span>合格</span></td></tr>
-    <tr><td>[確認した内容]</td><td class="result warn"><span>注意</span></td></tr>
-    <tr><td>[確認した内容]</td><td class="result ng"><span>失敗</span></td></tr>
-    <tr><td>[確認した内容]</td><td class="result skip"><span>未確認</span></td></tr>
-  </table>
-</section>
-
-<section>
-  <h2>残っていること</h2>
-  <ul>
-    <li>[承認後も残る制限や後続作業]</li>
+<main>
+  <ul class="tags">
+    <li class="kind">[PR の検証]</li>
+    <li>[repo #123]</li>
   </ul>
-</section>
+  <h1>[何を決めるか。主語と動詞を入れて1行で]</h1>
+  <p class="verdict">[推奨と、それを支える一番の事実を1〜2文で]</p>
 
-<nav class="links">
-  <a href="https://[...]" target="_blank" rel="noopener">[PR #123]</a>
-</nav>
+  <section>
+    <h2>[変わった見た目]</h2>
+    <!-- Add class "stack" to .compare when details are too small side by side. -->
+    <div class="compare">
+      <figure><img src="data:image/webp;base64,[...]" alt="[修正前の状態を一言で]"><figcaption>修正前</figcaption></figure>
+      <figure><img src="data:image/webp;base64,[...]" alt="[修正後の状態を一言で]"><figcaption>修正後</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>確かめたこと</h2>
+    <table>
+      <caption>[4件中 合格2・注意1・未確認1]</caption>
+      <tr><th scope="row">[確認した内容]<span class="detail">[コマンドや画面]</span></th><td class="result ok"><span>合格</span></td></tr>
+      <tr><th scope="row">[確認した内容]</th><td class="result warn"><span>注意</span></td></tr>
+      <tr><th scope="row">[確認した内容]</th><td class="result ng"><span>失敗</span></td></tr>
+      <tr><th scope="row">[確認した内容]</th><td class="result skip"><span>未確認</span></td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>残っていること</h2>
+    <ul class="remaining">
+      <li>[承認後も残る制限や後続作業]</li>
+    </ul>
+  </section>
+
+  <ul class="links">
+    <li><a href="https://[...]" target="_blank" rel="noopener">[リンク先の名前。「こちら」は使わない]</a></li>
+  </ul>
+</main>
 </body>
 </html>
