@@ -1,0 +1,155 @@
+<!doctype html>
+<!--
+  Decision note for a Homeport Inbox item, sized for a 390 px phone screen.
+  Replace every bracketed placeholder and delete sections with nothing to say.
+  Use no network resources: embed images as data: URIs.
+  Result classes for .result: ok (passed), ng (failed), warn (caveat), skip (not run).
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[見出し]</title>
+<style>
+  :root {
+    --ink: #1f2328;
+    --muted: #59636e;
+    --line: #d1d9e0;
+    --surface: #ffffff;
+    --soft: #f6f8fa;
+    --accent: #0969da;
+    --accent-soft: #ddf4ff;
+    --ok: #1a7f37;
+    --ok-soft: #dafbe1;
+    --ng: #cf222e;
+    --ng-soft: #ffebe9;
+    --warn: #9a6700;
+    --warn-soft: #fff8c5;
+    color-scheme: light dark;
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif;
+    color: var(--ink);
+    background: var(--surface);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #e6edf3;
+      --muted: #9198a1;
+      --line: #3d444d;
+      --surface: #0d1117;
+      --soft: #151b23;
+      --accent: #4493f8;
+      --accent-soft: #0d2a4a;
+      --ok: #3fb950;
+      --ok-soft: #12321d;
+      --ng: #f85149;
+      --ng-soft: #3c1618;
+      --warn: #d29922;
+      --warn-soft: #3a2d0b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto;
+    max-width: 390px;
+    padding: 16px;
+    font-size: 15px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .tag {
+    padding: 1px 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .tag.kind { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  h1 { margin: 0 0 12px; font-size: 20px; line-height: 1.4; }
+  .verdict {
+    margin: 0 0 20px;
+    padding: 12px 14px;
+    border-left: 4px solid var(--accent);
+    border-radius: 6px;
+    background: var(--accent-soft);
+    font-size: 16px;
+    font-weight: 600;
+  }
+  section { margin-bottom: 20px; }
+  h2 { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .compare figure { margin: 0; }
+  .compare img {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .compare figcaption { color: var(--muted); font-size: 12px; text-align: center; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 8px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  tr:first-child td { border-top: 0; }
+  td.result { width: 4.5em; padding-left: 8px; text-align: right; }
+  .note { display: block; color: var(--muted); font-size: 12px; }
+  .result span {
+    display: inline-block;
+    padding: 0 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .ok span { background: var(--ok-soft); color: var(--ok); }
+  .ng span { background: var(--ng-soft); color: var(--ng); }
+  .warn span { background: var(--warn-soft); color: var(--warn); }
+  .skip span { background: var(--soft); color: var(--muted); }
+  ul { margin: 0; padding-left: 1.2em; }
+  .links { display: flex; flex-direction: column; gap: 8px; }
+  .links a {
+    display: block;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--soft);
+    color: var(--accent);
+    text-decoration: none;
+  }
+</style>
+</head>
+<body>
+<div class="tags">
+  <span class="tag kind">[PR の検証]</span>
+  <span class="tag">[repo #123]</span>
+</div>
+<h1>[何を決めるか]</h1>
+<p class="verdict">[推奨と、それを支える一番の事実を1〜2行で]</p>
+
+<section>
+  <div class="compare">
+    <figure><img src="data:image/webp;base64,[...]" alt="修正前"><figcaption>修正前</figcaption></figure>
+    <figure><img src="data:image/webp;base64,[...]" alt="修正後"><figcaption>修正後</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>確かめたこと</h2>
+  <table>
+    <tr><td>[確認した内容]<span class="note">[コマンドや画面]</span></td><td class="result ok"><span>合格</span></td></tr>
+    <tr><td>[確認した内容]</td><td class="result warn"><span>注意</span></td></tr>
+    <tr><td>[確認した内容]</td><td class="result ng"><span>失敗</span></td></tr>
+    <tr><td>[確認した内容]</td><td class="result skip"><span>未確認</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>残っていること</h2>
+  <ul>
+    <li>[承認後も残る制限や後続作業]</li>
+  </ul>
+</section>
+
+<nav class="links">
+  <a href="https://[...]" target="_blank" rel="noopener">[PR #123]</a>
+</nav>
+</body>
+</html>
