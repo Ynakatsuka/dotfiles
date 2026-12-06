@@ -234,10 +234,12 @@ rollouts are not listed; use `codex resume` for them.
 
 ### Git
 
-Git aliases (`git st`, `git ch`, `git chb`, `git ps`, `git pl`, `git ft`, `git cm`, `git br`) are defined in `home/dot_gitconfig.tmpl`.
+Git aliases (`git st`, `git ch`, `git chb`, `git ps`, `git pl`, `git ft`, `git cm`, `git br`, `git latest`, `git sync`) are defined in `home/dot_gitconfig.tmpl`.
 
 | Command | Action |
 |---------|--------|
+| `git latest [branch]` | Fetch `origin/<branch>` (default: `origin/HEAD`), fast-forward the local branch without checking out the stale state first, and switch to it |
+| `git sync [branch]` | Alias for `git latest --no-switch`: fast-forward the local default or named branch to `origin/<branch>` without switching branches |
 | `lb` | Global alias that expands to a branch selected with FZF, as in `git checkout lb` |
 | `gw` | Create or switch a worktree with FZF, newest first |
 | `gw <branch>` | Open or create a worktree for a branch |

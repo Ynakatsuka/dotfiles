@@ -10,27 +10,11 @@
   ft = fetch
   cm = commit
   br = branch
-  # Fetch origin, then switch to <branch> (default: origin's default branch)
-  # and fast-forward it. Never creates merge commits or rewrites local commits.
+  # `git latest` / `git sync` invoke ~/.local/bin/git-latest via an explicit
+  # path so non-interactive environments without ~/.local/bin on PATH still work.
   # https://zenn.dev/buko106/articles/git-latest-alias
-  latest = "!f() { \
-    git fetch origin || return 1; \
-    b=${1:-}; \
-    if [ -z \"$b\" ]; then \
-      git rev-parse --verify -q refs/remotes/origin/HEAD >/dev/null \
-        || git remote set-head origin --auto >/dev/null \
-        || return 1; \
-      b=$(git symbolic-ref --short refs/remotes/origin/HEAD) || return 1; \
-      b=${b#origin/}; \
-    fi; \
-    if [ \"$(git symbolic-ref --short -q HEAD)\" = \"$b\" ]; then \
-      git merge --ff-only \"origin/$b\"; \
-    elif git show-ref --verify --quiet \"refs/heads/$b\"; then \
-      git fetch . \"origin/$b:$b\" && git switch \"$b\"; \
-    else \
-      git switch --track \"origin/$b\"; \
-    fi; \
-  }; f"
+  latest = !{{ .chezmoi.homeDir }}/.local/bin/git-latest
+  sync = !{{ .chezmoi.homeDir }}/.local/bin/git-latest --no-switch
 {{- if eq .chezmoi.os "darwin" }}
 [credential]
   helper = osxkeychain
