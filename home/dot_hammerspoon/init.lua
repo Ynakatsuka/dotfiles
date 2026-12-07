@@ -332,8 +332,10 @@ hs.hotkey.bind(hyper, "I", function()
     layoutBuiltInDisplay()
 end)
 
--- Toggle active window between external and built-in display (maximized)
-hs.hotkey.bind(hyper, "J", function()
+-- Toggle active window between external and built-in display (maximized).
+-- Cmd+Alt+J on purpose: the global hotkey takes it before Chrome, which would
+-- otherwise open the DevTools console.
+hs.hotkey.bind({"cmd", "alt"}, "J", function()
     local window = hs.window.focusedWindow()
     if not window then
         return

@@ -291,7 +291,7 @@ The `dc*` abbreviations require zsh-abbr, which only the macOS Brewfile installs
 | `Alt+Ctrl+H` | Apply the smart layout for the current display setup |
 | `Alt+Ctrl+E` | Force the external display layout |
 | `Alt+Ctrl+I` | Force the built-in display layout |
-| `Alt+Ctrl+J` | Move the active window to the other display and maximize it |
+| `Cmd+Alt+J` | Move the active window to the other display and maximize it |
 | `Alt+Ctrl+L` | Maximize Orca when no external display is connected |
 
 External display layout:
