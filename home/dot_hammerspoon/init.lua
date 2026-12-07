@@ -332,6 +332,75 @@ hs.hotkey.bind(hyper, "I", function()
     layoutBuiltInDisplay()
 end)
 
+-- Track pending display-toggle retry timers per window so rapid toggles do not
+-- fight each other.
+local toggleDisplayTimers = {}
+
+local function framesCloseEnough(a, b)
+    return math.abs(a.x - b.x) <= 2
+        and math.abs(a.y - b.y) <= 2
+        and math.abs(a.w - b.w) <= 2
+        and math.abs(a.h - b.h) <= 2
+end
+
+-- Move a window to targetScreen and fill its frame.
+-- Across displays with different aspect ratios or scale factors (e.g. a wide
+-- Retina display and a portrait 1x display), a single setFrame() can clamp
+-- the move back to the source screen while still applying the resize,
+-- especially for heavy Chrome windows like Google Meet.
+local function moveWindowToScreenMaximized(window, targetScreen)
+    local winId = window:id()
+    if winId and toggleDisplayTimers[winId] then
+        toggleDisplayTimers[winId]:stop()
+        toggleDisplayTimers[winId] = nil
+    end
+
+    local targetFrame = targetScreen:frame()
+    local targetId = targetScreen:id()
+    window:setFrame(targetFrame, 0)
+
+    if not winId then
+        return
+    end
+
+    local attempts = 0
+    local function verifyAndRetry()
+        toggleDisplayTimers[winId] = nil
+        attempts = attempts + 1
+
+        if not window:id() or not window:isVisible() then
+            return
+        end
+
+        local winScreen = window:screen()
+        local onTarget = winScreen and winScreen:id() == targetId
+        if onTarget and framesCloseEnough(window:frame(), targetFrame) then
+            return
+        end
+
+        if not onTarget then
+            -- Step inside targetScreen away from the shared screen edge so
+            -- macOS does not clamp the window back onto the source display.
+            local inset = 20
+            local insetFrame = {
+                x = targetFrame.x + inset,
+                y = targetFrame.y + inset,
+                w = math.max(200, targetFrame.w - inset * 2),
+                h = math.max(200, targetFrame.h - inset * 2)
+            }
+            window:setFrame(insetFrame, 0)
+        else
+            window:setFrame(targetFrame, 0)
+        end
+
+        if attempts < 3 then
+            toggleDisplayTimers[winId] = hs.timer.doAfter(0.05, verifyAndRetry)
+        end
+    end
+
+    toggleDisplayTimers[winId] = hs.timer.doAfter(0.05, verifyAndRetry)
+end
+
 -- Toggle active window between external and built-in display (maximized).
 -- Cmd+Alt+J on purpose: the global hotkey takes it before Chrome, which would
 -- otherwise open the DevTools console.
@@ -357,8 +426,7 @@ hs.hotkey.bind({"cmd", "alt"}, "J", function()
         targetScreen = externalScreen
     end
 
-    local frame = targetScreen:frame()
-    window:setFrame(frame, 0)
+    moveWindowToScreenMaximized(window, targetScreen)
 end)
 
 hs.hotkey.bind(hyper, "L", function()
