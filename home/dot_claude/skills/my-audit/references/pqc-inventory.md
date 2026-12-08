@@ -46,7 +46,7 @@ Check the current official guidance and vendor documentation before naming a pro
 
 ## Output
 
-One HTML report with a count summary, the table, the extra marks, and the outside-the-repository list. When the client offers an artifact tool, write it to `.ccv/artifacts/pqc-audit.html` and register it. The final reply gives the counts, the top five items, and the report link.
+One HTML report with a count summary, the table, the extra marks, and the outside-the-repository list. When the client offers an artifact tool, write it to `.ccv/artifacts/pqc-audit.html` and register it. Follow the HTML rules in SKILL.md step 4: fluid full width without `max-width` on `body` or `main`, no sideways scrolling at 390 px, and no options or questions in the HTML. The final reply gives the counts, the top five items, and the report link.
 
 ## Fixing selected items later
 

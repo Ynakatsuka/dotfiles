@@ -1,12 +1,15 @@
 <!doctype html>
 <!--
-  Audit report for a 390 px phone screen. Self-contained: inline CSS, no scripts, no network.
+  Audit report. Fluid full width: it fills a 1440 px Inbox pane and reflows to a 390 px phone
+  without sideways scrolling. Never cap body or main with max-width.
+  Self-contained: inline CSS, no scripts, no network.
   Replace every bracketed placeholder, repeat the marked blocks, and delete sections with
   nothing to say. HTML-escape all quoted text (&, <, >), especially command output.
   Write file locations as <code>path:line</code> text; link only https:// URLs.
   観点 classes: k-broken (壊れている), k-inconsistent (一貫性), k-inefficient (非効率),
   k-unneeded (不要). Result classes: ok (合格), warn (注意), ng (失敗), skip (未確認).
   Every chip keeps its word; color only reinforces it.
+  Write no options or questions here; ask pending decisions as Inbox options.
 -->
 <html lang="ja">
 <head>
@@ -58,7 +61,7 @@
   html { -webkit-text-size-adjust: 100%; }
   body {
     margin: 0;
-    padding: var(--s2) var(--s2) var(--s4);
+    padding: var(--s2) clamp(var(--s2), 3vw, var(--s4)) var(--s4);
     background: var(--bg);
     color: var(--text);
     font-family: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
@@ -68,7 +71,6 @@
     overflow-wrap: anywhere;
     word-break: auto-phrase;
   }
-  main { max-width: 40rem; margin: 0 auto; }
   p, ul, ol, dl, table, pre { margin: 0; }
   h1 { margin: 0 0 var(--s2); font-size: 1.25rem; line-height: 1.5; }
   h2 { margin: 0 0 var(--s1); font-size: 1.0625rem; line-height: 1.7; }
@@ -223,9 +225,9 @@
         <dt>確認</dt><dd><code>[command]</code> <span class="chip ok">合格</span></dd>
       </dl>
     </div>
-    <h2>外した項目と判断待ち</h2>
+    <h2>外した項目</h2>
     <ul class="plain">
-      <li>R-[ID] [再確認で外した理由、または決めてほしいこと]</li>
+      <li>R-[ID] [再確認で外した理由]</li>
     </ul>
   </section>
 

@@ -1,7 +1,7 @@
 ---
 name: my-decision-note
 description: >-
-  Attach a phone-readable, styled HTML note to a large Homeport Inbox item so the user can
+  Attach a full-width, phone-safe, styled HTML note to a large Homeport Inbox item so the user can
   decide without opening the details: conclusion first, before-and-after images, a table of
   checks with colored results, what remains, and links. Use before posting a pull request
   verification, a design fork, or another decision that needs evidence to the Inbox with
@@ -56,10 +56,18 @@ Fill the sections in the template's order and delete those with nothing to say:
 7. **Links**: the pull request, CI run, or design document, with full `https://` URLs. Use the
    destination's name as the link text, never 「こちら」 or 「詳細」.
 
-Do not write the options or a call to action in the note; Homeport shows them in its decision
-bar. Write in plain words in the user's language, use no network resources, and keep it within
-the length that `references/style.md` sets. When the note has images or a wide table, render it
-at 390 px as in the `my-mock` skill and fix any overflow before posting.
+Never write options, questions, 「決めていただきたいこと」, or a call to action in the note:
+choices written in HTML do not reach the Inbox decision bar and cannot be tapped. Put every
+choice in the `options` of `post_inbox_item`, or ask it with the agent's question tool
+(AskUserQuestion in Claude Code) in a working session. Write in plain words in the user's
+language, use no network resources, and keep it within the length that `references/style.md`
+sets.
+
+Keep the layout fluid and full width: never put `max-width` on `body` or `main`, so the note
+fills the Inbox pane on a PC and reflows on a phone. When the note has images or a wide table,
+render it with a headless browser as in the `my-mock` skill at 1440 px and 390 px wide; confirm
+it fills the width at 1440 px and that `document.documentElement.scrollWidth` is 390 or less at
+390 px, and fix any overflow before posting.
 
 Keep the template's type sizes, spacing, and colors. Before changing the template or adding an
 element it lacks, read `references/design-principles.md` and keep its contrast and

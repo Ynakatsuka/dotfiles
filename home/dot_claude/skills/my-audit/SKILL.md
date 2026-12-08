@@ -15,7 +15,7 @@ description: >-
 compatibility: >-
   Reports as a self-contained HTML artifact when an HTML artifact registration tool is available
   (register_artifact from the ccv-user-question MCP server); otherwise reports in chat. The
-  390 px render check uses agent-browser or Playwright when installed.
+  1440 px and 390 px render check uses agent-browser or Playwright when installed.
 ---
 
 # Audit
@@ -77,9 +77,9 @@ Report the list and the covered scope even when nothing was fixed. Choose the de
 
 **HTML artifact**, when a tool that registers a local HTML file as an artifact is available (for example `register_artifact` from the `ccv-user-question` MCP server):
 
-1. Copy `assets/report.html` and fill it as its comments describe; delete sections with nothing to say. Keep it self-contained: inline CSS only, no scripts, no network resources. HTML-escape every quoted path, command output, and message. Write file locations as `<code>path:line</code>` text, never `file://` links; link only `https://` URLs.
+1. Copy `assets/report.html` and fill it as its comments describe; delete sections with nothing to say. Keep it self-contained: inline CSS only, no scripts, no network resources. HTML-escape every quoted path, command output, and message. Write file locations as `<code>path:line</code>` text, never `file://` links; link only `https://` URLs. Keep the layout fluid and full width: never put `max-width` on `body` or `main`. Never write options, questions, or 「決めていただきたいこと」 in the HTML, because they cannot be tapped there; ask each pending decision as Inbox options (`post_inbox_item`) or with the agent's question tool (AskUserQuestion in Claude Code) after registering.
 2. Save it as `.ccv/artifacts/audit-<repo>-<YYYYMMDD>.html` under the project directory, because the tool accepts only files inside the project. In a Git repository, run `git check-ignore -q` on that path; when it fails, add `.ccv/` to `.git/info/exclude`, never to a tracked file such as `.gitignore`. Never stage the report.
-3. When a headless browser is available, open the file at 390 px wide and confirm `document.documentElement.scrollWidth` is 390 or less; fix any overflow before registering. Wide tables scroll inside their `.scroll` frame, never the page.
+3. When a headless browser is available, open the file at 1440 px and 390 px wide; confirm it fills the width at 1440 px and that `document.documentElement.scrollWidth` is 390 or less at 390 px, and fix any overflow before registering. Wide tables scroll inside their `.scroll` frame, never the page.
 4. Register it with kind `work` and a name such as `<repo> 監査 YYYY-MM-DD`.
 5. Reply in chat with only about three lines of counts, the items in 先に見てほしいこと, and the returned link. Do not repeat the lists in chat.
 
@@ -99,4 +99,4 @@ Run this only when the user asks to act on the review list, for example "レビ�
 4. **Ready in order**: When the user asks, take the PRs in their numbered order: update the branch onto the latest default branch, mark it ready, wait for CI, fix failures, and resolve automated review comments before moving to the next. Checks skipped on draft PRs do not count as passed.
 5. **Final operations**: Merge, deploy, or apply to production only when the user explicitly asks for that operation. Approval to merge does not cover deploying. Before a deploy, check running production jobs read-only and stop to report if the deploy would interfere.
 
-Report each package with its PR URL, item IDs, and check results; then items dropped on re-verification and items waiting for a decision. Use the step 4 delivery: in HTML, keep the template's 作った PR section and add it to the table of contents, drop the audit sections, and register it as a new artifact named `<repo> 監査の PR YYYY-MM-DD`.
+Report each package with its PR URL, item IDs, and check results; then items dropped on re-verification and items waiting for a decision. Use the step 4 delivery: in HTML, keep the template's 作った PR section and add it to the table of contents, drop the audit sections, and register it as a new artifact named `<repo> 監査の PR YYYY-MM-DD`. Ask the items waiting for a decision as options, not in the HTML.

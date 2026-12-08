@@ -25,6 +25,6 @@ CDN, tunnel, or access proxy in front of the domain: with the credentials alread
 
 ## Output
 
-One HTML report grouped by severity (緊急 / 要対応 / 問題なし). For each finding give the conclusion, the evidence (counts, timestamps, source IPs, log excerpts), and the recommended action. When the client offers an artifact tool, write it under `.ccv/artifacts/` and register it.
+One HTML report grouped by severity (緊急 / 要対応 / 問題なし). For each finding give the conclusion, the evidence (counts, timestamps, source IPs, log excerpts), and the recommended action. When the client offers an artifact tool, write it under `.ccv/artifacts/` and register it. Follow the HTML rules in SKILL.md step 4: fluid full width without `max-width` on `body` or `main`, no sideways scrolling at 390 px, and no options or questions in the HTML.
 
 If you find signs of a successful intrusion, keep investigating, preserve the evidence, and put it first in the reply. The final reply gives the conclusion in at most three lines and the report link.

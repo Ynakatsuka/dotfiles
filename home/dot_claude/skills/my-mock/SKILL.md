@@ -61,4 +61,7 @@ agent-browser --session mock close
 - Elsewhere, give the absolute PNG path, and the HTML path for interactive viewing.
 - Under the image, list the options with the recommended one first, each in one line:
   `A: <name> — 利点: … / 欠点: …`.
+- Ask for the choice with the agent's question tool (AskUserQuestion in Claude Code), or as
+  options of the Inbox item in Homeport, recommended first. Do not put the question or a choice
+  form in the mock HTML; choices there cannot be tapped.
 - After the user chooses, implement only the chosen option, in the project's own stack.
