@@ -1,0 +1,240 @@
+<!doctype html>
+<!--
+  Audit report for a 390 px phone screen. Self-contained: inline CSS, no scripts, no network.
+  Replace every bracketed placeholder, repeat the marked blocks, and delete sections with
+  nothing to say. HTML-escape all quoted text (&, <, >), especially command output.
+  Write file locations as <code>path:line</code> text; link only https:// URLs.
+  観点 classes: k-broken (壊れている), k-inconsistent (一貫性), k-inefficient (非効率),
+  k-unneeded (不要). Result classes: ok (合格), warn (注意), ng (失敗), skip (未確認).
+  Every chip keeps its word; color only reinforces it.
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[repo] の監査結果</title>
+<style>
+  :root {
+    --text: #1a1a1c;
+    --muted: #4d4d55;
+    --bg: #ffffff;
+    --soft: #f2f2f5;
+    --divider: #8e8e96;
+    --link: #0031d8;
+    --accent: #0031d8;
+    --accent-bg: #e8f0fe;
+    --ok: #1a6b3c;
+    --ok-bg: #e6f5ec;
+    --ng: #c0262d;
+    --ng-bg: #fdeceb;
+    --warn: #7a5c00;
+    --warn-bg: #fdf6d8;
+    --focus: #ffd43d;
+    /* 8 px rhythm: related items 8, groups 16, sections 32. */
+    --s1: 0.5rem;
+    --s2: 1rem;
+    --s4: 2rem;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --text: #f2f2f5;
+      --muted: #b4b4bd;
+      --bg: #16161a;
+      --soft: #24242b;
+      --divider: #6e6e78;
+      --link: #8ab4ff;
+      --accent: #8ab4ff;
+      --accent-bg: #14254a;
+      --ok: #6fd99a;
+      --ok-bg: #123222;
+      --ng: #ff9a94;
+      --ng-bg: #3d1517;
+      --warn: #f2cc4d;
+      --warn-bg: #352a08;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    padding: var(--s2) var(--s2) var(--s4);
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
+    font-size: 1rem;
+    line-height: 1.7;
+    letter-spacing: 0.02em;
+    overflow-wrap: anywhere;
+    word-break: auto-phrase;
+  }
+  main { max-width: 40rem; margin: 0 auto; }
+  p, ul, ol, dl, table, pre { margin: 0; }
+  h1 { margin: 0 0 var(--s2); font-size: 1.25rem; line-height: 1.5; }
+  h2 { margin: 0 0 var(--s1); font-size: 1.0625rem; line-height: 1.7; }
+  section { margin-bottom: var(--s4); scroll-margin-top: var(--s2); }
+  a { color: var(--link); text-underline-offset: 0.2em; }
+  a:focus-visible, summary:focus-visible { outline: 2px solid #000; outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus); }
+  code, pre { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 0.875rem; }
+  code { padding: 0 0.25rem; border-radius: 0.25rem; background: var(--soft); }
+  pre {
+    padding: var(--s1);
+    border-radius: 0.375rem;
+    background: var(--soft);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .muted { color: var(--muted); font-size: 0.875rem; }
+
+  .tags { display: flex; flex-wrap: wrap; gap: var(--s1); margin-bottom: var(--s1); padding: 0; list-style: none; }
+  .tags li { padding: 0 0.625rem; border: 1px solid var(--divider); border-radius: 999px; color: var(--muted); font-size: 0.875rem; line-height: 1.75rem; }
+  .tags li.kind { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); font-weight: 700; }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s1); margin-bottom: var(--s1); padding: 0; list-style: none; }
+  .stats li { padding: var(--s1); border-radius: 0.5rem; background: var(--soft); text-align: center; font-size: 0.875rem; line-height: 1.4; }
+  .stats b { display: block; font-size: 1.5rem; line-height: 1.3; }
+  .summary { margin-bottom: var(--s2); }
+  .attention { margin-bottom: var(--s4); padding: var(--s2); border-left: 0.375rem solid var(--ng); border-radius: 0.5rem; background: var(--ng-bg); }
+  .attention ul { padding-left: 1.25em; }
+  .toc { margin-bottom: var(--s4); padding: var(--s1) var(--s2); border: 1px solid var(--divider); border-radius: 0.5rem; }
+  .toc ol { padding-left: 1.25em; }
+  .toc li { line-height: 2.25; }
+
+  /* Wide tables scroll inside their frame; the page itself never scrolls sideways. */
+  .scroll { overflow-x: auto; border: 1px solid var(--divider); border-radius: 0.5rem; }
+  .scroll table { min-width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  .scroll th, .scroll td { padding: 0.375rem 0.5rem; border-bottom: 1px solid var(--divider); text-align: right; white-space: nowrap; }
+  .scroll th:first-child, .scroll td:first-child { position: sticky; left: 0; background: var(--bg); text-align: left; }
+  .scroll tr:last-child td { border-bottom: 0; font-weight: 700; }
+
+  .chip { display: inline-block; padding: 0 0.5rem; border: 1px solid currentColor; border-radius: 999px; font-size: 0.875rem; font-weight: 700; line-height: 1.5rem; white-space: nowrap; }
+  .k-broken, .ng { color: var(--ng); background: var(--ng-bg); }
+  .k-inconsistent, .warn { color: var(--warn); background: var(--warn-bg); }
+  .k-inefficient { color: var(--accent); background: var(--accent-bg); }
+  .k-unneeded, .skip { color: var(--muted); background: var(--soft); }
+  .ok { color: var(--ok); background: var(--ok-bg); }
+
+  .card { padding: var(--s1) 0; border-top: 1px solid var(--divider); }
+  .card:last-child { border-bottom: 1px solid var(--divider); }
+  .card h3 { margin: 0 0 0.25rem; font-size: 1rem; }
+  dl.fields { display: grid; grid-template-columns: 4.5em 1fr; gap: 0.25rem var(--s1); font-size: 0.9375rem; }
+  dl.fields dt { color: var(--muted); font-size: 0.875rem; }
+  dl.fields dd { margin: 0; min-width: 0; }
+
+  details.area { margin-bottom: var(--s1); border: 1px solid var(--divider); border-radius: 0.5rem; }
+  details.area > summary { display: flex; gap: var(--s1); min-height: 3rem; align-items: center; padding: 0.25rem var(--s2); font-weight: 700; cursor: pointer; list-style: none; }
+  details.area > summary > .label { margin-right: auto; }
+  details.area > summary > .muted { font-weight: 400; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: "▸"; color: var(--muted); }
+  details[open] > summary::before { content: "▾"; }
+  details.area > .items { padding: 0 var(--s2) var(--s1); }
+  details.item { border-top: 1px solid var(--divider); scroll-margin-top: var(--s2); }
+  details.item > summary { display: grid; grid-template-columns: auto auto auto 1fr; gap: var(--s1); align-items: baseline; padding: var(--s1) 0; cursor: pointer; list-style: none; }
+  details.item > summary .id { font-weight: 700; }
+  details.item[open] > summary { padding-bottom: 0.25rem; }
+  details.item > dl { padding-bottom: var(--s1); }
+
+  ul.plain { padding-left: 1.25em; }
+  ul.plain li + li { margin-top: var(--s1); }
+</style>
+</head>
+<body>
+<main>
+  <ul class="tags">
+    <li class="kind">全体監査</li>
+    <li>[repo]</li>
+  </ul>
+  <h1>[repo] の監査結果</h1>
+
+  <ul class="stats">
+    <li><b>[N]</b>修正</li>
+    <li><b>[M]</b>レビュー</li>
+    <li><b>[K]</b>未確認の範囲</li>
+  </ul>
+  <p class="summary">[基準時点の検査結果と、レビュー用リストの観点別の内訳を1〜2文で]</p>
+
+  <!-- Delete when nothing needs attention. Link each ID to its item. -->
+  <div class="attention">
+    <h2>先に見てほしいこと</h2>
+    <ul>
+      <li><a href="#R-[ID]">R-[ID]</a> [判断待ちや危険の大きい項目を1行で]</li>
+    </ul>
+  </div>
+
+  <nav class="toc" aria-label="目次">
+    <ol>
+      <li><a href="#fixed">修正した項目（[N]）</a></li>
+      <li><a href="#review">レビュー用リスト（[M]）</a></li>
+      <li><a href="#limits">確認できなかった範囲と制限</a></li>
+    </ol>
+  </nav>
+
+  <section id="fixed">
+    <h2>修正した項目</h2>
+    <!-- Repeat one .card per fix. -->
+    <div class="card">
+      <h3>F-[ID] [何を直したかを1行で]</h3>
+      <dl class="fields">
+        <dt>場所</dt><dd><code>[path:line]</code></dd>
+        <dt>変更</dt><dd>[変えた内容]</dd>
+        <dt>確認</dt><dd><code>[command]</code> <span class="chip ok">合格</span></dd>
+      </dl>
+    </div>
+  </section>
+
+  <section id="review">
+    <h2>レビュー用リスト</h2>
+    <div class="scroll">
+      <table>
+        <caption class="muted">領域 × 観点の件数</caption>
+        <tr><th>領域</th><th>壊れている</th><th>一貫性</th><th>非効率</th><th>不要</th><th>計</th></tr>
+        <tr><td>[領域]</td><td>[0]</td><td>[0]</td><td>[0]</td><td>[0]</td><td>[0]</td></tr>
+        <tr><td>計</td><td>[0]</td><td>[0]</td><td>[0]</td><td>[0]</td><td>[M]</td></tr>
+      </table>
+    </div>
+    <p class="muted">領域を開くと項目、項目を開くと証拠と提案が出ます。</p>
+
+    <!-- Repeat one details.area per 領域, and one details.item per finding inside it. -->
+    <details class="area">
+      <summary><span class="label">[領域]</span><span class="muted">[n] 件</span></summary>
+      <div class="items">
+        <details class="item" id="R-[ID]">
+          <summary><span class="id">R-[ID]</span><span class="chip k-broken">壊れている</span><span>[問題を1行で]</span></summary>
+          <dl class="fields">
+            <dt>場所</dt><dd><code>[path:line]</code></dd>
+            <dt>証拠</dt><dd><pre>[コマンドと出力の要所]</pre></dd>
+            <dt>推奨</dt><dd>[提案する修正]</dd>
+            <dt>リスク</dt><dd>[直すときの危険と影響範囲]</dd>
+          </dl>
+        </details>
+      </div>
+    </details>
+  </section>
+
+  <!-- After-audit report only (step 5). Add a TOC entry when kept. -->
+  <section id="prs">
+    <h2>作った PR</h2>
+    <div class="card">
+      <h3>[番号]. <a href="https://[...]">[PR のタイトル #番号]</a></h3>
+      <dl class="fields">
+        <dt>項目</dt><dd>R-[ID], R-[ID]</dd>
+        <dt>確認</dt><dd><code>[command]</code> <span class="chip ok">合格</span></dd>
+      </dl>
+    </div>
+    <h2>外した項目と判断待ち</h2>
+    <ul class="plain">
+      <li>R-[ID] [再確認で外した理由、または決めてほしいこと]</li>
+    </ul>
+  </section>
+
+  <section id="limits">
+    <h2>確認できなかった範囲と制限</h2>
+    <ul class="plain">
+      <li>[読んでいない範囲、走らせていない検査、基準時点の状態]</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

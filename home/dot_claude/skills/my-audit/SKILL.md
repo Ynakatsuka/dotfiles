@@ -12,6 +12,10 @@ description: >-
   "番号順に ready にして CI を通して", or when run unattended after a new model release.
   Do NOT use for reviewing a PR or diff (my-pr / code-review), investigating one specific bug
   (my-diagnose), or updating model IDs (my-update-models).
+compatibility: >-
+  Reports as a self-contained HTML artifact when an HTML artifact registration tool is available
+  (register_artifact from the ccv-user-question MCP server); otherwise reports in chat. The
+  390 px render check uses agent-browser or Playwright when installed.
 ---
 
 # Audit
@@ -20,7 +24,7 @@ Inventory the current repository, fix only what is certain, and list everything 
 
 ## Dedicated modes
 
-When the request matches one of these, read the reference first. Its scope, constraints, and output replace the generic steps 2–4 where they differ; steps 1 and 5 still apply.
+When the request matches one of these, read the reference first. Its scope, constraints, and output replace the generic steps 2–4 where they differ; steps 1 and 5 still apply. Deliver its report as step 4 describes (where to save, width check, chat reply), reusing the styles of `assets/report.html`.
 
 | Request | Reference |
 |---|---|
@@ -61,13 +65,25 @@ Apply fixes one at a time, serially, and run the relevant check after each. If a
 
 ## 4. Report
 
-Answer in Japanese. Put a count summary first when the report is long. Create no report file in the repository.
+Write in Japanese. The report has these parts, in this order:
 
-1. **修正した項目**: location, what changed, and the check command with its result.
-2. **レビュー用リスト**: a table with ID, 領域 (directory or subsystem), 観点 (壊れている / 一貫性 / 非効率 / 不要), 場所, 証拠, 提案する修正, リスク.
-3. **確認できなかった範囲と制限**: areas not read, checks not run, and the baseline state.
+1. **件数のまとめ**: counts of fixes, review items by 観点, and unchecked areas, plus the baseline result.
+2. **先に見てほしいこと**: baseline failures, items waiting for a decision, and high-risk items; omit when none.
+3. **修正した項目**: ID, location, what changed, and the check command with its result.
+4. **レビュー用リスト**: per item, ID, 観点 (壊れている / 一貫性 / 非効率 / 不要), 領域 (directory or subsystem), 場所, 証拠, 推奨 (the proposed fix), and リスク.
+5. **確認できなかった範囲と制限**: areas not read, checks not run, and the baseline state.
 
-Report the list and the covered scope even when nothing was fixed.
+Report the list and the covered scope even when nothing was fixed. Choose the delivery by what the environment provides:
+
+**HTML artifact**, when a tool that registers a local HTML file as an artifact is available (for example `register_artifact` from the `ccv-user-question` MCP server):
+
+1. Copy `assets/report.html` and fill it as its comments describe; delete sections with nothing to say. Keep it self-contained: inline CSS only, no scripts, no network resources. HTML-escape every quoted path, command output, and message. Write file locations as `<code>path:line</code>` text, never `file://` links; link only `https://` URLs.
+2. Save it as `.ccv/artifacts/audit-<repo>-<YYYYMMDD>.html` under the project directory, because the tool accepts only files inside the project. In a Git repository, run `git check-ignore -q` on that path; when it fails, add `.ccv/` to `.git/info/exclude`, never to a tracked file such as `.gitignore`. Never stage the report.
+3. When a headless browser is available, open the file at 390 px wide and confirm `document.documentElement.scrollWidth` is 390 or less; fix any overflow before registering. Wide tables scroll inside their `.scroll` frame, never the page.
+4. Register it with kind `work` and a name such as `<repo> 監査 YYYY-MM-DD`.
+5. Reply in chat with only about three lines of counts, the items in 先に見てほしいこと, and the returned link. Do not repeat the lists in chat.
+
+**Chat**, when no such tool is available: give the same parts in Markdown, with the review list as a table, and create no report file in the repository.
 
 ## 5. After the audit
 
@@ -83,4 +99,4 @@ Run this only when the user asks to act on the review list, for example "レビ�
 4. **Ready in order**: When the user asks, take the PRs in their numbered order: update the branch onto the latest default branch, mark it ready, wait for CI, fix failures, and resolve automated review comments before moving to the next. Checks skipped on draft PRs do not count as passed.
 5. **Final operations**: Merge, deploy, or apply to production only when the user explicitly asks for that operation. Approval to merge does not cover deploying. Before a deploy, check running production jobs read-only and stop to report if the deploy would interfere.
 
-Report a table of package, PR URL, item IDs, and check results; then items dropped on re-verification and items waiting for a decision.
+Report each package with its PR URL, item IDs, and check results; then items dropped on re-verification and items waiting for a decision. Use the step 4 delivery: in HTML, keep the template's 作った PR section and add it to the table of contents, drop the audit sections, and register it as a new artifact named `<repo> 監査の PR YYYY-MM-DD`.
