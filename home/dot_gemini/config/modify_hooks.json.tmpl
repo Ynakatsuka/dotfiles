@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# chezmoi modify_ script: register the Antigravity App SessionStart hook that
+# syncs newly created linked worktrees to the latest remote base branch, while
+# preserving existing hook groups (such as Orca's "orca-status").
+set -euo pipefail
+
+if ! command -v jq >/dev/null 2>&1; then
+  printf 'Error: jq is required to manage ~/.gemini/config/hooks.json\n' >&2
+  exit 1
+fi
+
+input=$(cat)
+[[ -z "$input" ]] && input='{}'
+
+hook_cmd='{{ joinPath .chezmoi.homeDir ".local/bin/agy-sync-worktree-base" }}'
+
+printf '%s' "$input" | jq --arg cmd "$hook_cmd" '
+  .["sync-worktree-base"] = {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": $cmd,
+        "timeout": 60
+      }
+    ]
+  }
+'

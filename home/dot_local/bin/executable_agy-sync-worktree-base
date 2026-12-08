@@ -1,0 +1,263 @@
+#!/usr/bin/env bash
+# Antigravity App SessionStart hook: keep newly created linked worktrees on the
+# latest remote base branch (origin/HEAD, preferring staging when origin/HEAD
+# is unset) before the first agent turn runs.
+#
+# Safety contract:
+# - Runs only for Antigravity App sessions (transcriptPath under
+#   ~/.gemini/antigravity/brain/), never for CLI or IDE sessions.
+# - Never touches the main repository checkout, Orca/Claude/subagent worktrees,
+#   dirty worktrees, branches with an upstream other than origin/<base>, or
+#   worktrees whose HEAD reflog already contains user commits.
+# - Resets HEAD only when no commits can be lost: either HEAD is already an
+#   ancestor of origin/<base>, or HEAD matches the main checkout's HEAD (which
+#   retains that commit on the main checkout when Antigravity branches from the
+#   main checkout's current branch instead of the remote base).
+
+set -euo pipefail
+
+# GUI-launched hooks on macOS often inherit a minimal PATH without Homebrew or
+# mise shims; append them while preserving caller PATH precedence.
+export PATH="$PATH:$HOME/.local/bin:${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims:/opt/homebrew/bin:/usr/local/bin"
+
+emit_noop() {
+  printf '{}\n'
+}
+
+if ! command -v jq >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
+  emit_noop
+  exit 0
+fi
+
+INPUT="$(cat)"
+if [[ -z "$INPUT" ]]; then
+  emit_noop
+  exit 0
+fi
+
+# Limit to Antigravity App sessions so CLI/IDE sessions in Orca or manual
+# worktrees are untouched.
+TRANSCRIPT_PATH="$(jq -r '.transcriptPath // empty' <<<"$INPUT" 2>/dev/null || true)"
+case "$TRANSCRIPT_PATH" in
+  *"/.gemini/antigravity/brain/"*) ;;
+  *)
+    emit_noop
+    exit 0
+    ;;
+esac
+
+# Collect unique candidate directories from workspacePaths (falling back to cwd).
+CANDIDATE_DIRS=()
+while IFS= read -r dir; do
+  [[ -n "$dir" ]] || continue
+  CANDIDATE_DIRS+=("$dir")
+done < <(
+  jq -r '
+    if ((.workspacePaths // []) | length) > 0 then
+      .workspacePaths[]
+    else
+      (.cwd // empty)
+    end
+  ' <<<"$INPUT" 2>/dev/null || true
+)
+
+if [[ "${#CANDIDATE_DIRS[@]}" -eq 0 ]]; then
+  emit_noop
+  exit 0
+fi
+
+resolve_base_branch() {
+  local repo=$1 origin_head branch
+  origin_head="$(git -C "$repo" symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null || true)"
+  case "$origin_head" in
+    refs/remotes/origin/*)
+      printf '%s\n' "${origin_head#refs/remotes/origin/}"
+      return 0
+      ;;
+  esac
+
+  for branch in staging main master; do
+    if git -C "$repo" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+      printf '%s\n' "$branch"
+      return 0
+    fi
+  done
+
+  branch="$(
+    GIT_TERMINAL_PROMPT=0 git -C "$repo" ls-remote --symref origin HEAD 2>/dev/null |
+      awk '
+        /^ref: refs\/heads\/.*\tHEAD$/ {
+          sub(/^ref: refs\/heads\//, "")
+          sub(/\tHEAD$/, "")
+          print
+          exit
+        }
+      ' || true
+  )"
+  if [[ -n "$branch" ]]; then
+    printf '%s\n' "$branch"
+    return 0
+  fi
+  return 1
+}
+
+normalize_dir() {
+  (cd "$1" 2>/dev/null && pwd -P)
+}
+
+SEEN_ROOTS=$'\n'
+SYNCED_NOTES=()
+WARN_NOTES=()
+
+sync_worktree() {
+  local dir=$1
+  [[ -d "$dir" ]] || return 0
+
+  local top_level
+  top_level="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
+  [[ -n "$top_level" ]] || return 0
+  top_level="$(normalize_dir "$top_level")" || return 0
+
+  case "$SEEN_ROOTS" in
+    *$'\n'"$top_level"$'\n'*) return 0 ;;
+  esac
+  SEEN_ROOTS="${SEEN_ROOTS}${top_level}"$'\n'
+
+  # Skip subagent temporary worktrees and other tools' managed worktrees.
+  case "$top_level" in
+    *"/.system_generated/worktrees/"* | *"/orca/workspaces/"* | *"/.claude/worktrees/"*)
+      return 0
+      ;;
+  esac
+
+  # Skip main checkouts; only linked worktrees have git-dir != git-common-dir.
+  local git_dir common_dir
+  git_dir="$(git -C "$top_level" rev-parse --path-format=absolute --git-dir 2>/dev/null || true)"
+  common_dir="$(git -C "$top_level" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  [[ -n "$git_dir" && -n "$common_dir" ]] || return 0
+  git_dir="$(normalize_dir "$git_dir")" || return 0
+  common_dir="$(normalize_dir "$common_dir")" || return 0
+  if [[ "$git_dir" == "$common_dir" ]]; then
+    return 0
+  fi
+
+  # Skip dirty worktrees (e.g. forked conversations carrying uncommitted edits).
+  if [[ -n "$(git -C "$top_level" status --porcelain 2>/dev/null || true)" ]]; then
+    return 0
+  fi
+
+  # Skip worktrees whose HEAD reflog already records commits or history edits.
+  if git -C "$top_level" reflog --format='%gs' 2>/dev/null |
+    grep -Eq '^(commit|merge|cherry-pick|rebase|revert)([^a-zA-Z0-9_-]|$)'; then
+    return 0
+  fi
+
+  # Require an origin remote and resolvable base branch.
+  if ! git -C "$top_level" remote get-url origin >/dev/null 2>&1; then
+    return 0
+  fi
+
+  local base_branch
+  base_branch="$(resolve_base_branch "$top_level" || true)"
+  [[ -n "$base_branch" ]] || return 0
+  if ! git -C "$top_level" check-ref-format "refs/heads/$base_branch" >/dev/null 2>&1; then
+    return 0
+  fi
+
+  # Skip branches already tracking a non-base remote branch.
+  local cur_branch upstream
+  cur_branch="$(git -C "$top_level" branch --show-current 2>/dev/null || true)"
+  if [[ -n "$cur_branch" ]]; then
+    upstream="$(git -C "$top_level" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)"
+    if [[ -n "$upstream" && "$upstream" != "origin/$base_branch" ]]; then
+      return 0
+    fi
+  fi
+
+  local main_wt repo_name
+  main_wt="$(git -C "$top_level" worktree list --porcelain 2>/dev/null | awk 'NR == 1 { sub(/^worktree /, ""); print }')"
+  repo_name="${main_wt##*/}"
+  [[ -n "$repo_name" ]] || repo_name="${top_level##*/}"
+
+  # Fetch only the base branch so large repositories stay fast.
+  local remote_ref="refs/remotes/origin/$base_branch"
+  if ! GIT_TERMINAL_PROMPT=0 git -C "$top_level" fetch --quiet origin "+refs/heads/$base_branch:$remote_ref" 2>/dev/null; then
+    WARN_NOTES+=("- $repo_name: git fetch origin $base_branch failed; worktree base left unchanged")
+    return 0
+  fi
+
+  # Opportunistically fast-forward the local base branch when unused elsewhere
+  # so future checkouts start closer to origin/<base>.
+  local local_base_ref="refs/heads/$base_branch"
+  if git -C "$top_level" show-ref --verify --quiet "$local_base_ref"; then
+    if git -C "$top_level" merge-base --is-ancestor "$local_base_ref" "$remote_ref" 2>/dev/null; then
+      git -C "$top_level" fetch --quiet . "$remote_ref:$local_base_ref" >/dev/null 2>&1 || true
+    fi
+  fi
+
+  local head_sha remote_sha main_head_sha
+  head_sha="$(git -C "$top_level" rev-parse HEAD 2>/dev/null || true)"
+  remote_sha="$(git -C "$top_level" rev-parse "$remote_ref" 2>/dev/null || true)"
+  [[ -n "$head_sha" && -n "$remote_sha" ]] || return 0
+  if [[ "$head_sha" == "$remote_sha" ]]; then
+    return 0
+  fi
+
+  main_head_sha=""
+  if [[ -n "$main_wt" && -d "$main_wt" ]]; then
+    main_head_sha="$(git -C "$main_wt" rev-parse HEAD 2>/dev/null || true)"
+  fi
+
+  local safe_to_reset=0
+  if git -C "$top_level" merge-base --is-ancestor "$head_sha" "$remote_sha" 2>/dev/null; then
+    safe_to_reset=1
+  elif [[ -n "$main_head_sha" && "$head_sha" == "$main_head_sha" ]]; then
+    safe_to_reset=1
+  fi
+
+  if [[ "$safe_to_reset" -ne 1 ]]; then
+    return 0
+  fi
+
+  if git -C "$top_level" reset --hard --quiet "$remote_ref" 2>/dev/null; then
+    SYNCED_NOTES+=("- $repo_name: origin/$base_branch (${head_sha:0:7} -> ${remote_sha:0:7})")
+  else
+    WARN_NOTES+=("- $repo_name: git reset to origin/$base_branch failed")
+  fi
+}
+
+for dir in "${CANDIDATE_DIRS[@]}"; do
+  sync_worktree "$dir"
+done
+
+if [[ "${#SYNCED_NOTES[@]}" -eq 0 && "${#WARN_NOTES[@]}" -eq 0 ]]; then
+  emit_noop
+  exit 0
+fi
+
+MSG=""
+if [[ "${#SYNCED_NOTES[@]}" -gt 0 ]]; then
+  MSG="Synced new worktree base to latest remote default branch:"
+  for line in "${SYNCED_NOTES[@]}"; do
+    MSG="${MSG}"$'\n'"${line}"
+  done
+fi
+if [[ "${#WARN_NOTES[@]}" -gt 0 ]]; then
+  if [[ -n "$MSG" ]]; then
+    MSG="${MSG}"$'\n'
+  fi
+  MSG="${MSG}Worktree base sync warnings:"
+  for line in "${WARN_NOTES[@]}"; do
+    MSG="${MSG}"$'\n'"${line}"
+  done
+fi
+
+jq -n --arg msg "$MSG" '{
+  injectSteps: [
+    {
+      systemMessage: {
+        systemMessage: $msg
+      }
+    }
+  ]
+}'
