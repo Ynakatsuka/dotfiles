@@ -26,6 +26,7 @@ register() {
 # name, runner, source path, external tools, optional supported platform.
 register test-1password-bootstrap bash tests/test-1password-bootstrap.sh 'bash'
 register test-age-key bash tests/test-age-key.sh 'bash age age-keygen jq python3 rg'
+register test-agy-sync-worktree-base bash tests/test-agy-sync-worktree-base.sh 'bash chezmoi git jq'
 register test-ccv-statusline-proxy bash tests/test-ccv-statusline-proxy.sh 'bash jq'
 register test-codex-config bash tests/test-codex-config.sh 'bash chezmoi jq'
 register test-codex-cdx-trust bash tests/test-codex-cdx-trust.sh 'bash chezmoi git jq zsh'

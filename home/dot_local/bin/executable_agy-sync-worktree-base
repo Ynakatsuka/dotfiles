@@ -1,0 +1,423 @@
+#!/usr/bin/env bash
+# Antigravity App SessionStart hook: keep newly created linked worktrees on the
+# latest remote base branch (origin/HEAD, preferring staging when origin/HEAD
+# is unset) before the first agent turn runs.
+#
+# Safety contract:
+# - Runs only for Antigravity App sessions (transcriptPath under
+#   ~/.gemini/antigravity/brain/), never for CLI or IDE sessions.
+# - Never touches the main repository checkout, Orca/Claude/subagent/manual
+#   (*-worktree/*) worktrees, dirty worktrees (including under
+#   status.showUntrackedFiles=no), branches configured to track a non-base
+#   remote branch (even after prune), or worktrees whose HEAD reflog already
+#   contains commits or history edits.
+# - Never overwrites untracked or ignored files that collide with files added
+#   on the remote base, and updates HEAD to the verified commit SHA only after
+#   re-checking clean/reflog/HEAD state under a per-worktree lock.
+# - Resets/updates HEAD only when no commits can be lost: either HEAD is
+#   already an ancestor of origin/<base>, or HEAD matches the main checkout's
+#   named branch HEAD (retaining that commit on the main checkout).
+
+set -euo pipefail
+
+# GUI-launched hooks on macOS often inherit a minimal PATH without Homebrew or
+# mise shims; append them while preserving caller PATH precedence.
+export PATH="$PATH:$HOME/.local/bin:${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims:/opt/homebrew/bin:/usr/local/bin"
+
+emit_noop() {
+  printf '{}\n'
+}
+
+if ! command -v jq >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
+  emit_noop
+  exit 0
+fi
+
+INPUT="$(cat)"
+if [[ -z "$INPUT" ]]; then
+  emit_noop
+  exit 0
+fi
+
+# Limit to Antigravity App sessions so CLI/IDE sessions in Orca or manual
+# worktrees are untouched.
+TRANSCRIPT_PATH="$(jq -r '.transcriptPath // empty' <<<"$INPUT" 2>/dev/null || true)"
+case "$TRANSCRIPT_PATH" in
+  *"/.gemini/antigravity/brain/"*) ;;
+  *)
+    emit_noop
+    exit 0
+    ;;
+esac
+
+# Collect candidate directories from workspacePaths (falling back to cwd).
+CANDIDATE_DIRS=()
+CANDIDATE_COUNT=0
+while IFS= read -r dir; do
+  [[ -n "$dir" ]] || continue
+  CANDIDATE_DIRS+=("$dir")
+  CANDIDATE_COUNT=$((CANDIDATE_COUNT + 1))
+done < <(
+  jq -r '
+    if ((.workspacePaths // []) | length) > 0 then
+      .workspacePaths[]
+    else
+      (.cwd // empty)
+    end
+  ' <<<"$INPUT" 2>/dev/null || true
+)
+
+if [[ "$CANDIDATE_COUNT" -eq 0 ]]; then
+  emit_noop
+  exit 0
+fi
+
+query_remote_default_branch() {
+  local repo=$1 branch
+  branch="$(
+    GIT_TERMINAL_PROMPT=0 git -C "$repo" ls-remote --symref origin HEAD 2>/dev/null |
+      awk '
+        /^ref: refs\/heads\/.*\tHEAD$/ {
+          sub(/^ref: refs\/heads\//, "")
+          sub(/\tHEAD$/, "")
+          print
+          exit
+        }
+      ' || true
+  )"
+  if [[ -n "$branch" ]]; then
+    printf '%s\n' "$branch"
+    return 0
+  fi
+  return 1
+}
+
+resolve_base_branch() {
+  local repo=$1 origin_head branch
+  origin_head="$(git -C "$repo" symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null || true)"
+  case "$origin_head" in
+    refs/remotes/origin/*)
+      printf '%s\n' "${origin_head#refs/remotes/origin/}"
+      return 0
+      ;;
+  esac
+
+  for branch in staging main master; do
+    if git -C "$repo" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+      printf '%s\n' "$branch"
+      return 0
+    fi
+  done
+
+  query_remote_default_branch "$repo"
+}
+
+normalize_dir() {
+  (cd "$1" 2>/dev/null && pwd -P)
+}
+
+sanitize_label() {
+  printf '%s' "$1" | tr -cd 'A-Za-z0-9._-'
+}
+
+# Verify the worktree is clean (explicitly showing untracked files regardless
+# of status.showUntrackedFiles) and has no commit/history-edit reflog entries.
+# Returns non-zero if git fails or if the worktree is not in an initial state.
+check_initial_clean_state() {
+  local repo=$1 status_out reflog_out
+
+  if ! status_out="$(git -C "$repo" status --porcelain --untracked-files=all 2>/dev/null)"; then
+    return 1
+  fi
+  if [[ -n "$status_out" ]]; then
+    return 1
+  fi
+
+  # Capture reflog output first so grep never triggers SIGPIPE under pipefail
+  # and a failing git reflog is never treated as an empty reflog.
+  if ! reflog_out="$(git -C "$repo" reflog --format='%gs' 2>/dev/null)"; then
+    return 1
+  fi
+  if printf '%s\n' "$reflog_out" |
+    grep -Eq '^(commit|merge|cherry-pick|rebase|revert)([^a-zA-Z0-9_-]|$)'; then
+    return 1
+  fi
+
+  return 0
+}
+
+# Return 0 if the current branch has no tracking config or tracks origin/<base>.
+# Uses git config directly so pruned remote-tracking refs still protect branches.
+check_branch_tracking_safe() {
+  local repo=$1 cur_branch=$2 base_branch=$3
+  local cfg_remote cfg_merge
+
+  [[ -n "$cur_branch" ]] || return 0
+
+  cfg_remote="$(git -C "$repo" config --get "branch.$cur_branch.remote" 2>/dev/null || true)"
+  cfg_merge="$(git -C "$repo" config --get "branch.$cur_branch.merge" 2>/dev/null || true)"
+  if [[ -z "$cfg_remote" && -z "$cfg_merge" ]]; then
+    return 0
+  fi
+  if [[ "$cfg_remote" == "origin" && "$cfg_merge" == "refs/heads/$base_branch" ]]; then
+    return 0
+  fi
+  return 1
+}
+
+# Return 0 if no file newly added between old_sha and new_sha collides with an
+# existing file in the worktree (such as a .gitignore'd local config file).
+check_no_added_file_collision() {
+  local repo=$1 old_sha=$2 new_sha=$3 rel_path
+  local added_files
+  if ! added_files="$(git -C "$repo" diff --name-only --diff-filter=A "$old_sha" "$new_sha" 2>/dev/null)"; then
+    return 1
+  fi
+  while IFS= read -r rel_path; do
+    [[ -n "$rel_path" ]] || continue
+    if [[ -e "$repo/$rel_path" || -L "$repo/$rel_path" ]]; then
+      return 1
+    fi
+  done <<<"$added_files"
+  return 0
+}
+
+SEEN_ROOTS=$'\n'
+FETCHED_KEYS=$'\n'
+SYNCED_NOTES=()
+WARN_NOTES=()
+SYNCED_COUNT=0
+WARN_COUNT=0
+
+sync_worktree() {
+  local dir=$1
+  [[ -d "$dir" ]] || return 0
+
+  local top_level
+  top_level="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
+  [[ -n "$top_level" ]] || return 0
+  top_level="$(normalize_dir "$top_level")" || return 0
+
+  case "$SEEN_ROOTS" in
+    *$'\n'"$top_level"$'\n'*) return 0 ;;
+  esac
+  SEEN_ROOTS="${SEEN_ROOTS}${top_level}"$'\n'
+
+  # Skip subagent temporary worktrees and other tools'/manual managed worktrees.
+  case "$top_level" in
+    *"/.system_generated/worktrees/"* | *"/orca/workspaces/"* | *"/.claude/worktrees/"* | *"-worktree/"*)
+      return 0
+      ;;
+  esac
+
+  # Skip main checkouts; only linked worktrees have git-dir != git-common-dir.
+  local git_dir common_dir
+  git_dir="$(git -C "$top_level" rev-parse --path-format=absolute --git-dir 2>/dev/null || true)"
+  common_dir="$(git -C "$top_level" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  [[ -n "$git_dir" && -n "$common_dir" ]] || return 0
+  git_dir="$(normalize_dir "$git_dir")" || return 0
+  common_dir="$(normalize_dir "$common_dir")" || return 0
+  if [[ "$git_dir" == "$common_dir" ]]; then
+    return 0
+  fi
+
+  # Acquire a per-worktree lock to avoid racing concurrent sessions.
+  local lock_dir="$git_dir/.agy-sync-worktree-base.lock"
+  if ! mkdir "$lock_dir" 2>/dev/null; then
+    return 0
+  fi
+  # Ensure lock release on every return path from this function.
+  local rc=0
+  sync_worktree_locked "$top_level" "$common_dir" || rc=$?
+  rmdir "$lock_dir" 2>/dev/null || true
+  return "$rc"
+}
+
+sync_worktree_locked() {
+  local top_level=$1 common_dir=$2
+
+  if ! check_initial_clean_state "$top_level"; then
+    return 0
+  fi
+
+  if ! git -C "$top_level" remote get-url origin >/dev/null 2>&1; then
+    return 0
+  fi
+
+  local base_branch
+  base_branch="$(resolve_base_branch "$top_level" || true)"
+  [[ -n "$base_branch" ]] || return 0
+  if ! git -C "$top_level" check-ref-format "refs/heads/$base_branch" >/dev/null 2>&1; then
+    return 0
+  fi
+
+  local cur_branch
+  cur_branch="$(git -C "$top_level" branch --show-current 2>/dev/null || true)"
+  if ! check_branch_tracking_safe "$top_level" "$cur_branch" "$base_branch"; then
+    return 0
+  fi
+
+  local pre_head_sha
+  if ! pre_head_sha="$(git -C "$top_level" rev-parse HEAD 2>/dev/null)"; then
+    return 0
+  fi
+
+  local main_wt raw_repo_name repo_label
+  main_wt="$(git -C "$top_level" worktree list --porcelain 2>/dev/null | awk 'NR == 1 { sub(/^worktree /, ""); print }')"
+  raw_repo_name="${main_wt##*/}"
+  [[ -n "$raw_repo_name" ]] || raw_repo_name="${top_level##*/}"
+  repo_label="$(sanitize_label "$raw_repo_name")"
+  [[ -n "$repo_label" ]] || repo_label="repo"
+
+  # Fetch only the base branch once per (common_dir, base_branch) in this run,
+  # skipping tags and submodules to stay well within the SessionStart timeout.
+  local remote_ref="refs/remotes/origin/$base_branch"
+  local fetch_key="${common_dir}|${base_branch}"
+  case "$FETCHED_KEYS" in
+    *$'\n'"$fetch_key"$'\n'*) ;;
+    *)
+      if ! GIT_TERMINAL_PROMPT=0 git -C "$top_level" fetch --quiet --no-tags --no-recurse-submodules \
+        origin "+refs/heads/$base_branch:$remote_ref" 2>/dev/null; then
+        # If origin's default branch changed and the old branch was deleted,
+        # retry once against the current remote HEAD.
+        local fallback_branch
+        fallback_branch="$(query_remote_default_branch "$top_level" || true)"
+        if [[ -n "$fallback_branch" && "$fallback_branch" != "$base_branch" ]] &&
+          git -C "$top_level" check-ref-format "refs/heads/$fallback_branch" >/dev/null 2>&1 &&
+          check_branch_tracking_safe "$top_level" "$cur_branch" "$fallback_branch" &&
+          GIT_TERMINAL_PROMPT=0 git -C "$top_level" fetch --quiet --no-tags --no-recurse-submodules \
+            origin "+refs/heads/$fallback_branch:refs/remotes/origin/$fallback_branch" 2>/dev/null; then
+          base_branch="$fallback_branch"
+          remote_ref="refs/remotes/origin/$base_branch"
+          fetch_key="${common_dir}|${base_branch}"
+          git -C "$top_level" symbolic-ref refs/remotes/origin/HEAD "$remote_ref" 2>/dev/null || true
+        else
+          WARN_NOTES+=("- $repo_label: git fetch origin $base_branch failed; worktree base left unchanged")
+          WARN_COUNT=$((WARN_COUNT + 1))
+          return 0
+        fi
+      fi
+      FETCHED_KEYS="${FETCHED_KEYS}${fetch_key}"$'\n'
+      ;;
+  esac
+
+  # Re-verify clean/reflog/branch/HEAD right before modifying the worktree so
+  # edits or commits made during the network fetch are never overwritten.
+  if ! check_initial_clean_state "$top_level"; then
+    return 0
+  fi
+
+  local post_branch head_sha remote_sha
+  post_branch="$(git -C "$top_level" branch --show-current 2>/dev/null || true)"
+  if [[ "$post_branch" != "$cur_branch" ]]; then
+    return 0
+  fi
+  if ! head_sha="$(git -C "$top_level" rev-parse HEAD 2>/dev/null)"; then
+    return 0
+  fi
+  if [[ "$head_sha" != "$pre_head_sha" ]]; then
+    return 0
+  fi
+  if ! remote_sha="$(git -C "$top_level" rev-parse --verify "$remote_ref^{commit}" 2>/dev/null)"; then
+    return 0
+  fi
+  if [[ "$head_sha" == "$remote_sha" ]]; then
+    return 0
+  fi
+
+  local is_ancestor=0
+  local safe_to_update=0
+  if git -C "$top_level" merge-base --is-ancestor "$head_sha" "$remote_sha" 2>/dev/null; then
+    is_ancestor=1
+    safe_to_update=1
+  elif [[ -n "$main_wt" && -d "$main_wt" ]]; then
+    # Allow switching away from a commit copied from the main checkout only
+    # when the main checkout is on a named branch (not detached HEAD), ensuring
+    # that commit remains reachable from a permanent branch ref.
+    local main_branch main_head_sha
+    main_branch="$(git -C "$main_wt" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+    if [[ -n "$main_branch" ]]; then
+      main_head_sha="$(git -C "$main_wt" rev-parse HEAD 2>/dev/null || true)"
+      if [[ -n "$main_head_sha" && "$head_sha" == "$main_head_sha" ]]; then
+        safe_to_update=1
+      fi
+    fi
+  fi
+
+  if [[ "$safe_to_update" -ne 1 ]]; then
+    return 0
+  fi
+
+  if ! check_no_added_file_collision "$top_level" "$head_sha" "$remote_sha"; then
+    WARN_NOTES+=("- $repo_label: skipped syncing to origin/$base_branch because a local file collides with an added file")
+    WARN_COUNT=$((WARN_COUNT + 1))
+    return 0
+  fi
+
+  local updated=0
+  if [[ "$is_ancestor" -eq 1 && -n "$cur_branch" ]]; then
+    if git -C "$top_level" merge --ff-only --quiet "$remote_sha" 2>/dev/null; then
+      updated=1
+    fi
+  elif [[ -n "$cur_branch" ]]; then
+    if git -C "$top_level" checkout --quiet -B "$cur_branch" "$remote_sha" 2>/dev/null; then
+      updated=1
+    fi
+  else
+    if git -C "$top_level" checkout --quiet --detach "$remote_sha" 2>/dev/null; then
+      updated=1
+    fi
+  fi
+
+  if [[ "$updated" -eq 1 ]]; then
+    SYNCED_NOTES+=("- $repo_label: origin/$base_branch (${head_sha:0:7} -> ${remote_sha:0:7})")
+    SYNCED_COUNT=$((SYNCED_COUNT + 1))
+    # Only after this worktree actually synced, opportunistically fast-forward
+    # the unused local base branch so future checkouts start closer to origin.
+    local local_base_ref="refs/heads/$base_branch"
+    if git -C "$top_level" show-ref --verify --quiet "$local_base_ref"; then
+      if git -C "$top_level" merge-base --is-ancestor "$local_base_ref" "$remote_sha" 2>/dev/null; then
+        git -C "$top_level" fetch --quiet . "$remote_sha:$local_base_ref" >/dev/null 2>&1 || true
+      fi
+    fi
+  else
+    WARN_NOTES+=("- $repo_label: failed to update worktree to origin/$base_branch")
+    WARN_COUNT=$((WARN_COUNT + 1))
+  fi
+}
+
+for dir in "${CANDIDATE_DIRS[@]}"; do
+  sync_worktree "$dir"
+done
+
+if [[ "$SYNCED_COUNT" -eq 0 && "$WARN_COUNT" -eq 0 ]]; then
+  emit_noop
+  exit 0
+fi
+
+MSG=""
+if [[ "$SYNCED_COUNT" -gt 0 ]]; then
+  MSG="Synced new worktree base to latest remote default branch:"
+  for line in "${SYNCED_NOTES[@]}"; do
+    MSG="${MSG}"$'\n'"${line}"
+  done
+fi
+if [[ "$WARN_COUNT" -gt 0 ]]; then
+  if [[ -n "$MSG" ]]; then
+    MSG="${MSG}"$'\n'
+  fi
+  MSG="${MSG}Worktree base sync warnings:"
+  for line in "${WARN_NOTES[@]}"; do
+    MSG="${MSG}"$'\n'"${line}"
+  done
+fi
+
+jq -n --arg msg "$MSG" '{
+  injectSteps: [
+    {
+      systemMessage: {
+        systemMessage: $msg
+      }
+    }
+  ]
+}'
