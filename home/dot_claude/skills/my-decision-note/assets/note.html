@@ -1,8 +1,10 @@
 <!doctype html>
 <!--
-  Decision note for a Homeport Inbox item. Fluid full width: it fills a 1440 px Inbox pane and
-  reflows to a 390 px phone without sideways scrolling. Never cap body or main with max-width.
-  Write no options, questions, or 「決めていただきたいこと」 here; ask them as Inbox options.
+  Decision note for the left column of the Homeport Inbox decision view: about 900 px on a PC
+  (screen minus the 360-420 px answer column) and 390 px on a phone. Fluid full width with no
+  sideways scrolling; never cap body or main with max-width.
+  Add no 「決めること」 or 「選択肢」 section, options, or questions: the answer column on the
+  right shows the options of post_inbox_item.
   Replace every bracketed placeholder and delete sections with nothing to say.
   Use no network resources: embed images as data: URIs.
   Result classes: ok (合格), warn (注意), ng (失敗), skip (未確認). Each shows an icon and the
@@ -166,7 +168,7 @@
     <li class="kind">[PR の検証]</li>
     <li>[repo #123]</li>
   </ul>
-  <h1>[何を決めるか。主語と動詞を入れて1行で]</h1>
+  <h1>[判断の対象。主語と動詞を入れて1行で]</h1>
   <p class="verdict">[推奨と、それを支える一番の事実を1〜2文で]</p>
 
   <section>
