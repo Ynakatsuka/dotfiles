@@ -21,7 +21,7 @@
 
 ## 構成と部品
 
-- 幅に上限を付けない。`body` と `main` に `max-width` を付けず、表示枠いっぱいに流す。PC の Inbox の左の列（900px 前後）では横に広く使い、スマホ（390px）では同じ HTML が縦に流れて横スクロールを出さない。画像の比較は広い画面では横に並べ、広い表は自分の枠の中だけで横に送る。
+- 幅に上限を付けない。`body` と `main` に `max-width` を付けず、表示枠いっぱいに流す。PC の Inbox の左の列（900px 前後）では横に広く使い、スマホ（390px）では同じ HTML が縦に流れて横スクロールを出さない。画像の比較は広い画面では横に並べてスマホでは縦に積み、広い表は自分の枠の中だけで横に送る。
 - 1列で組み、大事なことを先に置く。結論は強調枠に1〜2文で書く。出典: [GOV.UK Layout](https://design-system.service.gov.uk/styles/layout/)、[GOV.UK Clear structure](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-structure/)
 - タグは状態や分類を示すだけで、押せない。種類と対象の2つまでにする。出典: [デジタル庁 チップラベル](https://design.digital.go.jp/dads/components/chip-label/)、[GOV.UK Tag](https://design-system.service.gov.uk/components/tag/)
 - 確かめたことは表にし、行見出しに `th scope="row"`、件数の要約を `caption` に書く。行の区切り線は残す。出典: [GOV.UK Table](https://design-system.service.gov.uk/components/table/)、[GOV.UK Summary list](https://design-system.service.gov.uk/components/summary-list/)

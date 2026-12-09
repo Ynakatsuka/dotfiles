@@ -103,7 +103,7 @@
   section { margin-bottom: var(--s4); }
 
   .compare { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s1); }
-  @media (max-width: 48rem) { .compare.stack { grid-template-columns: 1fr; gap: var(--s2); } }
+  @media (max-width: 48rem) { .compare { grid-template-columns: 1fr; gap: var(--s2); } }
   .compare img { display: block; width: 100%; height: auto; border: 1px solid var(--divider); border-radius: 0.5rem; }
   .compare figcaption { margin-top: 0.25rem; font-size: 0.875rem; font-weight: 700; text-align: center; }
 
@@ -169,11 +169,11 @@
     <li>[repo #123]</li>
   </ul>
   <h1>[判断の対象。主語と動詞を入れて1行で]</h1>
-  <p class="verdict">[推奨と、それを支える一番の事実を1〜2文で]</p>
+  <p class="verdict">[質問への直接の答えから、推奨と、それを支える一番の事実を1〜2文で]</p>
 
   <section>
     <h2>[変わった見た目]</h2>
-    <!-- Add class "stack" to .compare when details are too small side by side on a phone; wide screens keep them side by side. -->
+    <!-- One state or proposal per image. Wide screens show the pair side by side; phones stack it. -->
     <div class="compare">
       <figure><img src="data:image/webp;base64,[...]" alt="[修正前の状態を一言で]"><figcaption>修正前</figcaption></figure>
       <figure><img src="data:image/webp;base64,[...]" alt="[修正後の状態を一言で]"><figcaption>修正後</figcaption></figure>
@@ -198,9 +198,12 @@
     </ul>
   </section>
 
-  <ul class="links">
-    <li><a href="https://[...]" target="_blank" rel="noopener">[リンク先の名前。「こちら」は使わない]</a></li>
-  </ul>
+  <section>
+    <h2>[リンク先の種類。例: PR と CI]</h2>
+    <ul class="links">
+      <li><a href="https://[...]" target="_blank" rel="noopener">[リンク先の名前。「こちら」は使わない]</a></li>
+    </ul>
+  </section>
 </main>
 </body>
 </html>
