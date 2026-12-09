@@ -1,13 +1,14 @@
 ---
 name: my-decision-note
 description: >-
-  Attach a full-width, phone-safe, styled HTML note to a large Homeport Inbox item so the user can
-  decide without opening the details: conclusion first, before-and-after images, a table of
-  checks with colored results, what remains, and links. Use before posting a pull request
-  verification, a design fork, or another decision that needs evidence to the Inbox with
-  post_inbox_item, and when the user says "判断ノート", "decision note", or "Inbox にノートを添えて".
-  Do NOT use for yes-or-no confirmations that a one- or two-line summary settles, progress
-  reports, records that need no decision, or standalone HTML reports and dashboards.
+  Attach a full-width, phone-safe, styled HTML note to a Homeport Inbox item so the user can
+  decide without opening the details: the direct answer first, images or diagrams, a table of
+  checks with colored results, what remains, and links. Use by default before posting any
+  confirmation or decision to the Inbox with post_inbox_item, such as a pull request
+  verification or a design fork, and when the user says "判断ノート", "decision note", or
+  "Inbox にノートを添えて". Do NOT use for simple yes-or-no confirmations that a one- or two-line
+  summary settles, progress reports, records that need no decision, or standalone HTML reports
+  and dashboards.
 compatibility: >-
   Needs the ccv-user-question MCP server with register_artifact and post_inbox_item (Homeport).
   Rendering checks need agent-browser on PATH. Works offline.
@@ -17,14 +18,14 @@ compatibility: >-
 
 ## 1. Decide whether to write one
 
-Write a note only when the user would otherwise have to open a pull request, a diff, or a log to
-decide. Typical cases: verifying a pull request before merge, choosing between designs, accepting
-a risky migration, or anything that needs images or several checks as evidence.
+Attach a note by default to every item that asks the user to confirm or decide something.
+Typical cases: verifying a pull request before merge, choosing between designs, accepting a risky
+migration, or anything that needs images or several checks as evidence.
 
-Skip the note and post the item alone when any of these holds:
+Skip the note and post the item alone only when one of these holds:
 
-- The answer is yes or no, or a choice the title and a one- or two-line summary fully explain.
-- There is no evidence to show beyond what fits in the summary.
+- The item is a simple yes-or-no confirmation that the title and a one- or two-line summary
+  fully settle.
 - The item is a progress report or a record that needs no decision.
 
 ## 2. Read the style preferences
@@ -38,16 +39,21 @@ Copy `assets/note.html` to `.ccv/artifacts/decision-<topic>.html` under the curr
 directory. Do not commit it; when `git check-ignore -q <note>` fails in a Git repository, add
 `.ccv/` to `.git/info/exclude`.
 
-Fill the sections in the template's order and delete those with nothing to say:
+Fill the sections in the template's order, keep each section after the conclusion under its
+own `h2` heading, and delete those with nothing to say:
 
 1. **Tags**: the kind (`PR の検証`, `設計の判断`, and so on) and the target (repository and pull
    request number, or the component). Two tags at most.
 2. **Heading**: the topic of the decision, in one line with a subject and a verb.
-3. **Conclusion**: one or two sentences in the emphasized box: your recommendation and the
-   single fact it rests on.
-4. **Before and after**: only for visible changes. Embed each image as a `data:` URI, shrunk to
-   about 800 px wide (JPEG or WebP), so the file stays well under the 5 MiB artifact limit.
-   Describe each image in `alt`. Add the `stack` class when details are too small side by side.
+3. **Conclusion**: one or two sentences in the emphasized box, starting with the direct answer
+   to the user's question, then your recommendation and the single fact it rests on. When the
+   note summarizes a working session's reply, first check that the reply actually answers the
+   question; if it does not, do not post the note.
+4. **Images**: before-and-after screenshots for visible changes, or a diagram (inline SVG) for a
+   flow or structure. Make and size them as `references/style.md` sets, embed each screenshot as
+   a `data:` URI (JPEG or WebP) so the file stays well under the 5 MiB artifact limit, and
+   describe each in `alt`. The template shows a pair side by side on a PC and stacks it on a
+   phone.
 5. **Checks**: one row per check with a result class: `ok` (合格), `warn` (注意), `ng` (失敗),
    or `skip` (未確認). Keep the result word; the icon and color only reinforce it. Put the count
    per result in the caption, and name the command or view under a check when the user may want
