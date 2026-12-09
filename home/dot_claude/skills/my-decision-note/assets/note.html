@@ -1,6 +1,10 @@
 <!doctype html>
 <!--
-  Decision note for a Homeport Inbox item, designed for a 390 px phone screen.
+  Decision note for the left column of the Homeport Inbox decision view: about 900 px on a PC
+  (screen minus the 360-420 px answer column) and 390 px on a phone. Fluid full width with no
+  sideways scrolling; never cap body or main with max-width.
+  Add no 「決めること」 or 「選択肢」 section, options, or questions: the answer column on the
+  right shows the options of post_inbox_item.
   Replace every bracketed placeholder and delete sections with nothing to say.
   Use no network resources: embed images as data: URIs.
   Result classes: ok (合格), warn (注意), ng (失敗), skip (未確認). Each shows an icon and the
@@ -60,7 +64,7 @@
   html { -webkit-text-size-adjust: 100%; }
   body {
     margin: 0;
-    padding: var(--s2) var(--s2) var(--s4);
+    padding: var(--s2) clamp(var(--s2), 3vw, var(--s4)) var(--s4);
     background: var(--bg);
     color: var(--text);
     font-family: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
@@ -70,7 +74,6 @@
     overflow-wrap: anywhere;
     word-break: auto-phrase;
   }
-  main { max-width: 40rem; margin: 0 auto; }
   p, ul, figure, table { margin: 0; }
 
   .tags { display: flex; flex-wrap: wrap; gap: var(--s1); margin-bottom: var(--s1); padding: 0; list-style: none; }
@@ -100,7 +103,7 @@
   section { margin-bottom: var(--s4); }
 
   .compare { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s1); }
-  .compare.stack { grid-template-columns: 1fr; gap: var(--s2); }
+  @media (max-width: 48rem) { .compare.stack { grid-template-columns: 1fr; gap: var(--s2); } }
   .compare img { display: block; width: 100%; height: auto; border: 1px solid var(--divider); border-radius: 0.5rem; }
   .compare figcaption { margin-top: 0.25rem; font-size: 0.875rem; font-weight: 700; text-align: center; }
 
@@ -138,7 +141,7 @@
   ul.remaining { padding-left: 1.25em; }
   ul.remaining li + li { margin-top: var(--s1); }
 
-  .links { display: grid; gap: var(--s1); padding: 0; list-style: none; }
+  .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--s1); padding: 0; list-style: none; }
   .links a {
     display: flex;
     align-items: center;
@@ -165,12 +168,12 @@
     <li class="kind">[PR の検証]</li>
     <li>[repo #123]</li>
   </ul>
-  <h1>[何を決めるか。主語と動詞を入れて1行で]</h1>
+  <h1>[判断の対象。主語と動詞を入れて1行で]</h1>
   <p class="verdict">[推奨と、それを支える一番の事実を1〜2文で]</p>
 
   <section>
     <h2>[変わった見た目]</h2>
-    <!-- Add class "stack" to .compare when details are too small side by side. -->
+    <!-- Add class "stack" to .compare when details are too small side by side on a phone; wide screens keep them side by side. -->
     <div class="compare">
       <figure><img src="data:image/webp;base64,[...]" alt="[修正前の状態を一言で]"><figcaption>修正前</figcaption></figure>
       <figure><img src="data:image/webp;base64,[...]" alt="[修正後の状態を一言で]"><figcaption>修正後</figcaption></figure>

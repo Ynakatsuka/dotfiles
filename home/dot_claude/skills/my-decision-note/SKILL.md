@@ -1,7 +1,7 @@
 ---
 name: my-decision-note
 description: >-
-  Attach a phone-readable, styled HTML note to a large Homeport Inbox item so the user can
+  Attach a full-width, phone-safe, styled HTML note to a large Homeport Inbox item so the user can
   decide without opening the details: conclusion first, before-and-after images, a table of
   checks with colored results, what remains, and links. Use before posting a pull request
   verification, a design fork, or another decision that needs evidence to the Inbox with
@@ -42,7 +42,7 @@ Fill the sections in the template's order and delete those with nothing to say:
 
 1. **Tags**: the kind (`PR の検証`, `設計の判断`, and so on) and the target (repository and pull
    request number, or the component). Two tags at most.
-2. **Heading**: what is being decided, in one line with a subject and a verb.
+2. **Heading**: the topic of the decision, in one line with a subject and a verb.
 3. **Conclusion**: one or two sentences in the emphasized box: your recommendation and the
    single fact it rests on.
 4. **Before and after**: only for visible changes. Embed each image as a `data:` URI, shrunk to
@@ -56,10 +56,20 @@ Fill the sections in the template's order and delete those with nothing to say:
 7. **Links**: the pull request, CI run, or design document, with full `https://` URLs. Use the
    destination's name as the link text, never 「こちら」 or 「詳細」.
 
-Do not write the options or a call to action in the note; Homeport shows them in its decision
-bar. Write in plain words in the user's language, use no network resources, and keep it within
-the length that `references/style.md` sets. When the note has images or a wide table, render it
-at 390 px as in the `my-mock` skill and fix any overflow before posting.
+The Inbox decision view shows the note in its left column and the question and options in an
+answer column on the right. Never add a 「決めること」 or 「選択肢」 section, options, questions,
+「決めていただきたいこと」, or a call to action to the note: choices written in HTML cannot be
+tapped. Put every choice in the `options` of `post_inbox_item`, or ask it with the agent's
+question tool (AskUserQuestion in Claude Code) in a working session. Write in plain words in the
+user's language, use no network resources, and keep it within the length that
+`references/style.md` sets.
+
+Keep the layout fluid and full width: never put `max-width` on `body` or `main`. The left column
+is the screen width minus the 360–420 px answer column on a PC (about 900 px) and the full
+390 px on a phone. When the note has images or a wide table, render it with a headless browser
+as in the `my-mock` skill at 900 px and 390 px wide; confirm it fills the width and that
+`document.documentElement.scrollWidth` equals the viewport width at both, and fix any overflow
+before posting.
 
 Keep the template's type sizes, spacing, and colors. Before changing the template or adding an
 element it lacks, read `references/design-principles.md` and keep its contrast and
