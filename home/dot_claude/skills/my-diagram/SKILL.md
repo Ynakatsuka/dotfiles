@@ -10,7 +10,9 @@ description: >-
   (such as "このコマンドの意味は？"), proposing or comparing designs and UI (use my-mock),
   Inbox decision notes (use my-decision-note), or charts of real data (use dataviz).
 compatibility: >-
-  Needs agent-browser on PATH (playwright-cli as fallback) and a local Chromium. Works offline.
+  Needs agent-browser on PATH (playwright-cli as fallback) and a local Chromium. Long HTML
+  explanations also use the my-decision-note and my-japanese-editor skills and Antigravity CLI
+  (agy).
 ---
 
 # Diagram Explanations
@@ -76,17 +78,40 @@ to need only one or two lines, answer in prose and skip the rest of this skill.
    command for each step. Do not repeat every label in the image.
 4. End with the limits: inferred parts and anything not confirmed.
 
+Write only what the user needs to understand the mechanism. Leave out the history of the code
+and how you found the answer.
+
 ## 5. Long explanations
 
 When the explanation needs more than three diagrams, several tables, or more than about 2000
-characters, write it as an HTML artifact instead of a chat answer:
+characters, write it as an HTML artifact instead of a chat answer. It uses the same base as the
+Homeport Inbox decision notes, kept in the `my-decision-note` skill; do not copy those files.
 
-- Put it at `.ccv/artifacts/explain-<topic>.html` under the current project; when
-  `git check-ignore -q` fails for it, add `.ccv/` to the file that
-  `git rev-parse --git-path info/exclude` prints.
-- Keep the layout full width and fluid: no `max-width` on `body` or `main`. Embed the diagrams
-  as inline SVG or `data:` URI images that scale to the column. Render it at 900 px and 390 px
-  wide and confirm `document.documentElement.scrollWidth` equals the viewport width at both.
-- Do not write questions or choices in the HTML; ask them with the agent's question tool.
-- Call `register_artifact` from the `ccv-user-question` MCP server, then reply with a
-  three-line summary and the returned link.
+1. Read `$HOME/.claude/skills/my-decision-note/references/style.md` and the 「文章」 section of
+   `$HOME/.claude/skills/my-decision-note/references/design-principles.md`. Their rules on
+   width, images, `h2` headings, and choices apply; the note length limit of one or two phone
+   scrolls does not.
+2. Copy `$HOME/.claude/skills/my-decision-note/assets/note.html` to
+   `.ccv/artifacts/explain-<topic>.html` under the current project; when
+   `git check-ignore -q` fails for it, add `.ccv/` to the file that
+   `git rev-parse --git-path info/exclude` prints.
+3. Fill it for an explanation, keeping the template's styles:
+   - Tags: `解説` as the kind and the system or component as the target.
+   - Heading and emphasized box: the question as a topic line, then the two- or three-line
+     answer from step 4.
+   - One prose section per part of the explanation, each with an `h2` that names its content
+     and short paragraphs. Put each diagram PNG from step 3 in the section's `.figure` as a
+     `data:` URI with an `alt`, and walk through its numbers in the `ol.steps` list.
+   - Delete the before-and-after images and the checks table unless you verified behavior to
+     report. Use 「残っていること」 for inferred or unconfirmed parts, and links only for
+     `https://` destinations; name source files with `<code>` in the prose instead.
+   - Write for a 390 px phone and only what understanding needs: no history, no account of how
+     you investigated, no list of things you tried.
+4. Polish the Japanese with Gemini as
+   `$HOME/.claude/skills/my-decision-note/references/gemini-polish.md` describes, check facts,
+   numbers, and identifiers against your text, and report when agy could not be used.
+5. Render it at 900 px and 390 px wide and confirm `document.documentElement.scrollWidth`
+   equals the viewport width at both. Do not write questions or choices in the HTML; ask them
+   with the agent's question tool.
+6. Call `register_artifact` from the `ccv-user-question` MCP server, then reply with a
+   three-line summary and the returned link.
