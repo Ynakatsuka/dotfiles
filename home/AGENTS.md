@@ -46,5 +46,6 @@
 - For GPU Python, run `nvidia-smi` first and set `CUDA_VISIBLE_DEVICES` explicitly.
 - In UIs and documents, avoid unnecessary secondary labels and descriptions; let the layout explain.
 - When proposing UI, screen, or layout designs, show mock images rather than prose alone, following the `my-mock` skill.
+- When explaining how something works or is built, add a diagram following the `my-diagram` skill.
 
 Keep persistent instructions concise and grounded in durable needs. Put occasional workflows in skills and mechanical rules in hooks or CI; remove obsolete or duplicate rules.
