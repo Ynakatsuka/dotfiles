@@ -82,7 +82,8 @@ When the explanation needs more than three diagrams, several tables, or more tha
 characters, write it as an HTML artifact instead of a chat answer:
 
 - Put it at `.ccv/artifacts/explain-<topic>.html` under the current project; when
-  `git check-ignore -q` fails for it, add `.ccv/` to `.git/info/exclude`.
+  `git check-ignore -q` fails for it, add `.ccv/` to the file that
+  `git rev-parse --git-path info/exclude` prints.
 - Keep the layout full width and fluid: no `max-width` on `body` or `main`. Embed the diagrams
   as inline SVG or `data:` URI images that scale to the column. Render it at 900 px and 390 px
   wide and confirm `document.documentElement.scrollWidth` equals the viewport width at both.
