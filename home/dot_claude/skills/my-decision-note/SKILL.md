@@ -11,7 +11,8 @@ description: >-
   and dashboards.
 compatibility: >-
   Needs the ccv-user-question MCP server with register_artifact and post_inbox_item (Homeport).
-  Rendering checks need agent-browser on PATH. Works offline.
+  Rendering checks need agent-browser on PATH. The Japanese pass uses Antigravity CLI (agy) and
+  the my-japanese-editor skill; without them the note is posted unpolished and the report says so.
 ---
 
 # Decision Note
@@ -30,8 +31,11 @@ Skip the note and post the item alone only when one of these holds:
 
 ## 2. Read the style preferences
 
-Read `references/style.md` before writing every note. Its lines override the defaults below
-when they conflict.
+Read `references/style.md` and the 「文章」 section of `references/design-principles.md` before
+writing every note. The style lines override the defaults below when they conflict.
+
+`assets/note.html` and `references/design-principles.md` are also the base for long
+explanations in the `my-diagram` skill. Change them here only, and keep both uses working.
 
 ## 3. Write the note
 
@@ -39,8 +43,11 @@ Copy `assets/note.html` to `.ccv/artifacts/decision-<topic>.html` under the curr
 directory. Do not commit it; when `git check-ignore -q <note>` fails in a Git repository, add
 `.ccv/` to `.git/info/exclude`.
 
-Fill the sections in the template's order, keep each section after the conclusion under its
-own `h2` heading, and delete those with nothing to say:
+Write for a 390 px phone screen and include only what the user needs to understand and decide:
+no history, no account of how you investigated, no list of things you tried. Fill the sections
+in the template's order, keep each section after the conclusion under its own `h2` heading that
+names its content, write short paragraphs of one topic each, and delete sections with nothing to
+say:
 
 1. **Tags**: the kind (`PR の検証`, `設計の判断`, and so on) and the target (repository and pull
    request number, or the component). Two tags at most.
@@ -54,12 +61,14 @@ own `h2` heading, and delete those with nothing to say:
    a `data:` URI (JPEG or WebP) so the file stays well under the 5 MiB artifact limit, and
    describe each in `alt`. The template shows a pair side by side on a PC and stacks it on a
    phone.
-5. **Checks**: one row per check with a result class: `ok` (合格), `warn` (注意), `ng` (失敗),
+5. **Reasoning** (optional): a prose section from the template when the decision needs a short
+   explanation that the images and checks do not give.
+6. **Checks**: one row per check with a result class: `ok` (合格), `warn` (注意), `ng` (失敗),
    or `skip` (未確認). Keep the result word; the icon and color only reinforce it. Put the count
    per result in the caption, and name the command or view under a check when the user may want
    to repeat it.
-6. **Remaining**: limitations, follow-ups, and risks that stay after approval.
-7. **Links**: the pull request, CI run, or design document, with full `https://` URLs. Use the
+7. **Remaining**: limitations, follow-ups, and risks that stay after approval.
+8. **Links**: the pull request, CI run, or design document, with full `https://` URLs. Use the
    destination's name as the link text, never 「こちら」 or 「詳細」.
 
 The Inbox decision view shows the note in its left column and the question and options in an
@@ -81,7 +90,14 @@ Keep the template's type sizes, spacing, and colors. Before changing the templat
 element it lacks, read `references/design-principles.md` and keep its contrast and
 not-by-color-alone rules.
 
-## 4. Register and attach
+## 4. Polish the Japanese
+
+Follow `references/gemini-polish.md`: send the heading, conclusion, and section text to Gemini
+through agy, compare the result with the original for changed facts, numbers, and identifiers,
+and put the accepted text into the note. When agy fails, keep your text and state in your report
+that the note was not polished and why.
+
+## 5. Register and attach
 
 1. Call `register_artifact` from the `ccv-user-question` MCP server with the note's path and a
    short name. It returns `artifactId` and a link of the form
@@ -93,7 +109,7 @@ not-by-color-alone rules.
 3. When the note changes after posting, edit the file, call `register_artifact` again with the
    same `artifactId`, and update the item by reusing its `fingerprint`.
 
-## 5. Grow the style preferences
+## 6. Grow the style preferences
 
 When the user's answer, clarification, or change request comments on how a note looks or reads
 (length, order, images, tables, wording), update `references/style.md` before continuing:

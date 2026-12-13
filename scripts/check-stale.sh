@@ -75,16 +75,26 @@ for skill_md in home/dot_claude/skills/*/SKILL.md; do
   # prefixes (executable_, private_), so check the prefixed variants too.
   # my-skill-creator is exempt: its guide is full of illustrative example
   # paths (scripts/fetch_data.py, references/aws.md, ...) that are not files.
+  # A mention prefixed with skills/<name>/ (as in $HOME/.claude/skills/<name>/...)
+  # points into that skill, so it is checked there.
   if [ "$(basename "${skill_dir}")" != "my-skill-creator" ]; then
     while IFS= read -r mention; do
+      shown="${mention}"
+      base_dir="${skill_dir}"
+      if [[ "${mention}" == skills/* ]]; then
+        target_skill="${mention#skills/}"
+        target_skill="${target_skill%%/*}"
+        base_dir="home/dot_claude/skills/${target_skill}"
+        mention="${mention#skills/"${target_skill}"/}"
+      fi
       mention_dir="$(dirname "${mention}")"
       mention_base="$(basename "${mention}")"
-      if [ ! -e "${skill_dir}/${mention}" ] &&
-        [ ! -e "${skill_dir}/${mention_dir}/executable_${mention_base}" ] &&
-        [ ! -e "${skill_dir}/${mention_dir}/private_${mention_base}" ]; then
-        fail "${skill_dir}: docs mention missing file: ${mention}"
+      if [ ! -e "${base_dir}/${mention}" ] &&
+        [ ! -e "${base_dir}/${mention_dir}/executable_${mention_base}" ] &&
+        [ ! -e "${base_dir}/${mention_dir}/private_${mention_base}" ]; then
+        fail "${skill_dir}: docs mention missing file: ${shown}"
       fi
-    done < <(grep -RhoE '(scripts|references)/[A-Za-z0-9._/-]+\.[A-Za-z0-9]+' \
+    done < <(grep -RhoE '(skills/[a-z0-9-]+/)?(scripts|references)/[A-Za-z0-9._/-]+\.[A-Za-z0-9]+' \
       --include='*.md' "${skill_dir}" | sort -u)
   fi
 

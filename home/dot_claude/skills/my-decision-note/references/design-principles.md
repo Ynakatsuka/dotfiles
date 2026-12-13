@@ -1,6 +1,6 @@
-# ノートに採用したデザイン原則
+# Inbox と解説の HTML に採用したデザイン原則
 
-`assets/note.html` はこの原則に沿っている。テンプレートを変えるときや、ノートに新しい要素を足すときに読む。ユーザーの好み（`style.md`）と食い違うときは好みを優先する。
+`assets/note.html` はこの原則に沿っている。判断ノート（my-decision-note）と長い解説（my-diagram の手順5）の両方がこのテンプレートと原則を使う。書く前に「文章」の節を読み、テンプレートを変えるときや新しい要素を足すときは全体を読む。ユーザーの好み（`style.md`）と食い違うときは好みを優先する。
 
 ## 文字
 
@@ -31,6 +31,11 @@
 ## 文章
 
 デジタル庁デザインシステムには文章の書き方のページがないため、GOV.UK の基準を日本語に当てはめる。
+
+- スマホ（幅 390px）で読む前提で書く。PC でも同じ HTML が広がるだけにする。
+- 理解と判断に要る情報だけを書く。過去の履歴、調べた経緯、試したことの羅列は書かない。今わかっている事実と、それが何を意味するかだけを残す。
+- 節は中身を表す `h2` の見出しで区切る。1段落に1つの話題を2〜3文で書き、長くなったら段落を分ける。出典: [GOV.UK Clear structure](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-structure/)
+- 書き上げた本文は `gemini-polish.md` の手順で Gemini に日本語を整えてもらい、事実・数値・識別子を元と照合する。
 
 - 平易な言葉で、主語と動詞をはっきりさせ、一文を短くする。専門用語は初出で説明する。出典: [GOV.UK Clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/)
 - 見出しは中身を表す言葉にし、大事な語を前に置く。「概要」のような汎用の見出しは使わない。出典: [GOV.UK Clear structure](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-structure/)

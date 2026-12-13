@@ -1,5 +1,6 @@
 <!doctype html>
 <!--
+  Shared base for Inbox decision notes and long explanations (my-diagram step 5).
   Decision note for the left column of the Homeport Inbox decision view: about 900 px on a PC
   (screen minus the 360-420 px answer column) and 390 px on a phone. Fluid full width with no
   sideways scrolling; never cap body or main with max-width.
@@ -74,7 +75,14 @@
     overflow-wrap: anywhere;
     word-break: auto-phrase;
   }
-  p, ul, figure, table { margin: 0; }
+  p, ul, ol, figure, table { margin: 0; }
+  code {
+    padding: 0 0.25em;
+    border-radius: 0.25rem;
+    background: var(--soft);
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: 0.9375em;
+  }
 
   .tags { display: flex; flex-wrap: wrap; gap: var(--s1); margin-bottom: var(--s1); padding: 0; list-style: none; }
   .tags li {
@@ -101,6 +109,11 @@
     line-height: 1.6;
   }
   section { margin-bottom: var(--s4); }
+  /* Blocks inside a section sit one group apart; the heading keeps its own 8 px. */
+  section > :not(h2) + * { margin-top: var(--s2); }
+  ol.steps { padding-left: 1.5em; }
+  ol.steps li + li { margin-top: var(--s1); }
+  .figure img { display: block; width: 100%; max-width: 40rem; height: auto; border: 1px solid var(--divider); border-radius: 0.5rem; }
 
   .compare { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s1); }
   @media (max-width: 48rem) { .compare { grid-template-columns: 1fr; gap: var(--s2); } }
@@ -170,6 +183,16 @@
   </ul>
   <h1>[判断の対象。主語と動詞を入れて1行で]</h1>
   <p class="verdict">[質問への直接の答えから、推奨と、それを支える一番の事実を1〜2文で]</p>
+
+  <section>
+    <!-- Prose section: a heading that names the content, then short paragraphs of one topic each. -->
+    <h2>[中身を表す見出し]</h2>
+    <p>[1段落に1つの話題を2〜3文で。識別子は <code>code</code> で囲む]</p>
+    <figure class="figure"><img src="data:image/png;base64,[...]" alt="[図が示すことを一言で]"></figure>
+    <ol class="steps">
+      <li>[図の番号の順に1行ずつ]</li>
+    </ol>
+  </section>
 
   <section>
     <h2>[変わった見た目]</h2>
