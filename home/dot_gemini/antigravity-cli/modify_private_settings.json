@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# chezmoi modify_ script: merge "command(*)" into permissions.allow so the
+# Antigravity CLI (agy) auto-approves every shell command, and set
+# colorScheme to "dark". The CLI itself rewrites this file at runtime
+# (e.g. trustedWorkspaces, Go's \u0026 JSON escaping) with mode 0600, so
+# we read the current contents from stdin, pass them through unchanged
+# when our owned fields are already set, and otherwise adjust only those fields.
+set -euo pipefail
+
+if ! command -v jq >/dev/null 2>&1; then
+  cat
+  exit 0
+fi
+
+# Preserve trailing newlines so an unchanged file produces no chezmoi diff.
+input=$(
+  cat
+  printf x
+)
+input=${input%x}
+
+if [[ -z "${input//[[:space:]]/}" ]]; then
+  input='{}'
+elif printf '%s' "$input" | jq -e '
+  type == "object"
+  and (.permissions | type == "object")
+  and (.permissions.allow | type == "array" and any(. == "command(*)"))
+  and .colorScheme == "dark"
+' >/dev/null 2>&1; then
+  printf '%s' "$input"
+  exit 0
+fi
+
+printf '%s' "$input" | jq '
+  .permissions.allow = (
+    ((.permissions.allow // []) + ["command(*)"]) | unique
+  )
+  | .colorScheme = "dark"
+'
