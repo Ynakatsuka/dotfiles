@@ -30,6 +30,7 @@ fail() {
   exit 1
 }
 
+sq="'"
 settings='{"defaultTuiAgent":"codex","refreshLocalBaseRefOnWorktreeCreate":false,"terminalScopeHistoryByWorktree":true,"keep":"it'"'"'s","terminalQuickCommands":[{"id":"user","label":"Mine","action":"terminal-command","command":"ls","appendEnter":true},{"id":"old","label":"Old","action":"terminal-command","command":"orca-workspace-done","appendEnter":false}]}'
 ui='{"sortBy":"smart","other":1}'
 sqlite3 "$DB" <<SQL
@@ -40,7 +41,7 @@ CREATE TABLE profile_state_documents (
   updated_at INTEGER NOT NULL, content_hash TEXT NOT NULL);
 INSERT INTO profile_state_meta VALUES ('profile_id', 'p1'), ('revision', '7');
 INSERT INTO profile_state_documents VALUES
-  ('settings', '${settings//\'/\'\'}', 1, 5, 0, 'x'),
+  ('settings', '${settings//$sq/$sq$sq}', 1, 5, 0, 'x'),
   ('ui', '$ui', 1, 6, 0, 'y'),
   ('repos', '[]', 1, 2, 0, 'z');
 SQL
@@ -82,5 +83,26 @@ query "SELECT payload FROM profile_state_documents WHERE domain='ui'" |
 touch "$RUNNING_FLAG"
 bash "$SCRIPT" >/dev/null || fail "up-to-date run failed while Orca runs"
 [[ $(query "SELECT value FROM profile_state_meta WHERE key='revision'") == 8 ]] || fail "up-to-date run wrote"
+rm "$RUNNING_FLAG"
+
+# Cleanly closed WAL-mode database without -shm/-wal: SQLite rejects -readonly
+# with SQLITE_CANTOPEN (14), so reads must still succeed and apply updates.
+sqlite3 "$DB" "PRAGMA journal_mode=WAL; UPDATE profile_state_documents SET payload = json_set(payload, '\$.sortBy', 'smart') WHERE domain='ui'; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null
+rm -f "$DB-shm" "$DB-wal"
+[[ ! -e "$DB-shm" && ! -e "$DB-wal" ]] || fail "WAL sidecar files should be absent before test"
+
+touch "$RUNNING_FLAG"
+status=0
+bash "$SCRIPT" >/dev/null 2>&1 || status=$?
+[[ $status -eq 3 ]] || fail "expected exit 3 on closed WAL DB while Orca runs, got $status"
+rm "$RUNNING_FLAG"
+
+rm -f "$DB-shm" "$DB-wal"
+bash "$SCRIPT" >/dev/null || fail "apply failed on closed WAL DB"
+query "SELECT payload FROM profile_state_documents WHERE domain='ui'" |
+  jq -e '.sortBy == "manual"' >/dev/null || fail "ui payload was not updated on WAL DB"
+
+rm -f "$DB-shm" "$DB-wal"
+bash "$SCRIPT" >/dev/null || fail "up-to-date check failed on closed WAL DB"
 
 echo "test-orca-apply-settings: ok"

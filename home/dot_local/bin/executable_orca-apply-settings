@@ -82,7 +82,10 @@ ui_filter='
 
 read_payload() {
   local payload
-  payload=$(sqlite3 -readonly "$db" "SELECT payload FROM profile_state_documents WHERE domain = '$1'") || return 1
+  # Avoid `sqlite3 -readonly`: SQLite fails with SQLITE_CANTOPEN (14) on a
+  # cleanly closed WAL database whose -shm file is absent. query_only prevents
+  # writes while still reading active WAL frames when Orca is running.
+  payload=$(sqlite3 -cmd '.timeout 5000' "$db" "PRAGMA query_only = ON; SELECT payload FROM profile_state_documents WHERE domain = '$1'") || return 1
   if [[ -z "$payload" ]]; then
     printf '%s: Orca %s document not found in %s\n' "$name" "$1" "$db" >&2
     return 1
@@ -142,11 +145,11 @@ sqlite3 "$db" ".backup '$backup'"
 printf '%s: backup: %s\n' "$name" "$backup"
 
 update_sql() {
-  local domain=$1 payload=$2 hash
+  local domain=$1 payload=$2 hash sq="'"
   [[ -n "$payload" ]] || return 0
   hash=$(printf '%s' "$payload" | shasum -a 256 | cut -d' ' -f1)
   printf "UPDATE profile_state_documents SET payload = '%s', content_hash = '%s', updated_at = %s, revision = (SELECT CAST(value AS INTEGER) FROM profile_state_meta WHERE key = 'revision') WHERE domain = '%s';\n" \
-    "${payload//\'/\'\'}" "$hash" "$now_ms" "$domain"
+    "${payload//$sq/$sq$sq}" "$hash" "$now_ms" "$domain"
 }
 now_ms=$(($(date +%s) * 1000))
 {
