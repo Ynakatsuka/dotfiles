@@ -295,27 +295,30 @@ local function smartLayout()
     end
 end
 
-local function toggleOrca()
-    local app = hs.application.get(apps.orca)
+-- Use bundle ID so Cmd+Space targets Antigravity App instead of Antigravity IDE.
+local antigravityBundleID = "com.google.antigravity"
+
+local function toggleAntigravity()
+    local app = hs.application.get(antigravityBundleID)
     if app and app:isFrontmost() then
         app:hide()
         return
     end
 
-    hs.application.launchOrFocus(apps.orca)
+    hs.application.launchOrFocusByBundleID(antigravityBundleID)
 end
 
 -- Bind hotkeys
 -- Another process can hold Cmd+Space even with the Spotlight shortcut disabled,
 -- which makes hs.hotkey fail to register it, so intercept the key event instead.
 -- Keep the tap global so it is not garbage-collected.
-orcaHotkeyTap = hs.eventtap.new({hs.eventtap.event.types.keyDown}, function(event)
+antigravityHotkeyTap = hs.eventtap.new({hs.eventtap.event.types.keyDown}, function(event)
     if event:getKeyCode() ~= hs.keycodes.map.space or not event:getFlags():containExactly({"cmd"}) then
         return false
     end
     if event:getProperty(hs.eventtap.event.properties.keyboardEventAutorepeat) == 0 then
         -- Return quickly; macOS disables taps whose callbacks block.
-        hs.timer.doAfter(0, toggleOrca)
+        hs.timer.doAfter(0, toggleAntigravity)
     end
     return true
 end):start()

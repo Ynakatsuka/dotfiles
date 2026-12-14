@@ -287,7 +287,7 @@ The `dc*` abbreviations require zsh-abbr, which only the macOS Brewfile installs
 
 | Keybinding | Action |
 |------------|--------|
-| `Cmd+Space` | Launch, focus, or hide Orca |
+| `Cmd+Space` | Launch, focus, or hide Antigravity |
 | `Alt+Ctrl+H` | Apply the smart layout for the current display setup |
 | `Alt+Ctrl+E` | Force the external display layout |
 | `Alt+Ctrl+I` | Force the built-in display layout |
