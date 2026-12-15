@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Give each Orca Claude account the global instructions in ~/.claude.
+#
+# Orca starts Claude with CLAUDE_CONFIG_DIR set to
+# <Orca userData>/claude-profiles/<account id>/home, and Claude Code 2.1.347+
+# no longer reads ~/.claude instructions in that case. For each account this
+# script adds only what is missing:
+#   - CLAUDE.md that imports ~/.claude/CLAUDE.md, the same content Orca writes
+#     when it provisions an account, so Orca treats it as already synced.
+#   - rules linked to ~/.claude/rules when that directory has entries.
+# Existing files and symlinks, including broken ones, are left as they are.
+
+set -euo pipefail
+
+name=${0##*/}
+if (($# > 0)); then
+  printf 'usage: %s\n' "$name" >&2
+  exit 2
+fi
+
+orca_dir=${ORCA_USER_DATA_PATH:-"$HOME/Library/Application Support/orca"}
+profiles="$orca_dir/claude-profiles"
+claude_home="$HOME/.claude"
+memory_import='@~/.claude/CLAUDE.md'
+
+# No Orca Claude accounts on this machine.
+[[ -d "$profiles" ]] || exit 0
+
+has_entries() {
+  local entries
+  entries=$(ls -A "$1") || {
+    printf '%s: failed to list %s\n' "$name" "$1" >&2
+    exit 1
+  }
+  [[ -n "$entries" ]]
+}
+
+share_rules=false
+if [[ -d "$claude_home/rules" ]] && has_entries "$claude_home/rules"; then
+  share_rules=true
+fi
+
+shopt -s nullglob
+for account_home in "$profiles"/*/home; do
+  # Orca lists only homes that are directories, not links.
+  [[ -d "$account_home" && ! -L "$account_home" ]] || continue
+
+  target="$account_home/CLAUDE.md"
+  if [[ -f "$claude_home/CLAUDE.md" && ! -e "$target" && ! -L "$target" ]]; then
+    # noclobber creates the file exclusively, so a file created meanwhile is kept.
+    if ! (set -C && printf '%s\n' "$memory_import" >"$target"); then
+      printf '%s: failed to create %s\n' "$name" "$target" >&2
+      exit 1
+    fi
+    printf '%s: created %s\n' "$name" "$target"
+  fi
+
+  target="$account_home/rules"
+  if $share_rules && [[ ! -e "$target" && ! -L "$target" ]]; then
+    if ! ln -s "$claude_home/rules" "$target"; then
+      printf '%s: failed to link %s\n' "$name" "$target" >&2
+      exit 1
+    fi
+    printf '%s: linked %s -> %s\n' "$name" "$target" "$claude_home/rules"
+  fi
+done

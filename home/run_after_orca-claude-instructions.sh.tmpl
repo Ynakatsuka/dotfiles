@@ -1,0 +1,7 @@
+{{ if eq .chezmoi.os "darwin" -}}
+#!/usr/bin/env bash
+# Runs on every apply so Orca Claude accounts added since the last apply also
+# read the global instructions in ~/.claude.
+set -euo pipefail
+exec "$HOME/.local/bin/orca-claude-instructions"
+{{ end -}}
