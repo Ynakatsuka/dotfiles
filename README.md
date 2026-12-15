@@ -328,6 +328,9 @@ Orca fetches remote base refs during worktree creation; this setting also update
 No manual pull is needed for each new workspace. Without a repository-specific base ref, Orca prefers `origin/HEAD`; set a repository override when development uses a different branch, such as `origin/staging`.
 Fetch failures can leave Orca using an older ref, so this does not guarantee the latest remote commit when fetching fails.
 
+Orca starts Claude with `CLAUDE_CONFIG_DIR` set to each account's `claude-profiles/<id>/home`, where Claude Code 2.1.347 and later no longer reads `~/.claude` instructions.
+On macOS, every `chezmoi apply` runs `orca-claude-instructions`, which gives each account without one a `CLAUDE.md` that imports `~/.claude/CLAUDE.md` and, when `~/.claude/rules` has entries, a `rules` link to it. Existing files and links in an account are left unchanged.
+
 Claude sessions run the `orca-claude-hook` hook. Orca normally announces "Agent Task Complete" when a turn only waits for background work, such as a `run_in_background` shell, a background agent, or a monitor. The hook keeps a guard in Orca's `~/.orca/agent-hooks/claude-hook.sh` that drops that Stop, so the pane stays working and the only banner arrives when Claude finishes after the work completes. Orca rewrites the script at every app start; the hook reinstalls the guard at the next Claude session start or prompt.
 A turn that leaves a never-ending process running, such as a dev server, keeps the pane working and gets no banner.
 Session crons, such as `/loop`, still produce a banner for each turn unless background work is also running.
