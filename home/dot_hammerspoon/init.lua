@@ -309,19 +309,27 @@ local function toggleAntigravity()
 end
 
 -- Bind hotkeys
--- Another process can hold Cmd+Space even with the Spotlight shortcut disabled,
--- which makes hs.hotkey fail to register it, so intercept the key event instead.
--- Keep the tap global so it is not garbage-collected.
-antigravityHotkeyTap = hs.eventtap.new({hs.eventtap.event.types.keyDown}, function(event)
-    if event:getKeyCode() ~= hs.keycodes.map.space or not event:getFlags():containExactly({"cmd"}) then
-        return false
-    end
-    if event:getProperty(hs.eventtap.event.properties.keyboardEventAutorepeat) == 0 then
-        -- Return quickly; macOS disables taps whose callbacks block.
-        hs.timer.doAfter(0, toggleAntigravity)
-    end
-    return true
-end):start()
+-- Prefer hs.hotkey (Carbon RegisterEventHotKey), which keeps working when
+-- macOS Secure Event Input is active (e.g. password fields or an app such as
+-- Chrome failing to release it), whereas hs.eventtap receives no key events.
+-- Fall back to an event tap only if another process already holds Cmd+Space
+-- (RegisterEventHotKey -9878). Keep the active binding global to prevent GC.
+antigravityHotkey = hs.hotkey.new({"cmd"}, "space", toggleAntigravity)
+if not antigravityHotkey:enable() then
+    antigravityHotkey:delete()
+    antigravityHotkey = nil
+    print("Cmd+Space hs.hotkey unavailable; falling back to hs.eventtap")
+    antigravityHotkeyTap = hs.eventtap.new({hs.eventtap.event.types.keyDown}, function(event)
+        if event:getKeyCode() ~= hs.keycodes.map.space or not event:getFlags():containExactly({"cmd"}) then
+            return false
+        end
+        if event:getProperty(hs.eventtap.event.properties.keyboardEventAutorepeat) == 0 then
+            -- Return quickly; macOS disables taps whose callbacks block.
+            hs.timer.doAfter(0, toggleAntigravity)
+        end
+        return true
+    end):start()
+end
 
 hs.hotkey.bind(hyper, "H", function()
     smartLayout()
