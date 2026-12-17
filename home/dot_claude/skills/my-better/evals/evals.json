@@ -1,0 +1,17 @@
+{
+  "skill_name": "my-better",
+  "evals": [
+    {"id": 1, "should_trigger": true, "prompt": "LightGBM の検証 AUC が 0.81 で 2 週間頭打ちです。特徴量を足しても上がらず、次の手が浮かびません。"},
+    {"id": 2, "should_trigger": true, "prompt": "ジョブキューを Redis で作るか Postgres の SKIP LOCKED で作るかで迷っています。あとから乗り換えるのは大変そうです。"},
+    {"id": 3, "should_trigger": true, "prompt": "リリース前に毎回 staging で 30 分かけて手動の確認をしているけど、この手順なんでこうなってるんだっけ。"},
+    {"id": 4, "should_trigger": true, "prompt": "RAG の回答精度が改善しなくなった。チャンクサイズも埋め込みモデルも変えたけど、もう打つ手がない。"},
+    {"id": 5, "should_trigger": true, "prompt": "設計を A（サービスを分ける）と B（モノリスのまま）で迷っている。どう決めればいい？"},
+    {"id": 6, "should_trigger": true, "prompt": "PR は必ず 2 人の承認が要るルールにしているけど、いつもこうしているだけな気がする。見直したい。"},
+    {"id": 7, "should_trigger": false, "prompt": "README の typo を直して。'receive' を 'receive' に。"},
+    {"id": 8, "should_trigger": false, "prompt": "pytest が ModuleNotFoundError: No module named 'foo' で落ちる。直して。"},
+    {"id": 9, "should_trigger": false, "prompt": "API がときどき 502 を返す。再現しないこともある。原因を調べて。"},
+    {"id": 10, "should_trigger": false, "prompt": "users テーブルの行数を数える SQL を書いて。"},
+    {"id": 11, "should_trigger": false, "prompt": "昼ごはん、カレーとラーメンどっちにしよう？"},
+    {"id": 12, "should_trigger": false, "prompt": "設定画面のレイアウト案を 2 つモックで見せて。"}
+  ]
+}
