@@ -11,7 +11,7 @@ description: >-
   or before open-ended research, analysis, design, or writing whose quality depends on expertise
   or evidence the request does not mention. Do NOT use for small everyday choices, routine edits,
   single obvious fixes, quick lookups, fully specified tasks, finding a bug's or regression's
-  cause (my-diagnose), UI mock comparisons (my-mock), or work covered by my-debate, my-epic, or my-pr.
+  cause (my-diagnose), UI mock comparisons (my-mock), or work covered by my-debate or my-pr.
 ---
 
 > Adapted from joshp123's `/better` skill

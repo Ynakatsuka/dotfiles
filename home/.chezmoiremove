@@ -80,6 +80,7 @@ Library/Application Support/com.mitchellh.ghostty/config
 .config/git/allowed_signers
 .ssh/config.d/1password.conf
 .ssh/1password-github.pub
+.claude/skills/my-epic
 
 {{- if ne .chezmoi.os "darwin" }}
 
