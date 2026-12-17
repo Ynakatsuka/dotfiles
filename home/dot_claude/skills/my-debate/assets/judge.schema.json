@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "verdict",
+    "preferred_participant",
+    "reasoning",
+    "agreed_points",
+    "unresolved_tensions",
+    "flip_conditions",
+    "blind_spots_caught"
+  ],
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "minLength": 1
+    },
+    "preferred_participant": {
+      "type": "string",
+      "enum": ["Participant A", "Participant B", "hybrid", "needs_user_decision"]
+    },
+    "reasoning": {
+      "type": "string",
+      "minLength": 1
+    },
+    "agreed_points": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "unresolved_tensions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "flip_conditions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "blind_spots_caught": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}

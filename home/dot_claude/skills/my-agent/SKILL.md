@@ -9,7 +9,9 @@ description: >-
   "ask claude"). Also use when the user mentions Claude's "fable" model alias
   for delegation or consultation (e.g., "fableで実行", "fableに相談",
   "Fableに聞いて", "ask fable").
-  Do NOT use for general coding tasks that don't mention codex, gemini, claude, or fable.
+  Do NOT use for general coding tasks that don't mention codex, gemini, claude, or fable,
+  or for multi-round debates or cross-examination between two models such as Astra/Codex
+  and Opus/Claude (use my-debate).
 ---
 
 # CLI Agent Runner

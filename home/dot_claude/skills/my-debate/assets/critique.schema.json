@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "position_changed",
+    "updated_stance",
+    "responses",
+    "new_claims",
+    "remaining_tensions",
+    "flip_conditions",
+    "minority_report"
+  ],
+  "properties": {
+    "position_changed": {
+      "type": "boolean"
+    },
+    "updated_stance": {
+      "type": "string",
+      "minLength": 1
+    },
+    "responses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target_claim_id", "act", "reasoning", "evidence"],
+        "properties": {
+          "target_claim_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "act": {
+            "type": "string",
+            "enum": ["refute", "challenge", "qualify", "concede_with_reason"]
+          },
+          "reasoning": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "new_claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "statement", "evidence", "confidence"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1
+          },
+          "confidence": {
+            "type": "string",
+            "enum": ["high", "medium", "low"]
+          }
+        }
+      }
+    },
+    "remaining_tensions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["topic", "my_view", "other_view", "why_unresolved"],
+        "properties": {
+          "topic": {
+            "type": "string",
+            "minLength": 1
+          },
+          "my_view": {
+            "type": "string",
+            "minLength": 1
+          },
+          "other_view": {
+            "type": "string",
+            "minLength": 1
+          },
+          "why_unresolved": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "flip_conditions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "minority_report": {
+      "type": "string"
+    }
+  }
+}
