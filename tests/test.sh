@@ -57,6 +57,7 @@ register test-runner bash tests/test-runner.sh 'bash'
 register test-session-resume bash tests/test-session-resume.sh 'bash python3 zsh'
 register test-update-bootstrap bash tests/test-update-bootstrap.sh 'bash awk mise'
 register test-url-boundary-hook bash tests/test-url-boundary-hook.sh 'bash python3'
+register my-debate unittest home/dot_claude/skills/my-debate/tests 'python3'
 register my-japanese-editor unittest home/dot_claude/skills/my-japanese-editor/tests 'python3'
 register my-handoff node-handoff home/dot_claude/skills/my-handoff/scripts/launch-orca-handoff.test.mjs 'node bash git jq'
 

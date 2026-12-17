@@ -11,7 +11,7 @@ description: >-
   or before open-ended research, analysis, design, or writing whose quality depends on expertise
   or evidence the request does not mention. Do NOT use for small everyday choices, routine edits,
   single obvious fixes, quick lookups, fully specified tasks, finding a bug's or regression's
-  cause (my-diagnose), UI mock comparisons (my-mock), or work covered by my-epic or my-pr.
+  cause (my-diagnose), UI mock comparisons (my-mock), or work covered by my-debate, my-epic, or my-pr.
 ---
 
 > Adapted from joshp123's `/better` skill
@@ -73,7 +73,10 @@ and, when premises were questioned, by the goal and the chosen option.
 In Redo and Automatic modes, show the brief and wait for the user's go-ahead when it changes the
 goal, adds deliverables or affected systems, picks between options the user must own, or needs a
 decision, money, or access only the user can give. Better sources, methods, checks, and cheap
-premise tests for the same deliverable do not need approval; continue without asking.
+premise tests for the same deliverable do not need approval; continue without asking. When options
+remain contested after questioning premises and the wrong choice is costly to reverse, propose
+`my-debate` (Astra `xhigh` × Opus `xhigh`) before committing to one direction, and wait for approval
+before running it.
 
 ## Do the work
 
