@@ -19,6 +19,10 @@ CHEZMOI_BIN="$(command -v chezmoi)" || {
 FIXTURE_HOME="$TMP_DIR/home"
 GHQ_REPO="$FIXTURE_HOME/ghq-repo"
 EXTERNAL_PROJECT="$TMP_DIR/external project"
+LINKED_WORKTREE="$FIXTURE_HOME/ghq-repo-worktree/topic"
+UNTRUSTED_WORKTREE="$FIXTURE_HOME/ghq-repo-worktree/untrusted"
+UNLISTED_WORKTREE="$FIXTURE_HOME/renamed-worktree/topic"
+ORPHAN_WORKTREE="$FIXTURE_HOME/other-worktree/topic"
 SUBDIRECTORY="$GHQ_REPO/subdirectory"
 REMOVED_PROJECT="$TMP_DIR/removed worktree"
 CONFIG_PATH="$FIXTURE_HOME/.codex/config.toml"
@@ -27,12 +31,18 @@ BROWSER_SERVICE="$FIXTURE_HOME/browser cache/version-1/browser-service.mjs"
 
 mkdir -p "$TMP_DIR/bin" "$FIXTURE_HOME/.codex" "$SUBDIRECTORY" "$EXTERNAL_PROJECT" "$(dirname "$BROWSER_SERVICE")"
 : >"$BROWSER_SERVICE"
+mkdir -p "$GHQ_REPO/.git" "$LINKED_WORKTREE" "$UNTRUSTED_WORKTREE" "$UNLISTED_WORKTREE" "$ORPHAN_WORKTREE"
+for worktree in "$LINKED_WORKTREE" "$UNTRUSTED_WORKTREE" "$UNLISTED_WORKTREE"; do
+  printf 'gitdir: %s/.git/worktrees/topic\n' "$GHQ_REPO" >"$worktree/.git"
+done
+# This worktree belongs to a checkout that ghq does not list, so nothing else trusts it.
+printf 'gitdir: %s/.git/worktrees/topic\n' "$TMP_DIR/unlisted" >"$ORPHAN_WORKTREE/.git"
 : >"$CHEZMOI_CONFIG"
 cat >"$TMP_DIR/bin/ghq" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
 [ "\$#" -eq 2 ] && [ "\$1" = "list" ] && [ "\$2" = "-p" ] || exit 64
-printf '%s\n' $(printf '%q' "$GHQ_REPO")
+printf '%s\n' $(printf '%q ' "$GHQ_REPO" "$LINKED_WORKTREE" "$ORPHAN_WORKTREE")
 EOF
 chmod +x "$TMP_DIR/bin/ghq"
 
@@ -77,6 +87,12 @@ assert_project_trust() {
     fail "$label"
 }
 
+assert_project_absent() {
+  local label="$1" project="$2" document="$3"
+  "$JQ_BIN" -e --arg project "$project" '.projects | has($project) | not' <<<"$document" >/dev/null 2>&1 ||
+    fail "$label"
+}
+
 # A missing deployed file still renders valid TOML with the fixed defaults.
 render_config >"$TMP_DIR/missing.toml"
 missing_json="$(parse_toml "$TMP_DIR/missing.toml")"
@@ -91,6 +107,8 @@ assert_jq "missing config defaults" \
 assert_obsolete_settings_absent "missing config preserved obsolete settings" "$missing_json"
 assert_project_trust "missing config home trust" "$FIXTURE_HOME" trusted "$missing_json"
 assert_project_trust "missing config ghq repo trust" "$GHQ_REPO" trusted "$missing_json"
+assert_project_trust "worktree of an unlisted checkout trust" "$ORPHAN_WORKTREE" trusted "$missing_json"
+assert_project_absent "linked worktree was listed" "$LINKED_WORKTREE" "$missing_json"
 
 # A desktop preference is preserved even when no projects table exists.
 printf '%s\n' '[desktop]' 'realtimeVoiceScreenContextEnabled = false' >"$CONFIG_PATH"
@@ -131,6 +149,15 @@ trust_level = "untrusted"
 trust_level = "untrusted"
 
 [projects."$SUBDIRECTORY"]
+trust_level = "untrusted"
+
+[projects."$LINKED_WORKTREE"]
+trust_level = "trusted"
+
+[projects."$UNLISTED_WORKTREE"]
+trust_level = "trusted"
+
+[projects."$UNTRUSTED_WORKTREE"]
 trust_level = "untrusted"
 
 [projects."$REMOVED_PROJECT"]
@@ -179,8 +206,11 @@ assert_project_trust "managed home trust changed" "$FIXTURE_HOME" trusted "$full
 assert_project_trust "managed ghq repo trust changed" "$GHQ_REPO" trusted "$full_json"
 assert_project_trust "external project trust was lost" "$EXTERNAL_PROJECT" untrusted "$full_json"
 assert_project_trust "ghq subdirectory trust was lost" "$SUBDIRECTORY" untrusted "$full_json"
-"$JQ_BIN" -e --arg project "$REMOVED_PROJECT" '.projects | has($project) | not' <<<"$full_json" >/dev/null ||
-  fail "trust entry for a removed project path was preserved"
+assert_project_absent "trust entry for a removed project path was preserved" "$REMOVED_PROJECT" "$full_json"
+assert_project_absent "trust entry for a linked worktree was preserved" "$LINKED_WORKTREE" "$full_json"
+
+assert_project_absent "trust entry for a worktree outside ghq list was preserved" "$UNLISTED_WORKTREE" "$full_json"
+assert_project_trust "explicitly untrusted worktree became trusted" "$UNTRUSTED_WORKTREE" untrusted "$full_json"
 
 # The rendered file is a fixed point when it is deployed and rendered again.
 cp "$TMP_DIR/full.toml" "$CONFIG_PATH"

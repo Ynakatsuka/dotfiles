@@ -69,9 +69,24 @@ status_line = [
 ]
 
 {{- $managedProjects := list .chezmoi.homeDir }}
+{{- $linkedWorktrees := list }}
 {{- if lookPath "ghq" }}
-{{- range $repo := (splitList "\n" (trim (output "ghq" "list" "-p"))) }}
-{{- if $repo }}
+{{- $repos := splitList "\n" (trim (output "ghq" "list" "-p")) }}
+{{- /* Codex trusts a linked worktree through its main checkout, so list only main checkouts. */}}
+{{- range $repo := concat $repos (dig "projects" dict $runtimeConfig | keys) }}
+{{- $dotGit := joinPath $repo ".git" }}
+{{- $dotGitStat := stat $dotGit }}
+{{- if and $repo $dotGitStat }}
+{{- if eq $dotGitStat.type "file" }}
+{{- $gitDir := include $dotGit | trim | trimPrefix "gitdir: " }}
+{{- if and (contains "/.git/worktrees/" $gitDir) (has (splitList "/.git/worktrees/" $gitDir | first) $repos) }}
+{{- $linkedWorktrees = append $linkedWorktrees $repo }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range $repo := $repos }}
+{{- if and $repo (not (has $repo $linkedWorktrees)) }}
 {{- $managedProjects = append $managedProjects $repo }}
 [projects.{{ $repo | quote }}]
 trust_level = "trusted"
@@ -96,10 +111,11 @@ trust_level = "trusted"
 {{ dict $table (get $runtimeConfig $table) | toToml }}
 {{- end }}
 {{- end }}
-{{- /* Drop entries for removed paths, such as deleted worktrees, so trust state does not grow forever. */}}
+{{- /* Drop entries for removed paths and for linked worktrees that add nothing, so trust state does not grow forever. */}}
 {{- if hasKey $runtimeConfig "projects" }}
 {{- range $project, $settings := $runtimeConfig.projects }}
-{{- if and (not (has $project $managedProjects)) (stat $project) }}
+{{- $redundant := and (has $project $linkedWorktrees) (eq (dig "trust_level" "" $settings) "trusted") }}
+{{- if and (not (has $project $managedProjects)) (not $redundant) (stat $project) }}
 [projects.{{ $project | quote }}]
 {{ $settings | toToml | trim }}
 {{- end }}
