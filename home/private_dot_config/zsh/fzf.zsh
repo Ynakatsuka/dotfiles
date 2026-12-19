@@ -52,9 +52,10 @@ function gcloud-fzf-activate-login() {
     if [ -n "$config" ]; then
         local login
         login=$(printf "login\nskip" | fzf --prompt="Login? > " --height=20% --reverse)
-        BUFFER="gcloud config configurations activate ${(q)config}"
+        BUFFER="gcloud-activate ${(q)config}"
         if [ "$login" = "login" ]; then
-            BUFFER+=" && gcloud-reauth ${(q)config}"
+            # gcloud-reauth reapplies the directory rule, so activate last.
+            BUFFER="gcloud-reauth ${(q)config} && $BUFFER"
         fi
         zle accept-line
     fi

@@ -279,6 +279,14 @@ exit 0
 MOCK
 chmod +x "$bin_dir/hs"
 
+# The wrapper runs with a fake HOME, where a mise shim rejects the real mise
+# config as untrusted. Link the jq binary behind the shim instead.
+jq_bin=$(command -v jq)
+if [[ "$jq_bin" == */mise/shims/jq ]]; then
+  jq_bin=$(mise which jq) || fail 'mise could not resolve the jq binary'
+fi
+ln -s "$jq_bin" "$bin_dir/jq"
+
 raycast_wrapper="$test_dir/aio.sh"
 sed "s|^readonly HAMMERSPOON_CLI=.*$|readonly HAMMERSPOON_CLI='$bin_dir/hs'|" "$raycast_source" >"$raycast_wrapper"
 chmod +x "$raycast_wrapper"

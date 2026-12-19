@@ -23,6 +23,12 @@ assert_equal() {
     fi
 }
 
+worktree_display_list() {
+    local entries
+    entries=$(_gw_worktree_list_with_created_epoch) || return 1
+    printf '%s\n' "$entries" | cut -f3-
+}
+
 without_display_padding() {
     # Git versions use different column gaps. Preserve spaces inside paths and labels.
     sed -E 's/ +([[:xdigit:]]+ (\[|\(detached HEAD)|\(bare\))/ | \1/'
@@ -158,7 +164,7 @@ expected_gw="$tmp_dir/worktrees/new      abc2222 [feat/new]"$'\n'"$tmp_dir/workt
 
 for TEST_OS in Darwin Linux; do
     export TEST_OS
-    gw_list=$(_gw_worktree_list_newest_first)
+    gw_list=$(worktree_display_list)
     assert_equal "$expected_gw" "$gw_list" "$TEST_OS gw list output should remain unchanged"
 
     actual=$(_gwc_worktree_list_newest_first "$tmp_dir/worktrees/current")
@@ -194,7 +200,7 @@ grep -Fq "Error: creation time is unavailable for worktree: $tmp_dir/worktrees/n
 TEST_UNAVAILABLE_BIRTH_TIME=0
 TEST_DUPLICATE_PATH=1
 export TEST_UNAVAILABLE_BIRTH_TIME TEST_DUPLICATE_PATH
-if _gw_worktree_list_newest_first > "$tmp_dir/duplicate.out" 2> "$tmp_dir/duplicate.err"; then
+if worktree_display_list > "$tmp_dir/duplicate.out" 2> "$tmp_dir/duplicate.err"; then
     fail 'duplicate worktree path was accepted'
 fi
 grep -Fq "Error: duplicate git worktree path: $tmp_dir/worktrees/new" "$tmp_dir/duplicate.err" ||
@@ -203,7 +209,7 @@ grep -Fq "Error: duplicate git worktree path: $tmp_dir/worktrees/new" "$tmp_dir/
 TEST_DUPLICATE_PATH=0
 TEST_FORGED_LATE_METADATA=branch
 export TEST_DUPLICATE_PATH TEST_FORGED_LATE_METADATA
-if _gw_worktree_list_newest_first > "$tmp_dir/forged-metadata.out" 2> "$tmp_dir/forged-metadata.err"; then
+if worktree_display_list > "$tmp_dir/forged-metadata.out" 2> "$tmp_dir/forged-metadata.err"; then
     fail 'a later common Git directory record was accepted'
 fi
 grep -Fq "Error: invalid git worktree path: $tmp_dir/common.git" "$tmp_dir/forged-metadata.err" ||
@@ -211,7 +217,7 @@ grep -Fq "Error: invalid git worktree path: $tmp_dir/common.git" "$tmp_dir/forge
 
 TEST_FORGED_LATE_METADATA=bare
 export TEST_FORGED_LATE_METADATA
-if _gw_worktree_list_newest_first > "$tmp_dir/forged-bare.out" 2> "$tmp_dir/forged-bare.err"; then
+if worktree_display_list > "$tmp_dir/forged-bare.out" 2> "$tmp_dir/forged-bare.err"; then
     fail 'a later bare record was accepted'
 fi
 grep -Fq "Error: invalid git worktree path: $tmp_dir/common.git" "$tmp_dir/forged-bare.err" ||
@@ -262,7 +268,7 @@ git -C "$real_repo" worktree add -q -b test/unicode "$unicode_worktree"
 
 cd "$real_repo"
 export TEST_FZF_SELECT="$space_worktree"
-actual_display=$(_gw_worktree_list_newest_first | without_display_padding | sort)
+actual_display=$(worktree_display_list | without_display_padding | sort)
 # Newer Git quotes non-ASCII paths by default; the chooser displays decoded paths.
 expected_display=$(git -c core.quotePath=false worktree list | without_display_padding | sort)
 assert_equal "$expected_display" "$actual_display" 'porcelain display should match git worktree list'
@@ -286,10 +292,32 @@ grep -Fqx -- '--with-nth=2..' "$TEST_FZF_ARGS" || fail 'gwc exposed its selectio
 grep -Fqx -- '-m' "$TEST_FZF_ARGS" || fail 'gwc lost multiple selection'
 grep -Fq -- "パス: $space_worktree" "$tmp_dir/gwc.out" || fail 'gwc confirmation showed the wrong path'
 
+# gw-create-worktree prepares a new worktree itself; gw prepares only a reused one.
+print 'export A=1' > "$real_repo/.envrc"
+cat > "$tmp_dir/real-bin/gw-create-worktree" <<'EOF'
+#!/bin/sh
+printf 'WORKTREE_PATH=%s\nWORKTREE_CREATED=%s\n' "$TEST_CREATED_PATH" "$TEST_CREATED"
+EOF
+cat > "$tmp_dir/real-bin/direnv" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$TEST_DIRENV_LOG"
+EOF
+chmod +x "$tmp_dir/real-bin/"*
+export TEST_CREATED_PATH="$other_worktree" TEST_DIRENV_LOG="$tmp_dir/direnv.log"
+TEST_CREATED=1 gw fix/other > "$tmp_dir/gw-new.out" || fail 'gw could not enter a new worktree'
+assert_equal "$other_worktree" "$PWD" 'gw did not enter the new worktree'
+[[ ! -e "$TEST_DIRENV_LOG" ]] || fail 'gw repeated direnv allow for a new worktree'
+cd "$real_repo"
+TEST_CREATED=0 gw fix/other > "$tmp_dir/gw-reused.out" || fail 'gw could not enter a reused worktree'
+[[ -f "$other_worktree/.envrc" ]] || fail 'gw did not copy .envrc to a reused worktree'
+assert_equal allow "$(<"$TEST_DIRENV_LOG")" 'gw did not allow direnv for a reused worktree'
+rm "$real_repo/.envrc" "$other_worktree/.envrc"
+cd "$real_repo"
+
 bare_repo="$tmp_dir/bare repo.git"
 git init --bare -q "$bare_repo"
 cd "$bare_repo"
-actual_display=$(_gw_worktree_list_newest_first | without_display_padding)
+actual_display=$(worktree_display_list | without_display_padding)
 expected_display=$(git -c core.quotePath=false worktree list | without_display_padding)
 assert_equal "$expected_display" "$actual_display" 'bare worktree display should match git'
 cd "$real_repo"
@@ -304,7 +332,7 @@ git -C "$separate_repo" commit -q --allow-empty -m 'test: initialize separate gi
 git -C "$separate_repo" worktree add -q -b test/separate "$separate_linked"
 cd "$separate_repo"
 assert_equal "$(git -c core.quotePath=false worktree list | without_display_padding | sort)" \
-    "$(_gw_worktree_list_newest_first | without_display_padding | sort)" \
+    "$(worktree_display_list | without_display_padding | sort)" \
     'separate git directory worktree display should match git'
 
 submodule_source="$tmp_dir/submodule source"
@@ -322,13 +350,13 @@ git -C "$submodule_super" commit -qm 'test: add submodule'
 git -C "$submodule_super/child" worktree add -q -b test/submodule "$submodule_linked"
 cd "$submodule_super/child"
 assert_equal "$(git -c core.quotePath=false worktree list | without_display_padding | sort)" \
-    "$(_gw_worktree_list_newest_first | without_display_padding | sort)" \
+    "$(worktree_display_list | without_display_padding | sort)" \
     'submodule worktree display should match git'
 cd "$real_repo"
 
 tab_worktree="$tmp_dir/tab"$'\t''worktree'
 git -C "$real_repo" worktree add -q -b test/tab "$tab_worktree"
-if _gw_worktree_list_newest_first > "$tmp_dir/tab.out" 2> "$tmp_dir/tab.err"; then
+if worktree_display_list > "$tmp_dir/tab.out" 2> "$tmp_dir/tab.err"; then
     fail 'a tab in a worktree path was accepted'
 fi
 grep -Fq 'Error: unsupported worktree path:' "$tmp_dir/tab.err" || fail 'tab path did not report an explicit error'
@@ -336,7 +364,7 @@ git -C "$real_repo" worktree remove --force "$tab_worktree"
 
 newline_worktree="$tmp_dir/line"$'\n''break'
 git -C "$real_repo" worktree add -q -b test/newline "$newline_worktree"
-if _gw_worktree_list_newest_first > "$tmp_dir/newline.out" 2> "$tmp_dir/newline.err"; then
+if worktree_display_list > "$tmp_dir/newline.out" 2> "$tmp_dir/newline.err"; then
     fail 'a newline in a worktree path was accepted'
 fi
 grep -Eq 'Error: (malformed|unsupported) git worktree record:' "$tmp_dir/newline.err" ||

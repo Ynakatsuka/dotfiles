@@ -56,6 +56,19 @@ local apps = {
     orca = "Orca"
 }
 
+-- Check if a screen name belongs to a known external display
+local function isExternalDisplayName(name)
+    if not name then
+        return false
+    end
+    for _, pattern in ipairs({ "Studio Display", "LG", "Dell", "ASUS" }) do
+        if string.find(name, pattern) then
+            return true
+        end
+    end
+    return false
+end
+
 -- Check if external display is connected
 local function isExternalDisplayConnected()
     local screens = hs.screen.allScreens()
@@ -69,11 +82,7 @@ local function isExternalDisplayConnected()
     if #screens == 1 then
         local screen = screens[1]
         local name = screen:name()
-        -- Check if the screen name indicates it's an external display
-        if name and (string.find(name, "Studio Display") or
-                     string.find(name, "LG") or
-                     string.find(name, "Dell") or
-                     string.find(name, "ASUS")) then
+        if isExternalDisplayName(name) then
             return true
         end
     end
@@ -119,10 +128,7 @@ local function getExternalScreen()
     if #screens == 1 then
         local screen = screens[1]
         local name = screen:name()
-        if name and (string.find(name, "Studio Display") or
-                     string.find(name, "LG") or
-                     string.find(name, "Dell") or
-                     string.find(name, "ASUS")) then
+        if isExternalDisplayName(name) then
             return screen
         end
         return nil

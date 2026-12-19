@@ -219,15 +219,6 @@ _gw_worktree_list_with_created_epoch() {
     fi
 }
 
-_gw_worktree_list_newest_first() {
-    local entries
-    entries=$(_gw_worktree_list_with_created_epoch "$@") || return 1
-
-    if [[ -n "$entries" ]]; then
-        printf '%s\n' "$entries" | cut -f3-
-    fi
-}
-
 _gwc_worktree_list_newest_first() {
     local current_root="$1"
     shift
@@ -338,6 +329,7 @@ _gw_create_worktree() {
         return "$helper_status"
     fi
 
+    _GW_CREATED_NEW=$(printf '%s\n' "$creation_output" | awk -F= '$1 == "WORKTREE_CREATED" {print $2}' | tail -1)
     _GW_CREATED_PATH=$(printf '%s\n' "$creation_output" | awk -F= '$1 == "WORKTREE_PATH" {print substr($0, index($0, "=") + 1)}' | tail -1)
 
     if [ -z "$_GW_CREATED_PATH" ]; then
@@ -395,8 +387,11 @@ function gw() {
 
     echo "Changing directory to worktree: $_GW_CREATED_PATH"
     cd "$_GW_CREATED_PATH" || return 1
-    _gw_copy_env "$git_root"
-    _gw_setup_direnv
+    # gw-create-worktree already did this for a new worktree.
+    if [ "$_GW_CREATED_NEW" != 1 ]; then
+        _gw_copy_env "$git_root"
+        _gw_setup_direnv
+    fi
 }
 
 # AI-assisted worktree creation: prompt -> branch name -> gw -> session
