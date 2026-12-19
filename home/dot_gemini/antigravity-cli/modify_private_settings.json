@@ -8,8 +8,8 @@
 set -euo pipefail
 
 if ! command -v jq >/dev/null 2>&1; then
-  cat
-  exit 0
+  printf 'Error: jq is required to manage ~/.gemini/antigravity-cli/settings.json\n' >&2
+  exit 1
 fi
 
 # Preserve trailing newlines so an unchanged file produces no chezmoi diff.
