@@ -282,7 +282,7 @@ chmod +x "$bin_dir/hs"
 # The wrapper runs with a fake HOME, where a mise shim rejects the real mise
 # config as untrusted. Link the jq binary behind the shim instead.
 jq_bin=$(command -v jq)
-if [[ "$jq_bin" == */shims/jq ]]; then
+if [[ "$jq_bin" == */mise/shims/jq ]]; then
   jq_bin=$(mise which jq) || fail 'mise could not resolve the jq binary'
 fi
 ln -s "$jq_bin" "$bin_dir/jq"

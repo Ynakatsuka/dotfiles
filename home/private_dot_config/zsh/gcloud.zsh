@@ -27,7 +27,7 @@ _gcloud_use_config() {
 # directory rules export, overrides `gcloud config configurations activate`, so
 # set it too. The choice lasts in this shell until the next directory change.
 gcloud-activate() {
-    if [[ -z "${1:-}" ]]; then
+    if [[ $# -ne 1 || -z "$1" || "$1" == -* ]]; then
         print -u2 "Usage: gcloud-activate <configuration>"
         return 2
     fi

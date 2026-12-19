@@ -45,6 +45,9 @@ assert_equal "$CLOUDSDK_CONFIG/adc_manual.json" "$GOOGLE_APPLICATION_CREDENTIALS
 if gcloud-activate missing; then
     fail 'activating a missing configuration succeeded'
 fi
+if gcloud-activate --help 2>/dev/null; then
+    fail 'an option was accepted as a configuration name'
+fi
 assert_equal manual "$CLOUDSDK_ACTIVE_CONFIG_NAME" 'a failed activation changed the configuration'
 
 cd "$tmp_dir/other"
