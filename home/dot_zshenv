@@ -17,7 +17,7 @@ export LANGUAGE=en_US.UTF-8
 
 # Static, hardware-independent PATH additions.
 # $HOME/.local/bin: user-installed binaries (pip --user, manual scripts, etc.)
-# Go bin: tools installed via `go install`; GOPATH is also consumed by tools.zsh.
+# Go bin: tools installed via `go install`.
 export GOPATH="$HOME/go"
 if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
   export PATH="$HOME/.local/bin:$PATH"

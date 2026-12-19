@@ -27,8 +27,8 @@ local externalLayout = {
     leftBottomHeight = 0.8,  -- Left bottom area: 80%
 
     -- Application assignments
-    leftTop = "Sublime Text",    -- Left top (45% x 20%)
-    leftBottom = "Google Chrome", -- Left bottom (45% x 80%)
+    leftTop = "Sublime Text",    -- Left top (50% x 20%)
+    leftBottom = "Google Chrome", -- Left bottom (50% x 80%)
     right = "Orca"                -- Right full height
 }
 
@@ -53,8 +53,6 @@ local builtInLayout = {
 
 -- Application names as they appear in the system
 local apps = {
-    chrome = "Google Chrome",
-    sublime = "Sublime Text",
     orca = "Orca"
 }
 

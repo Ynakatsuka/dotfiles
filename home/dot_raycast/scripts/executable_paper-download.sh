@@ -13,7 +13,6 @@
 # Documentation:
 # @raycast.description Download paper(s) from URL(s) or process local PDF file(s) and generate summaries using Claude Code. Supports multiple URLs/files.
 # @raycast.author yuki
-# @raycast.authorURL https://github.com/yourusername
 
 set -euo pipefail
 
@@ -56,7 +55,7 @@ check_dependencies() {
   if [ ${#missing[@]} -gt 0 ]; then
     log ERROR "Missing dependencies: ${missing[*]}"
     log ERROR "Install with:"
-    log ERROR "  mise use -g claude-code@latest"
+    log ERROR "  curl -fsSL https://claude.ai/install.sh | bash"
     exit 1
   fi
 
@@ -73,7 +72,7 @@ check_dependencies() {
       log WARN "Playwright is used as fallback when curl fails to download PDFs"
     fi
   else
-    log WARN "uv not found. Install: brew install uv"
+    log WARN "uv not found. Install: mise use -g uv"
     log WARN "Playwright fallback will not be available without uv"
   fi
 }

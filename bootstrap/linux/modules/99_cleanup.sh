@@ -19,8 +19,8 @@ done
 
 require_cmd apt-get
 
-if confirm "Run 'apt autoremove'?"; then
-  run sudo apt autoremove -y
+if confirm "Run 'apt-get autoremove'?"; then
+  run sudo apt-get autoremove -y
 else
   warn "Skipped cleanup"
 fi

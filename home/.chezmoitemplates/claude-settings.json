@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ~/.claude/hooks/check-mojibake.sh"
+            "command": "~/.claude/hooks/check-mojibake.sh"
           }
         ]
       },

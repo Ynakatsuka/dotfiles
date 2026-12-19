@@ -102,7 +102,7 @@ If the machine does not have Git yet, use one of these minimal flows to obtain t
 ## Troubleshooting
 
 - If a Brew cask name changes (e.g., third-party apps), update `bootstrap/macos/Brewfile` and re-run `brew bundle`.
-- Use `--dry-run` with Linux bootstrap to preview planned actions without executing.
+- Use `--dry-run` with the Linux or macOS bootstrap to preview planned actions without executing.
 
 ### 1Password on Ubuntu
 
