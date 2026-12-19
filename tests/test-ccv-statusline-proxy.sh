@@ -29,7 +29,12 @@ if [[ "${MOCK_CURL_FAIL:-0}" == '1' ]]; then
   exit 1
 fi
 MOCK
-chmod +x "$proxy_mock_bin/curl"
+cat >"$proxy_mock_bin/npx" <<'MOCK'
+#!/usr/bin/env bash
+[[ "$*" == '-y ccusage statusline' ]] || exit 64
+cat
+MOCK
+chmod +x "$proxy_mock_bin/curl" "$proxy_mock_bin/npx"
 
 proxy_input='{"rate_limits":{"five_hour":{"used_percentage":55,"resets_at":"2026-08-14T00:00:00Z","unknown":"must-not-persist"},"seven_day":{"used_percentage":44,"secret_like":"must-not-persist"},"future_window":{"used_percentage":99}},"session_id":"must-not-persist"}'
 proxy_output="$(printf '%s\n' "$proxy_input" |
@@ -37,7 +42,6 @@ proxy_output="$(printf '%s\n' "$proxy_input" |
     MOCK_CURL_ARGUMENTS="$proxy_curl_arguments" \
     MOCK_CURL_PAYLOAD="$proxy_payload" \
     CCV_PORT=4321 \
-    CCV_DOWNSTREAM=cat \
     bash "$STATUSLINE_PROXY")"
 [[ "$proxy_output" == "$proxy_input" ]]
 for _ in {1..50}; do
@@ -64,7 +68,6 @@ failed_proxy_output="$(printf '%s\n' "$proxy_input" |
     MOCK_CURL_FAILURE_MARKER="$test_dir/proxy-curl-failure" \
     MOCK_CURL_FAIL=1 \
     CCV_PORT=4321 \
-    CCV_DOWNSTREAM=cat \
     bash "$STATUSLINE_PROXY")"
 [[ "$failed_proxy_output" == "$proxy_input" ]]
 for _ in {1..50}; do
