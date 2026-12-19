@@ -11,35 +11,36 @@ description: >-
   changes, or requesting "PR作成", "レビュー", "簡素化". Do NOT use for responding
   to review comments or a lightweight review of the current working diff
   without the PR workflow (use the built-in /code-review instead).
-argument-hint: "[create|review|fix|simplify|verify]"
 ---
 
 # PR — Pull Request Workflow
 
 PR 作成を安全に進めるため、ブランチ準備、簡素化、レビュー、修正、PR作成、PR後検証を明確に分ける。
 
-## リポジトリ状態(呼び出し時点のスナップショット)
+## リポジトリ状態
 
-```!
+最初に次を実行する。
+
+```bash
 git status --short --branch
 ```
 
-このスナップショットはモード判定と Safety gate の初期判断にのみ使う。以後の各ステップでは、規定のコマンド・スクリプトで取得する最新状態を正とする。
+この結果はモード判定と Safety gate の初期判断にのみ使う。以後の各ステップでは、規定のコマンド・スクリプトで取得する最新状態を正とする。
 
 ## 0. モード判定
 
-`$ARGUMENTS` の先頭を確認し、`references/commands.md` を読んで実行パスを決める。
+ユーザーの依頼文からサブコマンド（スキル名の直後の語）を読み取り、`references/commands.md` を読んで実行パスを決める。
 
-| 引数 | 動作 |
+| サブコマンド | 動作 |
 |---|---|
-| 空（デフォルト） | full PR workflow |
+| なし（デフォルト） | full PR workflow |
 | `create` | simplify + PR, skip local code review |
 | `review` | read-only quality review and finding integration |
 | `fix` | Required fixes + verification + commit, no push |
 | `simplify` | simplification-only apply, no PR/push |
 | `verify` | existing PR checks/reviews only |
 
-不明な引数の場合は停止してユーザーに確認する。
+不明なサブコマンドの場合は停止してユーザーに確認する。
 
 bundled scripts は chezmoi により `$HOME/.claude/skills/my-pr/` へ配置される。最初のスクリプト実行前に配置を検証する。
 
@@ -64,7 +65,7 @@ test -x "$HOME/.claude/skills/my-pr/scripts/prepare-review-artifacts.sh"
 
 `verify` 以外では base branch と既存 PR を確認する。base branch の取得に失敗した場合は推測で `main` にしない。
 
-base 取得では、ローカル `main` / `master` などの protected branch ref を直接進めない。`git fetch origin "$BASE_BRANCH:$BASE_BRANCH"` は禁止する。別 worktree の checked-out branch ref だけが進み、worktree/index に古い内容が逆差分として残ることがある。
+base 取得は `references/branching.md` の Base fetch safety に従う。
 
 artifact、PR context、レビュー用プロンプトの準備は、次の1回の shell call でまとめて行う。`prepare-review-prompts.sh` の行はデフォルト / `review` / `fix` だけで実行し、`create` / `simplify` では削る。
 
@@ -88,7 +89,7 @@ PR scope を確認する。未コミット差分だけでなく、base branch �
 
 出力された `artifact.env` の絶対パスを、この run の artifact state file として保持する。以後の例にある `/absolute/path/to/artifact.env` は必ずその実パスへ置き換える。`latest-env.sh` の推測や、前の shell call の環境変数へ依存しない。
 
-`MY_PR_SCOPE_GATE` が `ok` 以外の場合は停止する。`large` はユーザーがそのブランチ全体を PR 対象として明示済みの場合だけ続行できる。`untracked` は対象ファイルを明示して stage / `git add -N` するか、対象外と確認してから artifact を作り直す。
+`MY_PR_SCOPE_GATE` が `ok` 以外の場合は停止し、どのサブコマンドでも `references/review.md` の Artifact and scope gate を読んで、その条件を満たしたときだけ続行する。
 
 `MY_PR_CONTEXT_STATE=found` の場合は、PR 本文、top-level comments、reviews、inline review comments を review 入力として扱う。`no_existing_pr` の場合は、PR 本文と過去のやり取りが存在しないことを明示し、推測で補わない。
 

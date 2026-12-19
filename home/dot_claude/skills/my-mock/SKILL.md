@@ -62,8 +62,10 @@ agent-browser --session mock close
 ## 4. Show the result
 
 - In CCV, when the `ccv-user-question` MCP server is available, call its `preview_image` once per
-  option PNG before the final response. It rejects paths outside the current project directory, so first copy the
-  PNG into a directory there that `git check-ignore` confirms is ignored, and pass that path.
+  option PNG before the final response. It rejects paths outside the current project
+  directory, so first copy the PNG to `.ccv/artifacts/` under that directory and pass that path.
+  When `git check-ignore -q` fails for the copy in a Git repository, add `.ccv/` to the file that
+  `git rev-parse --git-path info/exclude` prints.
 - Elsewhere, give the absolute PNG path, and the HTML path for interactive viewing.
 - Under the image, list the options with the recommended one first, each in one line:
   `A: <name> — 利点: … / 欠点: …`.

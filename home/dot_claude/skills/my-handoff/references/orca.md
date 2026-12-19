@@ -15,7 +15,7 @@
 
 ```bash
 bash "$HOME/.claude/skills/my-handoff/scripts/launch-orca-handoff.sh" \
-  --name handoff-topic --agent codex <<'HANDOFF_BRIEF'
+  --name chore/handoff-topic --agent codex <<'HANDOFF_BRIEF'
 ## 依頼と完了条件
 対象の話題についての具体的な依頼と、完了を判定する条件。
 

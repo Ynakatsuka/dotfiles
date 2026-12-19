@@ -71,8 +71,8 @@ to need only one or two lines, answer in prose and skip the rest of this skill.
 1. Start with two or three lines that answer the question directly.
 2. Show the image. In CCV, when the `ccv-user-question` MCP server is available, call its
    `preview_image` once per PNG before the final response; it rejects paths outside the current
-   project directory, so first copy the PNG into a directory there that `git check-ignore`
-   confirms is ignored. Elsewhere, give the absolute PNG path.
+   project directory, so first copy the PNG to `.ccv/artifacts/` there, ignored as
+   step 5 describes. Elsewhere, give the absolute PNG path.
 3. Walk through the diagram in its numbering order, one short line or bullet per number
    (`1. …`). Add what the image cannot show: conditions, reasons, and the source file or
    command for each step. Do not repeat every label in the image.

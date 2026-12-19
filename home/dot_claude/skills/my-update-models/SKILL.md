@@ -10,9 +10,6 @@ description: >-
   "Codex/Claude Code/agy本体の更新", "model bump", "update models", or
   "update agent CLIs". Do NOT use for one-off model selection in a single
   conversation, general model questions, or unrelated package updates.
-argument-hint: "[claude|codex|gemini|all]"
-arguments:
-  - provider
 ---
 
 # Update Models and Agent CLIs
@@ -25,9 +22,8 @@ too.
 
 ## Targets
 
-Invocation: `$my-update-models [$provider]`.
-
-Treat an omitted `$provider` as `all`. Every target always includes its model
+Read the provider from the user's request: `claude`, `codex`, `gemini`, or `all`.
+Treat an omitted provider as `all`. Every target always includes its model
 settings, CLI, and the invoking repository's model-ID scan.
 
 - `claude` — Anthropic model settings and native Claude Code
@@ -124,7 +120,7 @@ the failure and stop before proposing or applying an update.
 
 ## Workflow
 
-1. **Parse scope.** Resolve `$provider` using the default and validation rules
+1. **Parse scope.** Resolve the provider using the default and validation rules
    above. Report the selected provider(s), model settings, CLIs, and invoking
    repository before continuing.
 2. **Read current state.** Open the managed model settings for the selected
