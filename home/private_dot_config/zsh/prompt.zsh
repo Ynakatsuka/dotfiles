@@ -11,7 +11,7 @@ setopt PROMPT_SUBST
 gcloud_prompt_info() {
   local config="${CLOUDSDK_ACTIVE_CONFIG_NAME:-}"
   if [[ -z "$config" ]]; then
-    local config_path="$HOME/.config/gcloud/active_config"
+    local config_path="${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/active_config"
     [[ -r "$config_path" ]] || return
     config=$(<"$config_path") || return
     config=${config//$'\n'/}

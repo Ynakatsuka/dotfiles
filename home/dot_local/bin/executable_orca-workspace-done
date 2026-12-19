@@ -3,8 +3,19 @@
 
 set -euo pipefail
 
-if ! command -v orca >/dev/null 2>&1; then
-  printf 'Error: orca not found in PATH\n' >&2
+# Same resolution as orca-browser-setup: on Linux, `orca` is the GNOME screen reader.
+if [[ -n "${ORCA_CLI_COMMAND:-}" ]]; then
+  orca_cli="$ORCA_CLI_COMMAND"
+elif [[ -n "${ORCA_DEV_REPO_ROOT:-}" ]]; then
+  orca_cli='orca-dev'
+elif [[ "$(uname -s)" == 'Linux' ]]; then
+  orca_cli='orca-ide'
+else
+  orca_cli='orca'
+fi
+
+if ! command -v "$orca_cli" >/dev/null 2>&1; then
+  printf 'Error: Orca CLI not found in PATH: %s\n' "$orca_cli" >&2
   exit 1
 fi
 
@@ -13,7 +24,7 @@ if [[ -z "${ORCA_WORKTREE_ID:-}" ]]; then
   exit 1
 fi
 
-orca worktree set \
+"$orca_cli" worktree set \
   --worktree "id:${ORCA_WORKTREE_ID}" \
   --workspace-status completed \
   --json >/dev/null

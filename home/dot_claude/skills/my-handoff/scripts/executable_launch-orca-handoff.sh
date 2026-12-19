@@ -54,7 +54,16 @@ done
 git check-ref-format --branch "$task_name" >/dev/null || fail 'invalid branch name'
 
 # A caller may select a supported Orca executable, never a shell command string.
-orca_cli=${ORCA_CLI_COMMAND:-orca}
+# Same resolution as orca-browser-setup: on Linux, `orca` is the GNOME screen reader.
+if [[ -n "${ORCA_CLI_COMMAND:-}" ]]; then
+  orca_cli="$ORCA_CLI_COMMAND"
+elif [[ -n "${ORCA_DEV_REPO_ROOT:-}" ]]; then
+  orca_cli='orca-dev'
+elif [[ "$(uname -s)" == 'Linux' ]]; then
+  orca_cli='orca-ide'
+else
+  orca_cli='orca'
+fi
 command -v "$orca_cli" >/dev/null 2>&1 || fail "Orca CLI missing: $orca_cli"
 [[ -z "${ORCA_ENVIRONMENT:-}" && -z "${ORCA_PAIRING_CODE:-}" ]] || fail 'this helper requires the local Orca runtime'
 [[ ! -t 0 ]] || fail 'supply a handoff brief on standard input'

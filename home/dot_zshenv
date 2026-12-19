@@ -28,9 +28,15 @@ fi
 
 # Enable mise-managed tools in non-interactive shells (SSH exec, agents, scripts).
 # Shim resolution only, no precmd hook or tool initialization overhead.
-if [[ -d "$HOME/.local/share/mise/shims" ]]; then
-  export PATH="$HOME/.local/share/mise/shims:$PATH"
-fi
+# Move the shims to the front instead of skipping when present: a login shell can
+# leave them behind Homebrew and system directories.
+() {
+  local mise_shims="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
+  if [[ -d "$mise_shims" ]]; then
+    path=("$mise_shims" "${(@)path:#$mise_shims}")
+    export PATH
+  fi
+}
 
 # Agent shells (Claude Code Bash tool): a failed glob or `=word` must not abort
 # the whole command line. Keep bash-like behavior: an unmatched glob is passed

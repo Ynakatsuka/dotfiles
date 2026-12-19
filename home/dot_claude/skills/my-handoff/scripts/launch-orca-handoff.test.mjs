@@ -98,6 +98,21 @@ test('a new independent worktree receives the literal brief once; the parent bra
   assert.ok(result.stdout.length < 700);
 });
 
+test('without ORCA_CLI_COMMAND, Linux uses orca-ide and other systems use orca', t => {
+  for (const [os, name, wrong] of [['Linux', 'orca-ide', 'orca'], ['Darwin', 'orca', 'orca-ide']]) {
+    const f = fixture(t);
+    const bin = join(f.root, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'uname'), `#!/bin/sh\necho ${os}\n`, { mode: 0o700 });
+    writeFileSync(join(bin, name), fakeOrca(f.root, 'success'), { mode: 0o700 });
+    writeFileSync(join(bin, wrong), '#!/bin/sh\necho wrong-orca >&2\nexit 1\n', { mode: 0o700 });
+    delete f.env.ORCA_CLI_COMMAND;
+    f.env.PATH = `${bin}:${f.env.PATH}`;
+    const result = f.run();
+    assert.equal(result.status, 0, result.stderr);
+  }
+});
+
 test('repeated topic names automatically create distinct branches', t => {
   const f = fixture(t);
   const first = f.run();

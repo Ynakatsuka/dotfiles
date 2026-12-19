@@ -11,6 +11,30 @@
 
 typeset -ga _gcloud_config_rules=()
 
+# Point gcloud and ADC in this shell at a configuration.
+_gcloud_use_config() {
+    local config_name="$1"
+    local adc_file="${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/adc_${config_name}.json"
+    export CLOUDSDK_ACTIVE_CONFIG_NAME="$config_name"
+    if [[ -f "$adc_file" ]]; then
+        export GOOGLE_APPLICATION_CREDENTIALS="$adc_file"
+    else
+        unset GOOGLE_APPLICATION_CREDENTIALS
+    fi
+}
+
+# Activate a configuration by hand. CLOUDSDK_ACTIVE_CONFIG_NAME, which the
+# directory rules export, overrides `gcloud config configurations activate`, so
+# set it too. The choice lasts in this shell until the next directory change.
+gcloud-activate() {
+    if [[ -z "${1:-}" ]]; then
+        print -u2 "Usage: gcloud-activate <configuration>"
+        return 2
+    fi
+    gcloud config configurations activate "$1" || return
+    _gcloud_use_config "$1"
+}
+
 # Reauthenticate the gcloud CLI and refresh the per-configuration ADC file.
 gcloud-reauth() {
     local config_name="${1:-${CLOUDSDK_ACTIVE_CONFIG_NAME:-}}"
@@ -39,7 +63,7 @@ gcloud-reauth() {
         --update-adc \
         "${browser_args[@]}" || return
 
-    local gcloud_dir="${XDG_CONFIG_HOME:-$HOME/.config}/gcloud"
+    local gcloud_dir="${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}"
     local adc_source="$gcloud_dir/application_default_credentials.json"
     local adc_file="$gcloud_dir/adc_${config_name}.json"
     if [[ ! -f "$adc_source" ]]; then
@@ -51,14 +75,13 @@ gcloud-reauth() {
     if (( ${#_gcloud_config_rules} )); then
         _auto_gcloud_config
     else
-        export CLOUDSDK_ACTIVE_CONFIG_NAME="$config_name"
-        export GOOGLE_APPLICATION_CREDENTIALS="$adc_file"
+        _gcloud_use_config "$config_name"
     fi
     print "Reauthenticated gcloud configuration '$config_name' and refreshed '$adc_file'."
 }
 
 () {
-    local mapfile="${XDG_CONFIG_HOME:-$HOME/.config}/gcloud/config-map"
+    local mapfile="${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/config-map"
     [[ -r "$mapfile" ]] || return
     local line
     while IFS= read -r line; do
@@ -70,18 +93,10 @@ gcloud-reauth() {
 (( ${#_gcloud_config_rules} )) || return
 
 _auto_gcloud_config() {
-    local rule config_name adc_file
-    local gcloud_dir="${XDG_CONFIG_HOME:-$HOME/.config}/gcloud"
+    local rule
     for rule in "${_gcloud_config_rules[@]}"; do
         if [[ "$PWD" == *"${rule%%:*}"* ]]; then
-            config_name="${rule#*:}"
-            export CLOUDSDK_ACTIVE_CONFIG_NAME="$config_name"
-            adc_file="$gcloud_dir/adc_${config_name}.json"
-            if [[ -f "$adc_file" ]]; then
-                export GOOGLE_APPLICATION_CREDENTIALS="$adc_file"
-            else
-                unset GOOGLE_APPLICATION_CREDENTIALS
-            fi
+            _gcloud_use_config "${rule#*:}"
             return
         fi
     done
