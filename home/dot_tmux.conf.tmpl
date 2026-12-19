@@ -47,7 +47,12 @@ set-option -g status-fg "colour255"
 set-option -g status-left-length 20
 set-option -g status-left "#[fg=colour255,bg=colour241]Session: #S #[default]"
 set-option -g status-right-length 60
+{{ if eq .chezmoi.os "darwin" -}}
+# macOS has no /proc; vm.loadavg prints "{ 1.23 1.45 1.67 }".
+set-option -g status-right "#[fg=colour255,bg=colour241] #h | LA: #(sysctl -n vm.loadavg | cut -d' ' -f2-4) | %m/%d %H:%M:%S#[default]"
+{{ else -}}
 set-option -g status-right "#[fg=colour255,bg=colour241] #h | LA: #(cut -d' ' -f-3 /proc/loadavg) | %m/%d %H:%M:%S#[default]"
+{{ end -}}
 set-window-option -g window-status-format " #I: #W "
 set-window-option -g window-status-current-format "#[fg=colour255,bg=colour27,bold] #I: #W #[default]"
 

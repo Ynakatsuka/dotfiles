@@ -17,7 +17,7 @@ Usage:
 
 Plans:
   full      Xcode + Homebrew + Brewfile + system defaults + dotfiles (with age) + mise install
-  standard  Xcode + Homebrew + Brewfile + dotfiles (no age) + mise install
+  standard  Xcode + Homebrew + Brewfile + dotfiles + mise install (no macOS defaults)
   minimal   Dotfiles only (chezmoi apply)
 USAGE
 }
@@ -25,6 +25,11 @@ USAGE
 while [ $# -gt 0 ]; do
   case "$1" in
     --plan)
+      if [ $# -lt 2 ]; then
+        warn "--plan requires a value"
+        usage
+        exit 1
+      fi
       shift
       PLAN="$1"
       ;;

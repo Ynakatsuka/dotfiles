@@ -75,7 +75,7 @@ worktree_dir="${worktree_base}/${sanitized}"
 existing_wt="$(
   git worktree list --porcelain |
     awk -v b="$branch_name" '
-      /^worktree/ { wt = $2 }
+      /^worktree / { wt = substr($0, 10) }
       $1 == "branch" && $2 == "refs/heads/" b && found == "" { found = wt }
       END { if (found != "") print found }
     '
@@ -113,7 +113,7 @@ for base in "${base_candidates[@]}"; do
   checked_out_at="$(
     git worktree list --porcelain |
       awk -v b="$base" '
-        /^worktree/ { wt = $2 }
+        /^worktree / { wt = substr($0, 10) }
         $1 == "branch" && $2 == "refs/heads/" b && found == "" { found = wt }
         END { if (found != "") print found }
       '

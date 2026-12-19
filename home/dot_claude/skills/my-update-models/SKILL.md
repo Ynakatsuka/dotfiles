@@ -49,7 +49,6 @@ Always edit in the ghq repo, never in `~/`.
 | File | Field | Example value | Notes |
 |---|---|---|---|
 | `home/.chezmoitemplates/claude-settings.json` | top-level `model` | `"opus"` | Default Claude Code model alias. Effort is managed separately via the top-level `effortLevel`. |
-| `home/.chezmoitemplates/claude-settings.json` | `env.CLAUDE_CODE_SUBAGENT_MODEL` | `"opus"` | Subagent model alias. Only present on some setups — skip if the key is absent. |
 | `home/.chezmoitemplates/claude-settings.json` | `autoUpdatesChannel` | `"latest"` | Native Claude Code update channel. Read it when checking or updating the CLI; do not change it unless requested. |
 | `home/.chezmoitemplates/claude-settings.json` | `modelSettings.<full model ID>.effortLevel` | `claude-opus-5-5`: `"high"` | Effective effort for Opus 5.5 and newer: Claude Code ignores the top-level `effortLevel` for them in user settings and falls back to the model default. When the `model` alias moves to a new model, rename this key and the assertion in `tests/test-my-pr-review-input.sh`. |
 | `home/dot_codex/private_config.toml.tmpl` | `model`, `[agents].default_subagent_model` | `"gpt-6.2-sol"` | Codex CLI default and subagent models (full IDs, not aliases). |
@@ -59,8 +58,7 @@ Always edit in the ghq repo, never in `~/`.
 | `home/dot_claude/skills/my-japanese-editor/` | `ANTIGRAVITY_MODEL` and `ANTIGRAVITY_EFFORT` in `rewrite_with_antigravity.py` and its Antigravity reference | `gemini-4-hydrogen-medium` | Antigravity model pinned by a tested workflow. Choose replacements from `agy models`; keep the effort matching the model suffix. |
 | `home/dot_claude/skills/my-debate/` | `ASTRA_MODEL`, `OPUS_MODEL`, `GEMINI_JUDGE_MODEL`, and `GEMINI_JUDGE_EFFORT` in `debate_runner.py`, `SKILL.md`, and its protocol reference | `gpt-6.3-astra`, `opus`, `gemini-4-neon-high` | Multi-round debate participants and optional blind Gemini judge. |
 
-Do NOT modify model IDs that appear inside skill examples
-(e.g., `home/dot_claude/skills/my-agent/SKILL.md`). Those are illustrative only.
+Do NOT modify model IDs that appear inside skill examples. Those are illustrative only.
 
 ## CLI Management
 
@@ -131,7 +129,7 @@ the failure and stop before proposing or applying an update.
    source cannot be read, report the failure and stop before proposing an
    update. Fetch only information required by the selected provider(s):
    - Newest available model IDs (new Claude family generation, new
-     `gpt-*-codex` release, new `gemini-*` generation)
+     `gpt-*` release, new `gemini-*` generation)
    - Release date and any deprecation notice on the currently configured model
    - Whether a new alias has been introduced (e.g., a new Claude family)
    - When a model update is available, the current and proposed models' API
@@ -285,9 +283,9 @@ IDs that also need bumping.
   when a new family ships.
 - Codex uses full model IDs. Always update to a specific ID announced on
   the OpenAI models page or the Codex CLI release notes.
-- Antigravity model IDs carry an effort suffix (e.g., `gemini-3.8-flash-high`).
+- Antigravity model IDs carry an effort suffix (e.g., `gemini-4-hydrogen-medium`).
   Copy IDs exactly as `agy models` prints them; a newer Gemini generation may
   appear there before the pinned workflow is retested.
 - If the new model has different reasoning controls, also re-evaluate
-  `model_reasoning_effort` in `home/dot_codex/private_config.toml.tmpl` and the `[1m]`
-  effort suffix on the Claude Code `model` field.
+  `model_reasoning_effort` in `home/dot_codex/private_config.toml.tmpl` and `effortLevel` /
+  `modelSettings.*.effortLevel` in `home/.chezmoitemplates/claude-settings.json`.

@@ -32,7 +32,7 @@ if [ -f /etc/apt/sources.list.d/nvidia-container-toolkit.list ]; then
 else
   run bash -c 'curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | sed "s#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g" | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list'
 fi
-run sudo apt update -y
-run sudo apt install -y nvidia-container-toolkit
+run sudo apt-get update -y
+run sudo apt-get install -y nvidia-container-toolkit
 
 log "NVIDIA Container Toolkit module completed"

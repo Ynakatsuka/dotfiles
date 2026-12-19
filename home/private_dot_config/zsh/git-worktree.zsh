@@ -346,7 +346,7 @@ _gw_create_worktree() {
     fi
 }
 
-# Smart git worktree function for InsightX
+# Smart git worktree function
 function gw() {
     local branch_name=${1:-}
     local git_root=$(git rev-parse --show-toplevel 2>/dev/null)

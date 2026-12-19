@@ -52,6 +52,11 @@ USAGE
 while [ $# -gt 0 ]; do
   case "$1" in
     --plan)
+      if [ $# -lt 2 ]; then
+        warn "--plan requires a value"
+        usage
+        exit 1
+      fi
       shift
       PLAN="$1"
       ;;
@@ -168,8 +173,9 @@ if [ "$WITH_GPU" -eq 1 ]; then
   GPU_DONE=1
 fi
 
-# Auto-detect NVIDIA GPU and offer installation with confirmation
-if [ "$GPU_DONE" -eq 0 ] && has_nvidia_gpu; then
+# Auto-detect NVIDIA GPU and offer installation with confirmation; the driver
+# install needs sudo, so user-only plans skip it.
+if [ "$GPU_DONE" -eq 0 ] && [ "$USER_ONLY" -eq 0 ] && has_nvidia_gpu; then
   if confirm "NVIDIA GPU detected. Install driver/CUDA now?"; then
     log "Running 10_gpu_nvidia.sh (auto-detected)"
     "${SCRIPT_DIR}/modules/10_gpu_nvidia.sh" "${DRY_RUN_ARGS[@]}"
