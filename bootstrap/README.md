@@ -20,7 +20,9 @@ Minimal, reproducible setup for new machines. Destructive actions always ask for
 # Full setup: system packages/apps (including 1Password) + CLIs (with age) + dotfiles + mise install
 make -C bootstrap full
 
-# Standard: CLIs (no age) + dotfiles + mise install (no sudo on Linux)
+# Standard: CLIs + dotfiles + mise install
+# On Linux, only the optional Tailscale install uses sudo, and age arrives with
+# `mise install` after the first apply (see "Encrypted files after standard")
 make -C bootstrap standard
 
 # Minimal: dotfiles only (chezmoi apply)
@@ -79,6 +81,10 @@ If the machine does not have Git yet, use one of these minimal flows to obtain t
 - Ubuntu (standard, no sudo)
   - Skips base packages and system-level setup
   - Installs user-local CLIs (mise, Claude Code, Antigravity CLI, etc.), sets up dotfiles (prezto, tpm, chezmoi), then runs `mise install` for uv, gh, gcloud, direnv, and the rest
+
+### Encrypted files after standard
+
+On Linux, the `standard` plan applies the dotfiles before mise installs age, so the first apply skips encrypted files. Once the plan finishes, run `chezmoi apply` twice: the first run asks for the passphrase and caches the age key, and the second deploys the encrypted files.
 
 ### Customize
 

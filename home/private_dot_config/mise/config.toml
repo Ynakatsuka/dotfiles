@@ -82,7 +82,8 @@ gcloud = "latest"
 fzf = "latest"
 
 # eza - Modern replacement for ls
-# asdf-eza's eza 0.23.5 quickinstall asset is currently missing for macOS arm64.
+# eza releases ship no macOS binaries. 0.23.5 lacked a cargo-quickinstall asset for
+# macOS arm64 when pinned; unpin after `mise install eza@0.23.5` succeeds there.
 eza = "0.23.4"
 
 # ghq - Remote repository management

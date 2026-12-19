@@ -11,16 +11,7 @@ VERSION="3.69.0.0-1"
 PKG="expressvpn_${VERSION}_amd64.deb"
 URL="https://www.expressvpn.works/clients/linux/${PKG}"
 
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --dry-run) enable_dry_run ;;
-    *)
-      warn "Unknown option: $1"
-      exit 1
-      ;;
-  esac
-  shift
-done
+parse_dry_run_args "$@"
 
 require_ubuntu
 require_cmd wget

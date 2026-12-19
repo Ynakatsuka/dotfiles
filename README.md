@@ -55,7 +55,7 @@ Detailed bootstrap behavior lives in [bootstrap/README.md](bootstrap/README.md).
 | Command | Purpose |
 |---------|---------|
 | `make -C bootstrap full` | Full bootstrap (system packages + apps + CLIs + dotfiles + age + mise) |
-| `make -C bootstrap standard` | CLIs + dotfiles + mise (no sudo on Linux, no age encryption) |
+| `make -C bootstrap standard` | CLIs + dotfiles + mise (no sudo on Linux except the optional Tailscale install; mise installs age after the first apply) |
 | `make -C bootstrap minimal` | Dotfiles only (chezmoi apply) |
 | `make -C bootstrap verify` | Verify the full declared chezmoi and mise bootstrap state |
 
@@ -79,6 +79,14 @@ bash tests/test.sh test-delegation my-handoff
 ```
 
 The runner covers `tests/test-*.sh`, `tests/test-*.zsh`, the Japanese editor's Python unit tests, and the handoff Node tests. It checks required tools before running selected cases and reports all failures at the end. `test-prune-old-worktrees` uses GNU `date` and `touch`, so the full suite reports it as skipped on macOS; selecting it there is an error. CI runs the full suite on Linux.
+
+### Shell Startup Time
+
+Print the average interactive zsh startup time over N runs (default 10):
+
+```bash
+zsh scripts/zsh-startup-time.zsh 10
+```
 
 ### Reload Config
 

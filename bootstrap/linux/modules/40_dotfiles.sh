@@ -6,16 +6,7 @@ ROOT_DIR=$(cd -- "${SCRIPT_DIR}/../../.." &>/dev/null && pwd)
 # shellcheck source=../../lib/common.sh
 . "${ROOT_DIR}/bootstrap/lib/common.sh"
 
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --dry-run) enable_dry_run ;;
-    *)
-      warn "Unknown option: $1"
-      exit 1
-      ;;
-  esac
-  shift
-done
+parse_dry_run_args "$@"
 
 if [ -d "${ZDOTDIR:-$HOME}/.zprezto" ]; then
   log "prezto already installed, skipping"
@@ -29,13 +20,26 @@ elif confirm "Clone tmux plugin manager (tpm)?"; then
   run git clone https://github.com/tmux-plugins/tpm "$HOME/.tmux/plugins/tpm"
 fi
 
-if command -v chezmoi >/dev/null 2>&1 || [ -x "$HOME/.local/bin/chezmoi" ]; then
-  log "chezmoi already installed, skipping"
-elif confirm "Install chezmoi and apply this dotfiles repo?"; then
+chezmoi_cmd=""
+if command -v chezmoi >/dev/null 2>&1; then
+  chezmoi_cmd="$(command -v chezmoi)"
+elif [ -x "$HOME/.local/bin/chezmoi" ]; then
+  chezmoi_cmd="$HOME/.local/bin/chezmoi"
+elif confirm "Install chezmoi?"; then
   install_chezmoi_official -lc
-  run bash -lc 'mkdir -p "$HOME/ghq/github.com/Ynakatsuka"'
-  run bash -lc '"$HOME/.local/bin/chezmoi" -S "$HOME/ghq/github.com/Ynakatsuka/dotfiles" init --apply git@github.com:Ynakatsuka/dotfiles.git'
-  run bash -lc 'source "$HOME/.zshrc" || true'
+  chezmoi_cmd="$HOME/.local/bin/chezmoi"
+fi
+
+source_dir="$HOME/ghq/github.com/Ynakatsuka/dotfiles"
+if [ -z "$chezmoi_cmd" ]; then
+  warn "chezmoi not installed; skipped applying the dotfiles"
+elif confirm "Run 'chezmoi -S $source_dir init --apply'?"; then
+  run mkdir -p "$(dirname "$source_dir")"
+  # init clones only when the source is missing; an existing checkout is applied
+  # as is, without contacting the remote.
+  run "$chezmoi_cmd" -S "$source_dir" init --apply git@github.com:Ynakatsuka/dotfiles.git
+else
+  warn "Skipped chezmoi init/apply"
 fi
 
 if [ "$(getent passwd "$USER" | cut -d: -f7)" = "$(command -v zsh 2>/dev/null)" ]; then
