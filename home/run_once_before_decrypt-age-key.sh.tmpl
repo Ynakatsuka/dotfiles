@@ -5,39 +5,9 @@
 KEY_PATH="${HOME}/.config/chezmoi/key.txt"
 ENCRYPTED_KEY="{{ joinPath .chezmoi.sourceDir ".age-key.age" }}"
 
-# age 1.3.0 added post-quantum (age1pq) identities; older builds such as
-# Ubuntu's apt package cannot use the decrypted key, so they are skipped.
-age_supports_pq() {
-    local version
-    version="$("$1" --version 2>/dev/null)" || return 1
-    version="${version#v}"
-    case "$version" in
-        0.* | 1.[0-2] | 1.[0-2].*) return 1 ;;
-        [0-9]*) return 0 ;;
-        *) return 1 ;;
-    esac
-}
-
-resolve_age_cmd() {
-    local candidate
-    # mise installs age under either <version>/bin/age or <version>/age/age
-    # depending on the backend, so both layouts are checked.
-    for candidate in "$HOME"/.local/share/mise/installs/age/*/bin/age \
-        "$HOME"/.local/share/mise/installs/age/*/age/age \
-        /usr/local/bin/age /opt/homebrew/bin/age "$HOME/.local/bin/age" /usr/bin/age; do
-        if [ -x "$candidate" ] && age_supports_pq "$candidate"; then
-            printf '%s\n' "$candidate"
-            return 0
-        fi
-    done
-
-    candidate="$(command -v age 2>/dev/null || true)"
-    case "$candidate" in
-        "" | *"/mise/shims/age") return 1 ;;
-    esac
-    age_supports_pq "$candidate" || return 1
-    printf '%s\n' "$candidate"
-}
+# chezmoi reruns a run_once script when its rendered content changes, so this
+# path makes the script run again once a suitable age is installed.
+AGE_CMD={{ includeTemplate "age-command.tmpl" . | quote }}
 
 if [ -f "$KEY_PATH" ]; then
     exit 0
@@ -49,7 +19,7 @@ if [ ! -f "$ENCRYPTED_KEY" ]; then
     exit 0
 fi
 
-if ! AGE_CMD="$(resolve_age_cmd)"; then
+if [ -z "$AGE_CMD" ]; then
     echo "[WARN] age 1.3.0 or later not found. Install it with mise, then run 'chezmoi apply'."
     exit 0
 fi

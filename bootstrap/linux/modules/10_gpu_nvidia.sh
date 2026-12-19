@@ -14,16 +14,7 @@ CUDA_DRIVER="550.54.14" # bundled driver version in the local repo package
 CUDA_PKG_SERIES="12-4"  # used in package names: cuda-toolkit-12-4, repo dir 12-4-local
 CUDA_DEB="cuda-repo-ubuntu2204-${CUDA_PKG_SERIES}-local_${CUDA_VERSION}-${CUDA_DRIVER}-1_amd64.deb"
 
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --dry-run) enable_dry_run ;;
-    *)
-      warn "Unknown option: $1"
-      exit 1
-      ;;
-  esac
-  shift
-done
+parse_dry_run_args "$@"
 
 require_ubuntu_2204
 require_cmd apt-get

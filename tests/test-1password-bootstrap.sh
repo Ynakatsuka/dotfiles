@@ -125,11 +125,11 @@ fail() {
 }
 
 assert_contains() {
-  grep -Fq "$2" "$1" || fail "missing '$2' in $1"
+  grep -Fq -- "$2" "$1" || fail "missing '$2' in $1"
 }
 
 assert_not_contains() {
-  if grep -Fq "$2" "$1"; then
+  if grep -Fq -- "$2" "$1"; then
     fail "unexpected '$2' in $1"
   fi
 }
@@ -252,5 +252,10 @@ if run_main --user-only --with-1password; then fail 'user-only accepted --with-1
 assert_no_calls
 if run_main --plan standard --with-1password; then fail 'standard plan accepted --with-1password'; fi
 assert_no_calls
+for option in --with-gpu --with-expressvpn --with-docker --with-nvidia-container --with-cleanup; do
+  if run_main --plan minimal "$option"; then fail "minimal plan accepted $option"; fi
+  assert_contains "$TEST_OUTPUT" "$option requires sudo"
+  assert_no_calls
+done
 
 printf 'test-1password-bootstrap: OK\n'

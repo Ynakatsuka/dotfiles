@@ -50,14 +50,6 @@ fi
 
 require_macos
 
-install_chezmoi_standalone() {
-  if command -v chezmoi >/dev/null 2>&1; then
-    return 0
-  fi
-  log "Installing chezmoi via curl"
-  install_chezmoi_official -c
-}
-
 run_dotfiles() {
   run bash "${SCRIPT_DIR}/45_dotfiles.sh"
 }
@@ -77,8 +69,8 @@ apply_macos_defaults() {
 }
 
 case "$PLAN" in
-  full)
-    log "Plan: full"
+  full | standard)
+    log "Plan: $PLAN"
     run bash "${SCRIPT_DIR}/00_xcode_brew.sh"
 
     if ! BREW=$(resolve_brew); then
@@ -87,24 +79,9 @@ case "$PLAN" in
     fi
     run "$BREW" bundle --file "${SCRIPT_DIR}/Brewfile"
 
-    apply_macos_defaults
-
-    run_dotfiles
-    run_mise_install
-    install_gh_dash
-
-    run "$BREW" cleanup
-    ;;
-
-  standard)
-    log "Plan: standard"
-    run bash "${SCRIPT_DIR}/00_xcode_brew.sh"
-
-    if ! BREW=$(resolve_brew); then
-      warn "Homebrew not found after install. Aborting."
-      exit 1
+    if [ "$PLAN" = full ]; then
+      apply_macos_defaults
     fi
-    run "$BREW" bundle --file "${SCRIPT_DIR}/Brewfile"
 
     run_dotfiles
     run_mise_install
@@ -115,7 +92,6 @@ case "$PLAN" in
 
   minimal)
     log "Plan: minimal"
-    install_chezmoi_standalone
     run_dotfiles
     ;;
 

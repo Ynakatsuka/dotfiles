@@ -114,7 +114,7 @@ for skill_md in home/dot_claude/skills/*/SKILL.md; do
 done
 
 # --- 6. Makefile target drift ---------------------------------------------------
-makefile_targets="$(grep -oE '^[a-z][a-z-]*:' bootstrap/Makefile | tr -d ':')"
+makefile_targets="$(grep -oE '^[a-z][a-z -]*:' bootstrap/Makefile | tr -d ':' | tr ' ' '\n')"
 for doc in README.md AGENTS.md CLAUDE.md bootstrap/README.md; do
   while IFS= read -r target; do
     grep -qx "${target}" <<<"${makefile_targets}" ||

@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.2
       - uses: jdx/mise-action@v5
         with:
           install: false
@@ -45,4 +45,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh
-      - uses: j178/prek-action@v3.1.0
+      - uses: j178/prek-action@v3.1.2
+        with:
+          # The newest version whose checksum is bundled with the action; the
+          # default `latest` skips verification for versions it does not know.
+          prek-version: latest-known

@@ -15,6 +15,20 @@ warn() { printf '[WARN] %s\n' "$*" >&2; }
 
 enable_dry_run() { DRY_RUN=1; }
 
+# Parse the arguments of a module whose only option is --dry-run.
+parse_dry_run_args() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) enable_dry_run ;;
+      *)
+        warn "Unknown option: $1"
+        exit 1
+        ;;
+    esac
+    shift
+  done
+}
+
 run() {
   if [ "${DRY_RUN:-0}" -eq 1 ]; then
     echo "[DRY-RUN] $*"

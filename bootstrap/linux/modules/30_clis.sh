@@ -50,7 +50,7 @@ fi
 
 if command -v tailscale >/dev/null 2>&1; then
   log "tailscale already installed, skipping"
-elif confirm "Install Tailscale? (login needs manual 'tailscale up')"; then
+elif confirm "Install Tailscale? (uses sudo; login needs manual 'sudo tailscale up')"; then
   run bash -lc '_s=$(mktemp) && curl --fail -fsSL https://tailscale.com/install.sh -o "$_s" && sh "$_s" && rm -f "$_s"'
   warn "Run 'sudo tailscale up' manually after installation."
 fi

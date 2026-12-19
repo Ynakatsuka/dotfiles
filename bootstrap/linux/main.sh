@@ -38,13 +38,15 @@ Options:
   --with-dotfiles            Setup prezto/tpm/chezmoi (guarded).
   --with-cleanup             Run apt autoremove at the end.
   --xdg-english-dirs         Convert XDG user dirs to English (guarded).
-  --user-only                Skip base packages (no sudo). Run only CLIs + dotfiles.
+  --user-only                Skip base packages and reject modules that need sudo.
+                             Run only CLIs + dotfiles (the Tailscale prompt uses sudo).
   --dry-run                  Show planned actions only.
   -h, --help                 Show help.
 
 Plans:
   full      Base packages (sudo) + 1Password + Docker + CLIs (with age) + dotfiles + mise install
-  standard  CLIs (no age, no sudo) + dotfiles + mise install
+  standard  CLIs + dotfiles + mise install (no sudo except the optional Tailscale install;
+            age is installed by mise after the first apply)
   minimal   Dotfiles only (chezmoi apply)
 USAGE
 }
@@ -113,9 +115,14 @@ case "$PLAN" in
     ;;
 esac
 
-if [ "$USER_ONLY" -eq 1 ] && [ "$WITH_1PASSWORD" -eq 1 ]; then
-  warn "1Password requires sudo; use --with-1password without --user-only or a user-only plan."
-  exit 1
+if [ "$USER_ONLY" -eq 1 ]; then
+  for sudo_module in "gpu=$WITH_GPU" "expressvpn=$WITH_EXPRESSVPN" "1password=$WITH_1PASSWORD" \
+    "docker=$WITH_DOCKER" "nvidia-container=$WITH_NVIDIA_CONTAINER" "cleanup=$WITH_CLEANUP"; do
+    if [ "${sudo_module#*=}" -eq 1 ]; then
+      warn "--with-${sudo_module%=*} requires sudo; use it without --user-only or a user-only plan."
+      exit 1
+    fi
+  done
 fi
 
 if [ "$USER_ONLY" -eq 0 ]; then

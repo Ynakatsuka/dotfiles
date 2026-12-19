@@ -4,34 +4,17 @@ OS := $(shell uname -s)
 REPO_ROOT := $(abspath $(CURDIR)/..)
 MISE_CONFIG := $(REPO_ROOT)/home/private_dot_config/mise/config.toml
 
+ifeq ($(OS),Darwin)
+MAIN := macos/main.sh
+else ifeq ($(OS),Linux)
+MAIN := linux/main.sh
+endif
+
 .PHONY: full standard minimal verify
 
-full:
-ifeq ($(OS),Darwin)
-	bash macos/main.sh --plan full
-else ifeq ($(OS),Linux)
-	bash linux/main.sh --plan full
-else
-	@echo "[ERROR] Unsupported OS: $(OS)" && exit 1
-endif
-
-standard:
-ifeq ($(OS),Darwin)
-	bash macos/main.sh --plan standard
-else ifeq ($(OS),Linux)
-	bash linux/main.sh --plan standard
-else
-	@echo "[ERROR] Unsupported OS: $(OS)" && exit 1
-endif
-
-minimal:
-ifeq ($(OS),Darwin)
-	bash macos/main.sh --plan minimal
-else ifeq ($(OS),Linux)
-	bash linux/main.sh --plan minimal
-else
-	@echo "[ERROR] Unsupported OS: $(OS)" && exit 1
-endif
+full standard minimal:
+	$(if $(MAIN),,$(error Unsupported OS: $(OS)))
+	bash $(MAIN) --plan $@
 
 verify:
 	chezmoi verify --exclude=scripts || { chezmoi status --exclude=scripts; exit 1; }

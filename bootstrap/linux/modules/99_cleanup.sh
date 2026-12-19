@@ -6,16 +6,7 @@ ROOT_DIR=$(cd -- "${SCRIPT_DIR}/../../.." &>/dev/null && pwd)
 # shellcheck source=../../lib/common.sh
 . "${ROOT_DIR}/bootstrap/lib/common.sh"
 
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --dry-run) enable_dry_run ;;
-    *)
-      warn "Unknown option: $1"
-      exit 1
-      ;;
-  esac
-  shift
-done
+parse_dry_run_args "$@"
 
 require_cmd apt-get
 
