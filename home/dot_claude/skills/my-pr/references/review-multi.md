@@ -53,7 +53,7 @@ Reviewer A runs the configured Codex model at `medium` effort; the runner append
 
 ### Reviewer B
 
-Reviewer B always runs through `scripts/run-claude-review.sh`, on every host including Claude Code. Do not launch the `my-pr-reviewer` Agent: its prompt would have to carry the whole `input.md` (900-3,400 lines), and the global read guard denies unbounded `Read` and `cat` of files over 350 lines. Never `Read`, `cat`, or retype `input.md`, hashes, or any other value the scripts already print.
+Reviewer B always runs through `scripts/run-claude-review.sh`, on every host including Claude Code. Do not launch a subagent instead: its prompt would have to carry the whole `input.md` (900-3,400 lines), and the global read guard denies unbounded `Read` and `cat` of files over 350 lines. Never `Read`, `cat`, or retype `input.md`, hashes, or any other value the scripts already print.
 
 The wrapper builds the self-contained input itself (it calls `prepare-reviewer-b-input.sh`, which embeds the complete PR context and diff and applies the same 393,216-byte prompt ceiling as the Codex runners), runs Claude, and prints the absolute review Markdown path. Pass literal artifact paths:
 
@@ -87,7 +87,7 @@ In a Codex or other non-Claude host:
 
 ## Reviewer B executor and output
 
-- Use only `scripts/run-claude-review.sh`. It launches `claude -p` with `--model opus`, `--effort high`, `--tools ""`, safe mode, an empty MCP configuration, an isolated artifact-local Git repository, and the complete generated input on stdin. Do not invoke the Claude CLI directly and do not substitute the `my-pr-reviewer` Agent.
+- Use only `scripts/run-claude-review.sh`. It launches `claude -p` with `--model opus`, `--effort high`, `--tools ""`, safe mode, an empty MCP configuration, an isolated artifact-local Git repository, and the complete generated input on stdin. Do not invoke the Claude CLI directly and do not substitute a subagent.
 - Use the review path printed by the wrapper (`<artifact-dir>/reviewer-results/reviewer-b/<chunk-id>/review.md`); it extracts only `structured_output.review_markdown` from the final `stream-json` result event. Do not make Reviewer B inherit `MY_PR_ARTIFACT_DIR`, and do not use an interim message, handoff summary, or shortened recap as the reviewer body.
 - Validate every Reviewer B Markdown file with `bash "$HOME/.claude/skills/my-pr/scripts/validate-reviewer-b-output.sh" "/absolute/path/to/reviewer-b-review.md"` before integration.
 - The wrapper exits non-zero when the final result event is missing or `permission_denials` is non-empty. Return `REVIEW_INCOMPLETE` and stop before integration if that happens, the command is unavailable, authentication is missing, permissions fail, the command times out, or Reviewer B reports that the diff/context was inaccessible.

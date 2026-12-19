@@ -717,12 +717,16 @@ EOF
 }
 
 _gbc_collect_branches() {
-    local current_branch="$1"
+    local branches
     local branches_with_status=""
     local branch
     local branch_status
 
-    while read -r branch; do
+    # Branches checked out in any worktree, including this one, become empty lines.
+    branches=$(git for-each-ref \
+        --format='%(if)%(worktreepath)%(then)%(else)%(refname:lstrip=2)%(end)' refs/heads) || return 1
+
+    for branch in ${(f)branches}; do
         if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
             branch_status="[L+R]"
         else
@@ -730,7 +734,7 @@ _gbc_collect_branches() {
         fi
 
         branches_with_status+="${branch_status} ${branch}"$'\n'
-    done < <(git branch --format='%(refname:short)' | grep -v "^${current_branch}$")
+    done
 
     printf '%s' "$branches_with_status"
 }
@@ -763,25 +767,56 @@ _gbc_confirm_removal() {
     [[ "$confirmation" =~ ^[yY]$ ]]
 }
 
-_gbc_remove_branches() {
-    local selected_branches="$1"
+_gbc_confirm_force_removal() {
+    local branch
+    local confirmation
 
-    echo "$selected_branches" | while read -r branch; do
+    echo ""
+    echo "通常の削除に失敗したブランチ (${#}件):"
+    for branch in "$@"; do
+        echo "  $branch  ($(git log -1 --format='%h %s' "refs/heads/$branch" --))"
+    done
+    echo "強制削除すると、どこにも統合されていないコミットは失われます。"
+    echo -n "これらのブランチを強制削除しますか？ (y/N): "
+    read -r confirmation && [[ "$confirmation" =~ ^[yY]$ ]]
+}
+
+_gbc_remove_branches() {
+    local branch
+    local result=0
+    local -a failed_branches=()
+
+    for branch in "$@"; do
         echo ""
         echo "ブランチを削除中: $branch"
-        if git branch -d "$branch" 2>/dev/null; then
+        if git branch -d -- "$branch"; then
             echo "✅ ブランチが削除されました: $branch"
-        elif git branch -D "$branch" 2>/dev/null; then
-            echo "⚠️ ブランチを強制削除しました: $branch"
         else
-            echo "❌ ブランチの削除に失敗しました: $branch"
+            failed_branches+=("$branch")
         fi
     done
 
+    if [ "${#failed_branches[@]}" -gt 0 ]; then
+        if _gbc_confirm_force_removal "${failed_branches[@]}"; then
+            for branch in "${failed_branches[@]}"; do
+                if git branch -D -- "$branch"; then
+                    echo "⚠️ ブランチを強制削除しました: $branch"
+                else
+                    echo "❌ ブランチの削除に失敗しました: $branch"
+                    result=1
+                fi
+            done
+        else
+            echo ""
+            echo "強制削除をキャンセルしました。残したブランチ: ${failed_branches[*]}"
+        fi
+    fi
+
     echo ""
     echo "=========================================="
-    echo "削除完了"
+    echo "処理完了"
     echo "=========================================="
+    return "$result"
 }
 
 # Git local branch cleanup function
@@ -794,14 +829,16 @@ function gbc() {
     local current_branch
     local branches_with_status
     local selected_lines
-    local selected_branches
+    local -a selected_branches
 
     current_branch=$(git branch --show-current)
-    git fetch --prune >/dev/null 2>&1
-    branches_with_status=$(_gbc_collect_branches "$current_branch")
+    if ! git fetch --prune --quiet; then
+        echo "Warning: git fetch --prune に失敗しました。[L+R] の表示が古い可能性があります" >&2
+    fi
+    branches_with_status=$(_gbc_collect_branches) || return 1
 
     if [ -z "$branches_with_status" ]; then
-        echo "削除可能なブランチがありません（現在のブランチ: $current_branch）"
+        echo "削除可能なブランチがありません（現在のブランチ: $current_branch、worktree で使用中のブランチは対象外）"
         return 1
     fi
 
@@ -817,6 +854,6 @@ function gbc() {
         return 0
     fi
 
-    selected_branches=$(echo "$selected_lines" | awk '{print $2}')
-    _gbc_remove_branches "$selected_branches"
+    selected_branches=(${(f)"$(echo "$selected_lines" | awk '{print $2}')"})
+    _gbc_remove_branches "${selected_branches[@]}"
 }

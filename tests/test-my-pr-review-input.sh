@@ -33,7 +33,6 @@ prompts_script=$(resolve_skill_script prepare-review-prompts.sh)
 reviewer_b_runner=$(resolve_skill_script run-claude-review.sh)
 reviewer_b_validator=$(resolve_skill_script validate-reviewer-b-output.sh)
 reviewer_b_schema="$skill_root/assets/claude-review-result.schema.json"
-reviewer_b_agent="$repo_root/home/dot_claude/agents/my-pr-reviewer.md"
 claude_settings="$repo_root/home/.chezmoitemplates/claude-settings.json"
 
 tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/my-pr-review-test.XXXXXX")
@@ -775,12 +774,6 @@ test_reviewer_model_configuration() {
     (.env | has("CLAUDE_CODE_EFFORT_LEVEL") | not)
   ' "$claude_settings" >/dev/null ||
     fail "Claude settings must use Opus 5.5 at high effort without a global effort environment variable"
-
-  assert_file_contains "$reviewer_b_agent" 'name: my-pr-reviewer'
-  assert_file_contains "$reviewer_b_agent" 'tools: []'
-  assert_file_contains "$reviewer_b_agent" 'model: opus'
-  assert_file_contains "$reviewer_b_agent" 'effort: high'
-  assert_file_contains "$reviewer_b_agent" 'background: true'
 }
 
 test_chunking
