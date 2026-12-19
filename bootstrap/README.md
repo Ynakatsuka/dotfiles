@@ -82,6 +82,10 @@ If the machine does not have Git yet, use one of these minimal flows to obtain t
   - Skips base packages and system-level setup
   - Installs user-local CLIs (mise, Claude Code, Antigravity CLI, etc.), sets up dotfiles (prezto, tpm, chezmoi), then runs `mise install` for uv, gh, gcloud, direnv, and the rest
 
+### Dotfiles remote
+
+Before `chezmoi init --apply`, the dotfiles step on macOS and Ubuntu asks whether to use SSH. HTTPS is the default and works without SSH auth; on Ubuntu it is also used when there is no input. Answer `y` only when SSH auth to GitHub already works. An existing checkout keeps its current remote.
+
 ### Encrypted files after standard
 
 On Linux, the `standard` plan applies the dotfiles before mise installs age, so the first apply skips encrypted files. Once the plan finishes, run `chezmoi apply` twice: the first run asks for the passphrase and caches the age key, and the second deploys the encrypted files.

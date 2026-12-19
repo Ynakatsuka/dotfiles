@@ -40,17 +40,28 @@ export HOME="$TEST_DIR/home"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
 mkdir -p "$HOME/.local/bin"
 source_dir="$HOME/ghq/github.com/Ynakatsuka/dotfiles"
-expected="-S $source_dir init --apply git@github.com:Ynakatsuka/dotfiles.git"
+expected_https="-S $source_dir init --apply https://github.com/Ynakatsuka/dotfiles.git"
+expected_ssh="-S $source_dir init --apply git@github.com:Ynakatsuka/dotfiles.git"
 
 # --- 40_dotfiles.sh: apply runs whether or not chezmoi was already installed ---
-bash "$MODULES/40_dotfiles.sh" --dry-run >"$OUTPUT" 2>&1 || fail 'dry-run failed'
-grep -Fq "[DRY-RUN] $HOME/.local/bin/chezmoi $expected" "$OUTPUT" || fail 'dry-run did not plan the apply'
+bash "$MODULES/40_dotfiles.sh" --dry-run </dev/null >"$OUTPUT" 2>&1 || fail 'dry-run failed'
+grep -Fq "[DRY-RUN] $HOME/.local/bin/chezmoi $expected_https" "$OUTPUT" || fail 'dry-run did not plan the apply'
+bash "$MODULES/40_dotfiles.sh" --dry-run <<<y >"$OUTPUT" 2>&1 || fail 'dry-run failed with SSH'
+grep -Fq "[DRY-RUN] $HOME/.local/bin/chezmoi $expected_ssh" "$OUTPUT" || fail 'dry-run did not plan the SSH remote'
 [ ! -e "$CALLS" ] && [ ! -e "$HOME/.local/bin/chezmoi" ] || fail 'dry-run changed the host'
 
 for state in missing installed; do
   : >"$CALLS"
-  bash "$MODULES/40_dotfiles.sh" >"$OUTPUT" 2>&1 || fail "module failed with chezmoi $state"
-  [ "$(<"$CALLS")" = "$expected" ] || fail "dotfiles were not applied with chezmoi $state"
+  bash "$MODULES/40_dotfiles.sh" </dev/null >"$OUTPUT" 2>&1 || fail "module failed with chezmoi $state"
+  [ "$(<"$CALLS")" = "$expected_https" ] || fail "dotfiles were not applied with chezmoi $state"
+done
+
+# --- 40_dotfiles.sh: only an explicit yes selects SSH ---
+for answer in y Y n ''; do
+  : >"$CALLS"
+  case "$answer" in [yY]) expected="$expected_ssh" ;; *) expected="$expected_https" ;; esac
+  bash "$MODULES/40_dotfiles.sh" <<<"$answer" >"$OUTPUT" 2>&1 || fail "module failed with answer '$answer'"
+  [ "$(<"$CALLS")" = "$expected" ] || fail "answer '$answer' selected the wrong remote"
 done
 
 # The module relies on init leaving an existing checkout alone and not contacting the remote.

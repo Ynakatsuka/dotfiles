@@ -258,7 +258,15 @@ Git aliases (`git st`, `git ch`, `git chb`, `git ps`, `git pl`, `git ft`, `git c
 | `gwc [-j jobs]` | Remove worktrees in parallel with multi-select confirmation |
 | `mise run sync-base-branches [owner...]` | Fetch origin and fast-forward local `main`, `master`, `develop`, `staging`, and `production` in ghq repositories under each owner, or all repositories without an owner; branches with local-only commits stay unchanged |
 
-On Linux, `worktree-prune.timer` checks `~/ghq` every day. CCV's web UI controls
+On Linux, chezmoi deploys `worktree-prune.timer` but does not enable it. To check
+`~/ghq` every day at 04:15, enable the timer manually:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now worktree-prune.timer
+```
+
+Once the timer is enabled, each run applies the cleanup. CCV's web UI controls
 whether cleanup is enabled, the 1–365 day retention period, and whether merged
 local branches are also deleted. A `{repo}-worktree/*` worktree is removed only
 when both its latest project-file timestamp and latest CCV session timestamp

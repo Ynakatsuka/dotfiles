@@ -30,16 +30,34 @@ elif confirm "Install chezmoi?"; then
   chezmoi_cmd="$HOME/.local/bin/chezmoi"
 fi
 
-source_dir="$HOME/ghq/github.com/Ynakatsuka/dotfiles"
 if [ -z "$chezmoi_cmd" ]; then
   warn "chezmoi not installed; skipped applying the dotfiles"
-elif confirm "Run 'chezmoi -S $source_dir init --apply'?"; then
-  run mkdir -p "$(dirname "$source_dir")"
-  # init clones only when the source is missing; an existing checkout is applied
-  # as is, without contacting the remote.
-  run "$chezmoi_cmd" -S "$source_dir" init --apply git@github.com:Ynakatsuka/dotfiles.git
 else
-  warn "Skipped chezmoi init/apply"
+  # Choose remote protocol for chezmoi init
+  log "Prepare to initialize chezmoi source"
+  log "1) SSH (git@github.com:...) requires working SSH auth"
+  log "2) HTTPS (https://github.com/...) works without SSH"
+  # read fails at end of input; an unanswered prompt selects HTTPS.
+  read -r -p "Use SSH for chezmoi init? [y/N]: " use_ssh || use_ssh=""
+
+  source_dir="$HOME/ghq/github.com/Ynakatsuka/dotfiles"
+  remote_https="https://github.com/Ynakatsuka/dotfiles.git"
+  remote_ssh="git@github.com:Ynakatsuka/dotfiles.git"
+
+  if [[ "$use_ssh" =~ ^[yY]$ ]]; then
+    remote="$remote_ssh"
+  else
+    remote="$remote_https"
+  fi
+
+  if confirm "Run 'chezmoi -S $source_dir init --apply' from $remote ?"; then
+    run mkdir -p "$(dirname "$source_dir")"
+    # init clones only when the source is missing; an existing checkout is applied
+    # as is, without contacting the remote.
+    run "$chezmoi_cmd" -S "$source_dir" init --apply "$remote"
+  else
+    warn "Skipped chezmoi init/apply"
+  fi
 fi
 
 if [ "$(getent passwd "$USER" | cut -d: -f7)" = "$(command -v zsh 2>/dev/null)" ]; then

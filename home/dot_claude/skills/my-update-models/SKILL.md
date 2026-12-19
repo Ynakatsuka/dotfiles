@@ -54,7 +54,7 @@ Always edit in the ghq repo, never in `~/`.
 | `home/dot_codex/private_config.toml.tmpl` | `model`, `[agents].default_subagent_model` | `"gpt-6.2-sol"` | Codex CLI default and subagent models (full IDs, not aliases). |
 | `home/dot_local/bin/executable_{bulk-read,code-write}` | `BULK_READ_MODEL`, `CODE_WRITE_MODEL` | `"gpt-6-luna"` | Cheaper delegated reader and writer models. |
 | `home/dot_claude/skills/my-pr/` | Reviewer C `-c 'model=...'` in `run-codex-review.sh` | `"gpt-6.2-sol"` | Pinned review model; my-pr's review reference and `test-my-pr-review-input.sh` repeat it. |
-| `home/dot_claude/agents/my-pr-reviewer.md`, my-pr `run-claude-review.sh` | `model:`, `--model` | `opus` | Claude reviewer alias. |
+| `home/dot_claude/skills/my-pr/` | Reviewer B `--model` in `run-claude-review.sh` | `opus` | Claude reviewer alias. |
 | `home/dot_claude/skills/my-japanese-editor/` | `ANTIGRAVITY_MODEL` and `ANTIGRAVITY_EFFORT` in `rewrite_with_antigravity.py` and its Antigravity reference | `gemini-4-hydrogen-medium` | Antigravity model pinned by a tested workflow. Choose replacements from `agy models`; keep the effort matching the model suffix. |
 | `home/dot_claude/skills/my-debate/` | `ASTRA_MODEL`, `OPUS_MODEL`, `GEMINI_JUDGE_MODEL`, and `GEMINI_JUDGE_EFFORT` in `debate_runner.py`, `SKILL.md`, and its protocol reference | `gpt-6.3-astra`, `opus`, `gemini-4-neon-high` | Multi-round debate participants and optional blind Gemini judge. |
 
