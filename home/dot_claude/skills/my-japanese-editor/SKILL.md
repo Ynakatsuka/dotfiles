@@ -5,12 +5,13 @@ description: >-
   clear and the prose reads naturally. Preserve the author's meaning, evidence, and voice when
   revising. Use for requests to write from a topic or notes, make existing text 読みやすく or
   自然な日本語 (natural japanese), remove AI臭 / AIっぽさ, improve awkward wording or structure,
-  or format notes as 箇条書き, チーム共有, 社内共有, a decision note, Slack post, or Teams post.
+  or format notes as 箇条書き, チーム共有, 社内共有, Slack post, or Teams post.
   For existing prose, ask Gemini through Antigravity CLI to rewrite naturally by default, then
-  audit against the source; use the current model if unavailable. Do NOT use for handing work
-  to another session (use my-handoff), ordinary Japanese answers, the agent's own progress
-  updates, technical explanations, code review, English-only prose that is not a
-  bullet-formatting request, or an explicitly incompatible format.
+  audit against the source; use the current model if unavailable. Do NOT use for Homeport
+  Inbox decision notes (use my-decision-note), handing work to another session (use
+  my-handoff), ordinary Japanese answers, the agent's own progress updates, technical
+  explanations, code review, English-only prose that is not a bullet-formatting request, or an
+  explicitly incompatible format.
 license: Complete terms in LICENSE.txt
 metadata:
   language: ja

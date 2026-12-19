@@ -59,4 +59,13 @@ expect_failure invalid-name \
   uv run "$init_script" "Invalid Skill" --path "$tmp_dir"
 test ! -e "$tmp_dir/invalid-skill"
 
+for skill_md in "$repo_root"/home/dot_claude/skills/*/SKILL.md; do
+  skill_dir=${skill_md%/SKILL.md}
+  if ! uv run "$validate_script" "$skill_dir" --profile portable >"$tmp_dir/repo-skill.log" 2>&1; then
+    echo "FAIL: ${skill_dir##*/} is not a valid portable skill" >&2
+    cat "$tmp_dir/repo-skill.log" >&2
+    exit 1
+  fi
+done
+
 echo "test-my-skill-creator: OK"

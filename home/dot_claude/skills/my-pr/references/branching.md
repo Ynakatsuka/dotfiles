@@ -30,8 +30,6 @@ git diff --cached --stat
 - Do not touch unrelated staged, unstaged, or untracked files.
 - Never stage or commit `.tmp/my-pr/` review artifacts.
 - Split commits by purpose: one purpose = one commit.
-- Follow the repository's commit message convention; use English Conventional Commits when none exists.
-- Inspect `git diff --cached` before every commit.
 
 ## Worktree flow for protected branches
 
@@ -126,14 +124,7 @@ fi
 
 ## Base fetch safety
 
-When resolving the PR base branch, fetch only the remote-tracking ref. Do not update a local protected branch ref as a fetch side effect.
-
-```bash
-BASE_BRANCH=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
-BASE_REF="origin/$BASE_BRANCH"
-git fetch origin "+refs/heads/${BASE_BRANCH}:refs/remotes/origin/${BASE_BRANCH}"
-git rev-parse --verify "$BASE_REF^{commit}" >/dev/null
-```
+When resolving the PR base branch, fetch only the remote-tracking ref, as the command in `SKILL.md` step 2 does. Do not update a local protected branch ref as a fetch side effect.
 
 Do not run `git fetch origin "$BASE_BRANCH:$BASE_BRANCH"`. That can advance a checked-out protected branch ref from another worktree without updating its worktree/index, leaving the merged remote changes as staged or unstaged reverse diffs.
 

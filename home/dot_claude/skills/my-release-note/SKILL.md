@@ -6,7 +6,6 @@ description: >-
   Use when the user asks to create a release or generate release notes
   (e.g., "リリースノート", "release note", "リリース作成").
   Do NOT use for changelogs, commit summaries, or PR descriptions.
-argument-hint: "[patch|minor|major|<version>]"
 ---
 
 # Release Note — Release Note Generator
@@ -36,7 +35,9 @@ LAST_TAG_DATE=$(git log -1 --format=%cI "$LAST_TAG") && [ -n "$LAST_TAG_DATE" ] 
 
 ## 手順2: バージョン番号の決定
 
-| 引数 | 挙動 |
+依頼文で指定されたバージョンの種類または番号に従う。
+
+| 指定 | 挙動 |
 |---|---|
 | `patch` / `minor` / `major` | 自動判定せず、`LAST_TAG` の該当コンポーネントを上げ、下位を 0 にする |
 | `vX.Y.Z` | そのまま採用 |

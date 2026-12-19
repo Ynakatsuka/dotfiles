@@ -32,7 +32,8 @@ Skip the note and post the item alone only when one of these holds:
 ## 2. Read the style preferences
 
 Read `references/style.md` and the 「文章」 section of `references/design-principles.md` before
-writing every note. The style lines override the defaults below when they conflict.
+writing every note. `style.md` is the only place for rules on how a note looks and reads:
+length, width, images, headings, and choices. This file covers when to write a note and the steps.
 
 `assets/note.html` and `references/design-principles.md` are also the base for long
 explanations in the `my-diagram` skill. Change them here only, and keep both uses working.
@@ -45,22 +46,18 @@ directory. Do not commit it; when `git check-ignore -q <note>` fails in a Git re
 
 Write for a 390 px phone screen and include only what the user needs to understand and decide:
 no history, no account of how you investigated, no list of things you tried. Fill the sections
-in the template's order, keep each section after the conclusion under its own `h2` heading that
-names its content, write short paragraphs of one topic each, and delete sections with nothing to
-say:
+in the template's order, write short paragraphs of one topic each, and delete sections with
+nothing to say:
 
 1. **Tags**: the kind (`PR の検証`, `設計の判断`, and so on) and the target (repository and pull
    request number, or the component). Two tags at most.
 2. **Heading**: the topic of the decision, in one line with a subject and a verb.
-3. **Conclusion**: one or two sentences in the emphasized box, starting with the direct answer
-   to the user's question, then your recommendation and the single fact it rests on. When the
-   note summarizes a working session's reply, first check that the reply actually answers the
-   question; if it does not, do not post the note.
+3. **Conclusion**: one or two sentences in the emphasized box: the answer, then your
+   recommendation and the single fact it rests on.
 4. **Images**: before-and-after screenshots for visible changes, or a diagram (inline SVG) for a
-   flow or structure. Make and size them as `references/style.md` sets, embed each screenshot as
-   a `data:` URI (JPEG or WebP) so the file stays well under the 5 MiB artifact limit, and
-   describe each in `alt`. The template shows a pair side by side on a PC and stacks it on a
-   phone.
+   flow or structure. Embed each screenshot as a `data:` URI (JPEG or WebP) so the file stays
+   well under the 5 MiB artifact limit, and describe each in `alt`. The template shows a pair
+   side by side on a PC and stacks it on a phone.
 5. **Reasoning** (optional): a prose section from the template when the decision needs a short
    explanation that the images and checks do not give.
 6. **Checks**: one row per check with a result class: `ok` (合格), `warn` (注意), `ng` (失敗),
@@ -72,17 +69,11 @@ say:
    destination's name as the link text, never 「こちら」 or 「詳細」.
 
 The Inbox decision view shows the note in its left column and the question and options in an
-answer column on the right. Never add a 「決めること」 or 「選択肢」 section, options, questions,
-「決めていただきたいこと」, or a call to action to the note: choices written in HTML cannot be
-tapped. Put every choice in the `options` of `post_inbox_item`, or ask it with the agent's
-question tool (AskUserQuestion in Claude Code) in a working session. Write in plain words in the
-user's language, use no network resources, and keep it within the length that
-`references/style.md` sets.
+answer column on the right, so leave every choice out of the note. Write in plain words in the
+user's language and use no network resources.
 
-Keep the layout fluid and full width: never put `max-width` on `body` or `main`. The left column
-is the screen width minus the 360–420 px answer column on a PC (about 900 px) and the full
-390 px on a phone. When the note has images or a wide table, render it with a headless browser
-as in the `my-mock` skill at 900 px and 390 px wide; confirm it fills the width and that
+When the note has images or a wide table, render it with a headless browser as in the `my-mock`
+skill at 900 px and 390 px wide; confirm it fills the width and that
 `document.documentElement.scrollWidth` equals the viewport width at both, and fix any overflow
 before posting.
 
