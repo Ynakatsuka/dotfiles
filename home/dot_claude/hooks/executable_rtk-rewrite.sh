@@ -20,6 +20,11 @@
 # Ensure mise shims are on PATH so that tools installed via mise (like rtk) are found.
 export PATH="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims:${PATH}"
 
+if ! command -v jq &>/dev/null; then
+  echo "[rtk] WARNING: jq is not installed. Hook cannot rewrite commands. Install jq: https://jqlang.github.io/jq/download/" >&2
+  exit 0
+fi
+
 ENSURE_MISE_PATH="$(dirname "${BASH_SOURCE[0]}")/ensure-mise-path.sh"
 INPUT=$(cat)
 
@@ -28,11 +33,6 @@ pass_through() {
   printf '%s' "$INPUT" | "$ENSURE_MISE_PATH"
   exit
 }
-
-if ! command -v jq &>/dev/null; then
-  echo "[rtk] WARNING: jq is not installed. Hook cannot rewrite commands. Install jq: https://jqlang.github.io/jq/download/" >&2
-  exit 0
-fi
 
 if ! command -v rtk &>/dev/null; then
   echo "[rtk] WARNING: rtk is not installed or not in PATH. Hook cannot rewrite commands. Install: https://github.com/rtk-ai/rtk#installation" >&2
