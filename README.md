@@ -175,15 +175,16 @@ status line through that proxy on Linux and runs `ccusage` directly elsewhere.
 
 ### RTK Command Rewriting
 
-RTK reduces token-heavy shell output. Codex is instructed to invoke it directly, while Claude Code uses the ordered Bash `PreToolUse` hooks in `home/.chezmoitemplates/claude-settings.json`:
+RTK reduces token-heavy shell output. Codex is instructed to invoke it directly, while Claude Code uses the Bash `PreToolUse` hooks in `home/.chezmoitemplates/claude-settings.json`:
 
-1. `bulk-read-guard` denies unbounded reads of text files over 350 lines (see Model Delegation).
-2. `ensure-mise-path.sh` exposes mise-managed tools.
-3. `rtk-rewrite.sh` delegates supported commands to `rtk rewrite`.
+- `bulk-read-guard` denies unbounded reads of text files over 350 lines (see Model Delegation).
+- `rtk-rewrite.sh` delegates supported commands to `rtk rewrite`, then calls `ensure-mise-path.sh` to put mise-managed tools on `PATH`, whether or not RTK rewrote the command.
 
-In plan mode, `ensure-mise-path.sh` and `rtk-rewrite.sh` leave commands unchanged, because rewritten read-only commands would require approval.
+Claude Code runs these hooks in parallel and keeps only one rewritten command, so `ensure-mise-path.sh` is not registered separately.
 
-Run `bash tests/test-rtk-rewrite-hook.sh` after changing RTK, either hook, or their ordering.
+In plan mode, `rtk-rewrite.sh` leaves commands unchanged, because rewritten read-only commands would require approval.
+
+Run `bash tests/test-rtk-rewrite-hook.sh` after changing RTK, either script, or the registered Bash hooks.
 
 ### Model Delegation
 

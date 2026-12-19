@@ -7,8 +7,9 @@
 # does NOT re-source ~/.zshenv, so setting PATH here via updatedInput is the
 # only reliable way to affect the executed command's shell.
 #
-# Runs BEFORE rtk-rewrite.sh; rtk-rewrite handles PATH-prefixed commands
-# correctly (rewrites only the suffix), so ordering preserves rtk token savings.
+# Not registered as a hook itself: Claude Code runs matching hooks in parallel
+# and keeps only one updatedInput, so rtk-rewrite.sh calls this script for both
+# the commands it rewrites and the ones it leaves unchanged.
 # Requires: jq.
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -34,7 +35,7 @@ fi
 # mise docs confirm this layout on both Linux and macOS — no Library/Application Support detour.
 SHIMS="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
 
-# Skip if the user's shims are already prepended (idempotent across chained hooks).
+# Skip if the user's shims are already prepended (idempotent).
 case "$CMD" in
   *"PATH=\"$SHIMS:"* | *"PATH=$SHIMS:"*) exit 0 ;;
 esac

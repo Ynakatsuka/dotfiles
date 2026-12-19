@@ -66,7 +66,18 @@ if bash "$SCRIPT" <<<"{" >/dev/null 2>&1; then
   fail "invalid JSON should fail"
 fi
 
-# 5. chezmoi deploys the target to ~/.gemini/antigravity-cli/settings.json with
+# 5. Without jq the script fails, so chezmoi never treats the file as managed
+# while silently leaving it alone.
+mkdir -p "$TMP_DIR/no-jq-bin"
+for tool in bash cat; do
+  ln -s "$(command -v "$tool")" "$TMP_DIR/no-jq-bin/$tool"
+done
+if PATH="$TMP_DIR/no-jq-bin" bash "$SCRIPT" <"$escaped_in" >/dev/null 2>"$TMP_DIR/no-jq.err"; then
+  fail "missing jq should fail"
+fi
+grep -q 'jq is required' "$TMP_DIR/no-jq.err" || fail "missing jq error does not name jq"
+
+# 6. chezmoi deploys the target to ~/.gemini/antigravity-cli/settings.json with
 # mode 0600 and reports no diff after agy rewrites it with \u0026 escapes.
 DEST_DIR="$TMP_DIR/home"
 mkdir -p "$DEST_DIR"

@@ -3,11 +3,19 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HOOK="$REPO_ROOT/home/dot_claude/hooks/executable_rtk-rewrite.sh"
+SETTINGS="$REPO_ROOT/home/.chezmoitemplates/claude-settings.json"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-mkdir -p "$TMP_DIR/bin" "$TMP_DIR/home"
+# Install under the deployed names, because rtk-rewrite.sh calls its sibling script.
+HOOK_DIR="$TMP_DIR/home/.claude/hooks"
+HOOK="$HOOK_DIR/rtk-rewrite.sh"
+PATH_HOOK="$HOOK_DIR/ensure-mise-path.sh"
+mkdir -p "$TMP_DIR/bin" "$HOOK_DIR" "$TMP_DIR/home/.local/bin"
+for name in rtk-rewrite ensure-mise-path; do
+  install -m 755 "$REPO_ROOT/home/dot_claude/hooks/executable_$name.sh" "$HOOK_DIR/$name.sh"
+done
+install -m 755 "$REPO_ROOT/home/dot_local/bin/executable_bulk-read-guard" "$TMP_DIR/home/.local/bin/bulk-read-guard"
 
 cat >"$TMP_DIR/bin/rtk" <<'EOF'
 #!/usr/bin/env bash
@@ -19,6 +27,10 @@ case "${1:-}" in
   rewrite)
     printf '%s\n' "$*" >>"$RTK_TEST_CALLS"
     shift
+    case "$1" in
+      *'rtk '* | *'echo hi') exit 1 ;;
+      *'denied-command') exit 2 ;;
+    esac
     printf 'rtk %s\n' "$*"
     if [[ "$1" == find\ * || "$1" == *'| find '* ]]; then
       exit 3
@@ -34,6 +46,7 @@ chmod +x "$TMP_DIR/bin/rtk"
 
 export HOME="$TMP_DIR/home"
 export PATH="$TMP_DIR/bin:/usr/bin:/bin"
+unset MISE_DATA_DIR XDG_DATA_HOME
 export RTK_TEST_CALLS="$TMP_DIR/rtk-calls"
 
 run_hook() {
@@ -100,7 +113,6 @@ assert_version_bypassed 0.43.0 'need >= 0.49.0'
 assert_version_bypassed 0.48.9 'need >= 0.49.0'
 assert_version_bypassed unknown 'cannot determine rtk version'
 
-PATH_HOOK="$REPO_ROOT/home/dot_claude/hooks/executable_ensure-mise-path.sh"
 export MISE_DATA_DIR="$TMP_DIR/mise"
 mkdir -p "$MISE_DATA_DIR/shims"
 
@@ -121,6 +133,74 @@ for hook in "$HOOK" "$PATH_HOOK"; do
 done
 [ ! -s "$RTK_TEST_CALLS" ] || {
   echo "FAIL: RTK rewrite was called in plan mode" >&2
+  exit 1
+}
+
+# Claude Code runs every matching hook on the original input in parallel and keeps
+# one updatedInput, so exactly one registered hook may change the command.
+registered_hooks=()
+while IFS= read -r hook; do
+  registered_hooks+=("$hook")
+done < <(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command' "$SETTINGS")
+[ "${#registered_hooks[@]}" -gt 0 ] || {
+  echo "FAIL: no Bash PreToolUse hooks are registered" >&2
+  exit 1
+}
+
+# Print the command that Claude Code would run after all registered Bash hooks.
+run_registered_hooks() {
+  local command=$1 hook output updated result=$1 updates=0
+  jq -cn --arg command "$command" '{
+    hook_event_name: "PreToolUse",
+    permission_mode: "default",
+    tool_name: "Bash",
+    tool_input: {command: $command, description: "test"}
+  }' >"$TMP_DIR/input.json"
+  for hook in "${registered_hooks[@]}"; do
+    output="$(bash -c "$hook" <"$TMP_DIR/input.json")" || {
+      echo "FAIL: registered hook failed: $hook" >&2
+      return 1
+    }
+    [ -n "$output" ] || continue
+    updated="$(jq -r '.hookSpecificOutput.updatedInput.command // empty' <<<"$output")"
+    [ -n "$updated" ] || continue
+    result=$updated
+    updates=$((updates + 1))
+  done
+  [ "$updates" -le 1 ] || {
+    echo "FAIL: $updates registered hooks changed the same command: $command" >&2
+    return 1
+  }
+  printf '%s\n' "$result"
+}
+
+assert_final_command() {
+  local command=$1 expected=$2 actual
+  actual="$(run_registered_hooks "$command")"
+  [ "$actual" = "$expected" ] || {
+    printf 'FAIL: wrong command after the registered hooks\n  expected: %s\n  actual:   %s\n' "$expected" "$actual" >&2
+    exit 1
+  }
+}
+
+prefix="export PATH=\"$MISE_DATA_DIR/shims:\$PATH\"; "
+assert_final_command 'git status --short' "${prefix}rtk git status --short"
+assert_final_command 'find . -type f' "${prefix}rtk find . -type f"
+assert_final_command 'echo hi' "${prefix}echo hi"
+assert_final_command 'denied-command' "${prefix}denied-command"
+RTK_TEST_VERSION=0.48.9 assert_final_command 'git status --short' "${prefix}git status --short" 2>/dev/null
+
+# Running the hooks again on their own output adds no second prefix.
+assert_final_command "${prefix}rtk git status --short" "${prefix}rtk git status --short"
+assert_final_command "${prefix}echo hi" "${prefix}echo hi"
+
+# The prefix must not change the permission decision that RTK made.
+[ "$(run_hook 'git status --short' | jq -r '.hookSpecificOutput.permissionDecision')" = allow ] || {
+  echo "FAIL: the mise PATH prefix dropped RTK's allow decision" >&2
+  exit 1
+}
+[ "$(run_hook 'find . -type f' | jq -r '.hookSpecificOutput | has("permissionDecision")')" = false ] || {
+  echo "FAIL: the mise PATH prefix added a permission decision to an ask rule" >&2
   exit 1
 }
 
