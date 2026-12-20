@@ -84,10 +84,11 @@ and how you found the answer.
 ## 5. Long explanations
 
 When the explanation needs more than three diagrams, several tables, or more than about 2000
-characters, write it as an HTML artifact instead of a chat answer. It uses the same base as the
-Homeport Inbox decision notes, kept in the `my-decision-note` skill; do not copy those files.
+characters, write it as an HTML artifact instead of a chat answer. Its base and writing rules
+are kept in the `my-decision-note` skill; do not duplicate those files here.
 
-1. Read `$HOME/.claude/skills/my-decision-note/references/style.md` and the 「文章」 section of
+1. Read `$HOME/.claude/skills/my-decision-note/references/style.md` and the 「構成と部品」 and
+   「文章」 sections of
    `$HOME/.claude/skills/my-decision-note/references/design-principles.md`. Their rules on
    width, images, `h2` headings, and choices apply; the note length limit of one or two phone
    scrolls does not.

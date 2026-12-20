@@ -1,112 +1,125 @@
 ---
 name: my-decision-note
 description: >-
-  Attach a full-width, phone-safe, styled HTML note to a Homeport Inbox item so the user can
-  decide without opening the details: the direct answer first, images or diagrams, a table of
-  checks with colored results, what remains, and links. Use by default before posting any
-  confirmation or decision to the Inbox with post_inbox_item, such as a pull request
-  verification or a design fork, and when the user says "判断ノート", "decision note", or
-  "Inbox にノートを添えて". Do NOT use for simple yes-or-no confirmations that a one- or two-line
-  summary settles, progress reports, records that need no decision, or standalone HTML reports
-  and dashboards.
+  Write the content of the decision note on a Homeport Inbox item and pass it as `note` of
+  post_inbox_item; Homeport picks the template and draws the HTML. Use before posting any
+  confirmation or decision to the Inbox, such as a pull request verification, a design choice,
+  a result, an incident, or a plan, and when the user says "判断ノート", "decision note", or
+  "Inbox にノートを添えて". Do NOT use for progress reports and records that need no decision,
+  or for standalone HTML reports, explanations, and dashboards.
 compatibility: >-
-  Needs the ccv-user-question MCP server with register_artifact and post_inbox_item (Homeport).
-  Rendering checks need agent-browser on PATH. The Japanese pass uses Antigravity CLI (agy) and
-  the my-japanese-editor skill; without them the note is posted unpolished and the report says so.
+  Needs the ccv-user-question MCP server (Homeport) with post_inbox_item that has a `note` field,
+  and preview_image. The Japanese pass uses Antigravity CLI (agy) and the my-japanese-editor
+  skill.
 ---
 
 # Decision Note
 
-## 1. Decide whether to write one
+Give only the content. Homeport lays it out, so write no HTML or CSS and register no artifact.
 
-Attach a note by default to every item that asks the user to confirm or decide something.
-Typical cases: verifying a pull request before merge, choosing between designs, accepting a risky
-migration, or anything that needs images or several checks as evidence.
+## 1. Choose the template
 
-Skip the note and post the item alone only when one of these holds:
+Every item that waits for the user gets a note.
 
-- The item is a simple yes-or-no confirmation that the title and a one- or two-line summary
-  fully settle.
-- The item is a progress report or a record that needs no decision.
+- **Leave `note` out** when the title, the summary, and a plain body of at most 400 characters
+  and 8 lines say everything. Homeport makes a `short` note from them.
+- **Write `note`** when the decision rests on images, checks, numbers, a comparison, or commands,
+  or when the body would be longer or need headings or a table.
 
-## 2. Read the style preferences
+| Template | Use it for | Give, besides `conclusion` |
+|---|---|---|
+| `short` | One question with a few reasons | `points`, `steps` |
+| `verify` | Checking a finished change, such as a pull request | `checks`, before and after `images` |
+| `compare` | Choosing between options | `comparison`: an image or flow per option, rows of differences |
+| `result` | Numbers from an experiment or a measurement | `metrics`, `bars`, `caveats` |
+| `story` | A proposal or finding that needs an argument | `chapters`, each with one figure |
+| `incident` | A failure and its fix | `incident`, `timeline` |
+| `plan` | Work in stages that needs approval or an update | `plan`, `timeline` |
 
-Read `references/style.md` and the 「文章」 section of `references/design-principles.md` before
-writing every note. `style.md` is the only place for rules on how a note looks and reads:
-length, width, images, headings, and choices. This file covers when to write a note and the steps.
+Homeport picks the template from the parts you give. Set `template` only when the parts fit
+several and the pick would be wrong. Any template but `short` takes the other parts too, and all
+take `remaining` and `links`. The tool definition has the fields and their limits.
 
-`assets/note.html` and `references/design-principles.md` are also the base for long
-explanations in the `my-diagram` skill. Change them here only, and keep both uses working.
+## 2. Write the content
 
-## 3. Write the note
+Read `references/style.md` first; it holds the user's preferences. Also:
 
-Copy `assets/note.html` to `.ccv/artifacts/decision-<topic>.html` under the current project
-directory. Do not commit it; when `git check-ignore -q <note>` fails in a Git repository, add
-`.ccv/` to `.git/info/exclude`.
+- Write plain text in the user's language: short sentences with a clear subject, terms explained
+  at first use, identifiers in backticks, no other Markdown.
+- Include only what the user needs to understand and decide. Leave out history, how you
+  investigated, and what you tried.
+- Show what speaks against the conclusion: worse numbers in `bars`, `significant: false` for a
+  difference within noise, `ng` and `skip` checks, and limits in `caveats` or `remaining`. Name
+  a failed or unconfirmed point in `conclusion` too when it bears on the decision.
+- In a `story`, the chapters' `conclusion` lines read from top to bottom must tell the whole
+  argument. Let the figure (`image`, `flow`, or `bars`) carry each chapter and put details in
+  its `table`.
+- For an image, call `preview_image` and use the `previewId` it returns; say in `alt` what it
+  shows. Use `flow` for a simple sequence and the `my-diagram` skill for any other diagram.
+- Name each link after its destination, never 「こちら」 or 「詳細」.
 
-Write for a 390 px phone screen and include only what the user needs to understand and decide:
-no history, no account of how you investigated, no list of things you tried. Fill the sections
-in the template's order, write short paragraphs of one topic each, and delete sections with
-nothing to say:
+A verification, as passed to `post_inbox_item`:
 
-1. **Tags**: the kind (`PR の検証`, `設計の判断`, and so on) and the target (repository and pull
-   request number, or the component). Two tags at most.
-2. **Heading**: the topic of the decision, in one line with a subject and a verb.
-3. **Conclusion**: one or two sentences in the emphasized box: the answer, then your
-   recommendation and the single fact it rests on.
-4. **Images**: before-and-after screenshots for visible changes, or a diagram (inline SVG) for a
-   flow or structure. Embed each screenshot as a `data:` URI (JPEG or WebP) so the file stays
-   well under the 5 MiB artifact limit, and describe each in `alt`. The template shows a pair
-   side by side on a PC and stacks it on a phone.
-5. **Reasoning** (optional): a prose section from the template when the decision needs a short
-   explanation that the images and checks do not give.
-6. **Checks**: one row per check with a result class: `ok` (合格), `warn` (注意), `ng` (失敗),
-   or `skip` (未確認). Keep the result word; the icon and color only reinforce it. Put the count
-   per result in the caption, and name the command or view under a check when the user may want
-   to repeat it.
-7. **Remaining**: limitations, follow-ups, and risks that stay after approval.
-8. **Links**: the pull request, CI run, or design document, with full `https://` URLs. Use the
-   destination's name as the link text, never 「こちら」 or 「詳細」.
+```json
+{
+  "kind": "proposal",
+  "confirmation": "verification",
+  "title": "一覧の絞り込みを確認して、マージしてよいですか",
+  "summary": "絞り込みは期待どおりに動きます。0件のときの文言だけが未確認です。",
+  "note": {
+    "tags": ["検証", "予定アプリ #128"],
+    "conclusion": "マージしてよい状態です。絞り込みは期待どおりに動き、0件のときの文言だけが未確認です。",
+    "images": [
+      { "previewId": "01K00000000000000000000011", "label": "before", "alt": "すべての予定が並ぶ一覧" },
+      { "previewId": "01K00000000000000000000012", "label": "after", "alt": "今週の予定だけが出た一覧" }
+    ],
+    "checks": [
+      { "name": "今週だけに絞る", "result": "ok", "detail": "24件が6件になる" },
+      { "name": "幅 390px", "result": "warn", "detail": "条件が4つ以上だと2段になる" },
+      { "name": "0件のときの文言", "result": "skip" }
+    ],
+    "links": [{ "label": "PR #128", "url": "https://example.com/pull/128" }]
+  }
+}
+```
 
-The Inbox decision view shows the note in its left column and the question and options in an
-answer column on the right, so leave every choice out of the note. Write in plain words in the
-user's language and use no network resources.
+The `note` of a story:
 
-When the note has images or a wide table, render it with a headless browser as in the `my-mock`
-skill at 900 px and 390 px wide; confirm it fills the width and that
-`document.documentElement.scrollWidth` equals the viewport width at both, and fix any overflow
-before posting.
+```json
+{
+  "conclusion": "古い写真だけを安い保存先に移すと、費用を4割減らせます。",
+  "chapters": [
+    {
+      "heading": "費用の中身",
+      "conclusion": "費用の8割は、1年以上開かれていない写真です。",
+      "table": { "columns": ["写真の時期", "1か月の費用"], "rows": [["1年以内", "10 ドル"], ["1年より前", "40 ドル"]] }
+    },
+    {
+      "heading": "効果",
+      "conclusion": "移すと費用は減りますが、古い写真は開くのが遅くなります。",
+      "bars": [
+        { "label": "1か月の費用", "before": 50, "after": 30, "unit": "ドル", "better": "lower" },
+        { "label": "古い写真を開く時間", "before": 0.3, "after": 1.1, "unit": "秒", "better": "lower" }
+      ]
+    }
+  ]
+}
+```
 
-Keep the template's type sizes, spacing, and colors. Before changing the template or adding an
-element it lacks, read `references/design-principles.md` and keep its contrast and
-not-by-color-alone rules.
+## 3. Polish the Japanese
 
-## 4. Polish the Japanese
+Follow `references/gemini-polish.md` for the sentences in `note`. Skip it for a `short` note.
 
-Follow `references/gemini-polish.md`: send the heading, conclusion, and section text to Gemini
-through agy, compare the result with the original for changed facts, numbers, and identifiers,
-and put the accepted text into the note. When agy fails, keep your text and state in your report
-that the note was not polished and why.
+## 4. Post
 
-## 5. Register and attach
+Call `post_inbox_item` with `note`, the usual title and summary, and, for a question, `options`
+and `recommendedOption`. Keep the title and summary sufficient on their own, and do not repeat
+the note in `body`. To change a note, post again with the same `fingerprint` and the whole `note`.
 
-1. Call `register_artifact` from the `ccv-user-question` MCP server with the note's path and a
-   short name. It returns `artifactId` and a link of the form
-   `/api/projects/<projectId>/artifacts/<artifactId>/html`; take `projectId` from that link.
-2. Call `post_inbox_item` with the usual title, summary, options, and recommendation, and add
-   `{"type": "artifact", "projectId": "<projectId>", "artifactId": "<artifactId>", "label": "判断ノート"}`
-   to `attachments`. Keep the title and summary sufficient on their own; do not copy the note
-   into `body`.
-3. When the note changes after posting, edit the file, call `register_artifact` again with the
-   same `artifactId`, and update the item by reusing its `fingerprint`.
+## 5. Keep the user's preferences
 
-## 6. Grow the style preferences
-
-When the user's answer, clarification, or change request comments on how a note looks or reads
-(length, order, images, tables, wording), update `references/style.md` before continuing:
-
-- Add one dated line, `- YYYY-MM-DD: <preference>`, or rewrite the existing line it contradicts
-  and update its date. Keep one line per preference; do not record one-off content choices.
-- Edit the source of truth. When `chezmoi source-path <file>` succeeds for the deployed
-  `style.md`, edit that source file and apply it with `chezmoi apply <file>`; otherwise edit the
-  file in place. Tell the user what line changed; commit only when asked.
+When the user comments on what a note says or how it reads, add one dated line to
+`references/style.md`, or rewrite the line it contradicts, before continuing. Edit the file that
+`chezmoi source-path` prints for the deployed one and run `chezmoi apply` on the target; commit
+only when asked. Tell the user which line changed. Comments on layout or color belong to
+Homeport's templates: report them instead of working around them.
