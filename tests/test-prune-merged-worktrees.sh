@@ -99,6 +99,9 @@ cat >"$fixtures/orca-ps-truncated.json" <<JSON
   $(orca_entry orca-pinned true 0 0)
 ]}}
 JSON
+cat >"$fixtures/orca-ps-invalid.json" <<'JSON'
+{"ok":true,"result":{"worktrees":[{"isPinned":false,"liveTerminalCount":0}]}}
+JSON
 cat >"$fixtures/orca-unavailable.json" <<'JSON'
 {"id":"local","ok":false,"error":{"code":"runtime_unavailable","message":"Could not read Orca runtime metadata at /tmp/orca-runtime.json."}}
 JSON
@@ -113,10 +116,18 @@ cat >"$fake_bin/gh" <<SH
 #!/usr/bin/env bash
 [[ -z "\${FAKE_GH_FAIL:-}" ]] || { echo 'gh: network down' >&2; exit 1; }
 [[ "\$*" == *"-R example/app"* ]] || { echo "unexpected gh args: \$*" >&2; exit 2; }
+state="all"
 while [[ \$# -gt 0 ]]; do
-  if [[ "\$1" == --head ]]; then branch=\$2; fi
-  shift
+  case "\$1" in
+    --head) branch=\$2; shift 2 ;;
+    --state) state=\$2; shift 2 ;;
+    *) shift ;;
+  esac
 done
+if [[ "\$state" == "open" && -f "$fixtures/gh/\$branch.open.json" ]]; then
+  cat "$fixtures/gh/\$branch.open.json"
+  exit 0
+fi
 cat "$fixtures/gh/\$branch.json" 2>/dev/null || echo '[]'
 SH
 cat >"$fake_bin/orca" <<SH
@@ -140,6 +151,9 @@ case "\$1 \${2:-}" in
       truncated)
         cat "$fixtures/orca-ps-truncated.json"
         ;;
+      invalid-entry)
+        cat "$fixtures/orca-ps-invalid.json"
+        ;;
       stop-before-apply)
         count_file="$tmp_dir/orca-ps-calls"
         calls=\$(cat "\$count_file" 2>/dev/null || echo 0)
@@ -150,6 +164,22 @@ case "\$1 \${2:-}" in
           exit 1
         fi
         cat "$fixtures/orca-ps-stop-race.json"
+        ;;
+      mutate-before-apply)
+        count_file="$tmp_dir/orca-ps-mutate-calls"
+        calls=\$(cat "\$count_file" 2>/dev/null || echo 0)
+        calls=\$((calls + 1))
+        printf '%s' "\$calls" >"\$count_file"
+        if [[ "\$calls" -ge 2 ]]; then
+          if [[ -n "\${FAKE_MUTATE_COMMIT_DIR:-}" ]]; then
+            printf 'late-work\n' >"\$FAKE_MUTATE_COMMIT_DIR/late.txt"
+            git -C "\$FAKE_MUTATE_COMMIT_DIR" add late.txt
+            git -C "\$FAKE_MUTATE_COMMIT_DIR" commit -qm late
+          fi
+          cat "$fixtures/orca-ps-mutate-second.json"
+        else
+          cat "$fixtures/orca-ps-mutate-first.json"
+        fi
         ;;
       *)
         cat "$fixtures/orca-ps.json"
@@ -216,6 +246,16 @@ if FAKE_ORCA_MODE=truncated run_prune --apply >"$tmp_dir/truncated.out" 2>&1; th
 fi
 grep -q 'truncated' "$tmp_dir/truncated.out" || {
   cat "$tmp_dir/truncated.out" >&2
+  exit 1
+}
+
+# An invalid Orca entry missing required fields must abort before anything is removed.
+if FAKE_ORCA_MODE=invalid-entry run_prune --apply >"$tmp_dir/invalid.out" 2>&1; then
+  echo 'expected an invalid orca worktree ps entry to fail the run' >&2
+  exit 1
+fi
+grep -q 'missing a valid path' "$tmp_dir/invalid.out" || {
+  cat "$tmp_dir/invalid.out" >&2
   exit 1
 }
 
@@ -322,10 +362,13 @@ grep -qx "REMOVED in-origin/staging $worktrees/ordinary-while-orca-stopped" "$tm
 }
 
 # If Orca stops between initial discovery and --apply removal, protect Orca
-# workspace candidates on the pre-removal re-check.
+# workspace candidates on the pre-removal re-check, including Orca-managed
+# worktrees outside --orca-workspaces-dir.
+git -C "$main_repo" worktree add -qb orca-external-race "$worktrees/orca-external-race" staging
 cat >"$fixtures/orca-ps-stop-race.json" <<JSON
 {"ok":true,"result":{"worktrees":[
-  {"path":"$orca_workspaces/app/orca-stopped-protected","isPinned":false,"liveTerminalCount":0,"unverifiableTerminalCount":0,"lastActivityAt":0}
+  {"path":"$orca_workspaces/app/orca-stopped-protected","isPinned":false,"liveTerminalCount":0,"unverifiableTerminalCount":0,"lastActivityAt":0},
+  {"path":"$worktrees/orca-external-race","isPinned":false,"liveTerminalCount":0,"unverifiableTerminalCount":0,"lastActivityAt":0}
 ]}}
 JSON
 FAKE_ORCA_MODE=stop-before-apply run_prune --apply >"$tmp_dir/orca-stop-race.out"
@@ -333,8 +376,99 @@ grep -qx "KEEP-UPDATED orca-not-running $orca_workspaces/app/orca-stopped-protec
   cat "$tmp_dir/orca-stop-race.out" >&2
   exit 1
 }
+grep -qx "KEEP-UPDATED orca-not-running $worktrees/orca-external-race" "$tmp_dir/orca-stop-race.out" || {
+  cat "$tmp_dir/orca-stop-race.out" >&2
+  exit 1
+}
 [[ -d "$orca_workspaces/app/orca-stopped-protected" ]] || {
   echo 'removed Orca worktree after Orca stopped mid-run' >&2
+  exit 1
+}
+[[ -d "$worktrees/orca-external-race" ]] || {
+  echo 'removed external Orca worktree after Orca stopped mid-run' >&2
+  exit 1
+}
+
+# Regression tests for pre-delete re-checks and registration safety:
+# 1) A child kept at apply time must keep its parent candidate too.
+# 2) A candidate whose HEAD changes after initial scan must not be removed.
+# 3) A nested worktree whose .git file was deleted must stay broken-checkout.
+# 4) A prunable worktree entry must not be pruned wholesale by apply.
+# 5) An open PR beyond the 50-PR history page must still protect its branch.
+git -C "$main_repo" worktree add -qb race-parent "$worktrees/race-parent" staging
+git -C "$main_repo" worktree add -qb race-child "$worktrees/race-parent/.tmp/race-child" staging
+git -C "$main_repo" worktree add -q --detach "$worktrees/race-head-changed" staging
+git -C "$main_repo" worktree add -qb nested-missing-dotgit "$worktrees/outer/.tmp/nested-missing-dotgit" staging
+rm "$worktrees/outer/.tmp/nested-missing-dotgit/.git"
+git -C "$main_repo" worktree add -qb nested-parent-gitdir "$worktrees/outer/.tmp/nested-parent-gitdir" staging
+printf 'gitdir: %s\n' "$main_repo/.git" >"$worktrees/outer/.tmp/nested-parent-gitdir/.git"
+git -C "$main_repo" worktree add -qb prunable-kept "$worktrees/prunable-kept" staging
+rm -rf "$worktrees/prunable-kept"
+git -C "$main_repo" worktree add -qb many-prs "$worktrees/many-prs" staging
+python3 - <<PY >"$fixtures/gh/many-prs.json"
+import json
+print(json.dumps([{"number": i, "state": "CLOSED", "headRefOid": "0" * 40} for i in range(1, 51)]))
+PY
+printf '[{"number":999}]\n' >"$fixtures/gh/many-prs.open.json"
+
+cat >"$fixtures/orca-ps-mutate-first.json" <<JSON
+{"ok":true,"result":{"worktrees":[
+  {"path":"$worktrees/race-parent/.tmp/race-child","isPinned":false,"liveTerminalCount":0,"unverifiableTerminalCount":0,"lastActivityAt":0}
+]}}
+JSON
+cat >"$fixtures/orca-ps-mutate-second.json" <<JSON
+{"ok":true,"result":{"worktrees":[
+  {"path":"$worktrees/race-parent/.tmp/race-child","isPinned":true,"liveTerminalCount":0,"unverifiableTerminalCount":0,"lastActivityAt":0}
+]}}
+JSON
+FAKE_ORCA_MODE=mutate-before-apply FAKE_MUTATE_COMMIT_DIR="$worktrees/race-head-changed" \
+  run_prune --apply >"$tmp_dir/mutate.out"
+grep -qx "KEEP-UPDATED orca-pinned $worktrees/race-parent/.tmp/race-child" "$tmp_dir/mutate.out" || {
+  cat "$tmp_dir/mutate.out" >&2
+  exit 1
+}
+grep -qx "KEEP-UPDATED contains-kept-worktree $worktrees/race-parent" "$tmp_dir/mutate.out" || {
+  cat "$tmp_dir/mutate.out" >&2
+  exit 1
+}
+grep -qx "KEEP-UPDATED changed-since-scan $worktrees/race-head-changed" "$tmp_dir/mutate.out" || {
+  cat "$tmp_dir/mutate.out" >&2
+  exit 1
+}
+grep -Ex "KEEP (broken-checkout|prunable) $worktrees/outer/\.tmp/nested-missing-dotgit" "$tmp_dir/mutate.out" || {
+  cat "$tmp_dir/mutate.out" >&2
+  exit 1
+}
+grep -qx "KEEP broken-checkout $worktrees/outer/.tmp/nested-parent-gitdir" "$tmp_dir/mutate.out" || {
+  cat "$tmp_dir/mutate.out" >&2
+  exit 1
+}
+grep -qx "KEEP not-landed $worktrees/many-prs" "$tmp_dir/mutate.out" || {
+  cat "$tmp_dir/mutate.out" >&2
+  exit 1
+}
+[[ -d "$worktrees/race-parent/.tmp/race-child" && -d "$worktrees/race-parent" ]] || {
+  echo 'removed parent or child worktree after child became pinned' >&2
+  exit 1
+}
+[[ -d "$worktrees/race-head-changed" ]] || {
+  echo 'removed worktree whose HEAD changed mid-run' >&2
+  exit 1
+}
+[[ -d "$worktrees/outer/.tmp/nested-missing-dotgit" ]] || {
+  echo 'removed nested worktree whose .git file was missing' >&2
+  exit 1
+}
+[[ -d "$worktrees/outer/.tmp/nested-parent-gitdir" ]] || {
+  echo 'removed nested worktree whose .git file pointed at the parent repo' >&2
+  exit 1
+}
+[[ -d "$worktrees/many-prs" ]] || {
+  echo 'removed worktree with open PR past the 50-PR limit' >&2
+  exit 1
+}
+git -C "$main_repo" worktree list --porcelain | grep -Fq "worktree $worktrees/prunable-kept" || {
+  echo 'apply pruned a kept prunable worktree registration' >&2
   exit 1
 }
 

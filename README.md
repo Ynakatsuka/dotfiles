@@ -292,7 +292,8 @@ without `--force`, keeping their branches. When Orca is not running, worktrees u
 other repositories' worktrees are still pruned. A failed `git`, `gh`, `orca`, or
 `lsof` lookup stops the run before anything is removed. The Codex review
 benchmark snapshots under `codex-review-bench/` are excluded. Run
-`prune-merged-worktrees --verbose` without `--apply` to preview the decisions.
+`prune-merged-worktrees --verbose` without `--apply` to preview the decisions
+(preview mode still fetches `origin`'s default branch to check ancestry).
 
 ### Docker
 

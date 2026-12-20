@@ -38,6 +38,7 @@ from pathlib import Path
 
 SECONDS_PER_DAY = 24 * 60 * 60
 COMMAND_TIMEOUT_SECONDS = 300
+PR_LIST_LIMIT = 50
 ORCA_WORKTREE_PS_LIMIT = 10000
 ORCA_RETRY_ATTEMPTS = 3
 ORCA_RETRY_DELAY_SECONDS = 2.0
@@ -92,7 +93,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--apply",
         action="store_true",
-        help="remove matching worktrees; otherwise only print the candidates",
+        help="remove matching worktrees; otherwise fetch origin's default branch and only print the candidates",
     )
     parser.add_argument(
         "--repo",
@@ -217,6 +218,37 @@ def discover_main_repos(requested: list[Path] | None) -> list[str]:
     return sorted(main_repos)
 
 
+def resolve_linked_worktree_git_dir(path: str, main_repo: str) -> str | None:
+    """Return the worktree's own git dir, or None when the checkout is broken.
+
+    Checking --show-toplevel prevents a nested directory whose .git file was
+    deleted from silently resolving to its enclosing parent repository.
+    """
+    result = run(
+        [
+            "git",
+            "-C",
+            path,
+            "rev-parse",
+            "--path-format=absolute",
+            "--show-toplevel",
+            "--git-dir",
+        ],
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    lines = result.stdout.splitlines()
+    if len(lines) < 2:
+        return None
+    toplevel = normalize_path(lines[0].strip())
+    git_dir = normalize_path(lines[1].strip())
+    expected_worktrees_dir = normalize_path(Path(main_repo) / ".git" / "worktrees")
+    if toplevel != path or not is_within(git_dir, expected_worktrees_dir):
+        return None
+    return git_dir
+
+
 def list_worktrees(main_repo: str) -> list[Worktree]:
     output = git(main_repo, "-c", "core.quotePath=false", "worktree", "list", "--porcelain")
     worktrees: list[Worktree] = []
@@ -234,15 +266,12 @@ def list_worktrees(main_repo: str) -> list[Worktree]:
         branch_ref = fields.get("branch")
         git_dir = ""
         if not prunable:
-            result = run(
-                ["git", "-C", path, "rev-parse", "--path-format=absolute", "--git-dir"],
-                check=False,
-            )
-            if result.returncode == 0:
-                git_dir = result.stdout.strip()
+            resolved = resolve_linked_worktree_git_dir(path, main_repo)
+            if resolved is not None:
+                git_dir = resolved
             else:
-                # A registered worktree whose .git file is broken is kept, never removed.
-                print(f"SKIP broken-checkout {path}: {result.stderr.strip()}")
+                # A registered worktree whose .git file is missing or broken is kept, never removed.
+                print(f"SKIP broken-checkout {path}")
         worktrees.append(
             Worktree(
                 path=path,
@@ -316,14 +345,40 @@ def read_orca_worktrees(
                 )
             states: dict[str, OrcaWorktree] = {}
             for entry in listing["worktrees"]:
+                if not isinstance(entry, dict):
+                    fail(f"orca worktree ps returned non-object entry: {entry!r}")
                 entry_path = entry.get("path")
                 if not isinstance(entry_path, str) or not entry_path:
-                    continue
+                    fail(f"orca worktree ps entry is missing a valid path: {entry!r}")
+                pinned_raw = entry.get("isPinned")
+                if pinned_raw is not None and not isinstance(pinned_raw, bool):
+                    fail(f"orca worktree ps entry has invalid isPinned for {entry_path}: {pinned_raw!r}")
+                live_raw = entry.get("liveTerminalCount")
+                if live_raw is not None and (isinstance(live_raw, bool) or not isinstance(live_raw, int) or live_raw < 0):
+                    fail(f"orca worktree ps entry has invalid liveTerminalCount for {entry_path}: {live_raw!r}")
+                unverifiable_raw = entry.get("unverifiableTerminalCount")
+                if unverifiable_raw is not None and (
+                    isinstance(unverifiable_raw, bool)
+                    or not isinstance(unverifiable_raw, int)
+                    or unverifiable_raw < 0
+                ):
+                    fail(
+                        f"orca worktree ps entry has invalid unverifiableTerminalCount "
+                        f"for {entry_path}: {unverifiable_raw!r}"
+                    )
                 last_activity_ms = entry.get("lastActivityAt")
+                if last_activity_ms is not None and (
+                    isinstance(last_activity_ms, bool)
+                    or not isinstance(last_activity_ms, (int, float))
+                ):
+                    fail(
+                        f"orca worktree ps entry has invalid lastActivityAt "
+                        f"for {entry_path}: {last_activity_ms!r}"
+                    )
                 states[normalize_path(entry_path)] = OrcaWorktree(
-                    pinned=entry.get("isPinned") is True,
-                    live_terminals=int(entry.get("liveTerminalCount") or 0),
-                    unverifiable_terminals=int(entry.get("unverifiableTerminalCount") or 0),
+                    pinned=pinned_raw is True,
+                    live_terminals=live_raw or 0,
+                    unverifiable_terminals=unverifiable_raw or 0,
                     last_activity_epoch=None if last_activity_ms is None else last_activity_ms / 1000,
                 )
             return OrcaInventory(states)
@@ -383,42 +438,96 @@ class RepoContext:
         self.main_repo = main_repo
 
     @cached_property
-    def default_branch(self) -> str | None:
-        """Fetched `origin/<default>`; None when origin/HEAD is not configured."""
-        result = run(
-            ["git", "-C", self.main_repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-            check=False,
-        )
-        if result.returncode != 0:
+    def default_branch(self) -> tuple[str, str] | None:
+        """Fetched `(origin/<default>, head_oid)` resolved live from origin HEAD."""
+        symref_output = git(self.main_repo, "ls-remote", "--symref", "origin", "HEAD")
+        branch: str | None = None
+        for line in symref_output.splitlines():
+            if line.startswith("ref: refs/heads/") and line.endswith("\tHEAD"):
+                branch = line.removeprefix("ref: refs/heads/").removesuffix("\tHEAD")
+                break
+        if not branch:
             return None
-        remote_branch = result.stdout.strip()
-        git(self.main_repo, "fetch", "--quiet", "origin", remote_branch.removeprefix("origin/"))
-        return remote_branch
+        # Fetch into FETCH_HEAD directly so ancestry checks do not depend on a
+        # stale local origin/HEAD symref or a narrow remote fetch refspec.
+        git(self.main_repo, "fetch", "--no-tags", "--quiet", "origin", branch)
+        fetched_oid = git(self.main_repo, "rev-parse", "FETCH_HEAD")
+        return (f"origin/{branch}", fetched_oid)
 
     @cached_property
     def github_slug(self) -> str | None:
         # Read the configured URL, not `remote get-url`, which applies insteadOf rewrites.
         result = run(["git", "-C", self.main_repo, "config", "--get", "remote.origin.url"], check=False)
-        match = GITHUB_REMOTE.search(result.stdout.strip()) if result.returncode == 0 else None
+        if result.returncode == 1:
+            return None
+        if result.returncode != 0:
+            fail(
+                f"git -C {self.main_repo} config --get remote.origin.url exited "
+                f"{result.returncode}: {format_command_error(result)}"
+            )
+        match = GITHUB_REMOTE.search(result.stdout.strip())
         return match.group("slug") if match else None
 
     def pull_requests(self, branch: str) -> list[dict[str, object]]:
         if self.github_slug is None:
             return []
         output = run(
-            ["gh", "pr", "list", "-R", self.github_slug, "--head", branch, "--state", "all",
-             "--limit", "50", "--json", "number,state,headRefOid"]
+            [
+                "gh",
+                "pr",
+                "list",
+                "-R",
+                self.github_slug,
+                "--head",
+                branch,
+                "--state",
+                "all",
+                "--limit",
+                str(PR_LIST_LIMIT),
+                "--json",
+                "number,state,headRefOid",
+            ]
         ).stdout
         return json.loads(output)
+
+    def has_open_pull_request(self, branch: str) -> bool:
+        if self.github_slug is None:
+            return False
+        output = run(
+            [
+                "gh",
+                "pr",
+                "list",
+                "-R",
+                self.github_slug,
+                "--head",
+                branch,
+                "--state",
+                "open",
+                "--limit",
+                "1",
+                "--json",
+                "number",
+            ]
+        ).stdout
+        return bool(json.loads(output))
 
 
 def landed_reason(worktree: Worktree, context: RepoContext) -> str | None:
     pull_requests = [] if worktree.branch is None else context.pull_requests(worktree.branch)
     if any(pr["state"] == "OPEN" for pr in pull_requests):
         return None
+    if (
+        worktree.branch is not None
+        and len(pull_requests) >= PR_LIST_LIMIT
+        and context.has_open_pull_request(worktree.branch)
+    ):
+        return None
     default_branch = context.default_branch
-    if default_branch is not None and is_ancestor(worktree.main_repo, worktree.head, default_branch):
-        return f"in-{default_branch}"
+    if default_branch is not None:
+        branch_label, target_oid = default_branch
+        if is_ancestor(worktree.main_repo, worktree.head, target_oid):
+            return f"in-{branch_label}"
     for pr in pull_requests:
         head_oid = str(pr["headRefOid"])
         if worktree.head == head_oid or is_ancestor(worktree.main_repo, worktree.head, head_oid):
@@ -504,6 +613,31 @@ def remove(worktree: Worktree, orca: OrcaInventory) -> None:
     git(worktree.main_repo, "worktree", "remove", worktree.path)
 
 
+def changed_since_scan_reason(worktree: Worktree, cutoff_epoch: float) -> str | None:
+    """Re-verify the checkout's git identity and activity right before deletion."""
+    resolved_git_dir = resolve_linked_worktree_git_dir(worktree.path, worktree.main_repo)
+    if resolved_git_dir != worktree.git_dir:
+        return "changed-since-scan"
+    head_result = run(["git", "-C", worktree.path, "rev-parse", "HEAD"], check=False)
+    if head_result.returncode != 0 or head_result.stdout.strip() != worktree.head:
+        return "changed-since-scan"
+    branch_result = run(
+        ["git", "-C", worktree.path, "symbolic-ref", "--quiet", "--short", "HEAD"],
+        check=False,
+    )
+    if branch_result.returncode == 0:
+        current_branch: str | None = branch_result.stdout.strip()
+    elif branch_result.returncode == 1:
+        current_branch = None
+    else:
+        return "changed-since-scan"
+    if current_branch != worktree.branch:
+        return "changed-since-scan"
+    if last_git_activity_epoch(worktree) > cutoff_epoch:
+        return "recently-active"
+    return None
+
+
 def main() -> int:
     args = parse_args()
     if args.min_idle_days < 0:
@@ -513,12 +647,12 @@ def main() -> int:
 
     main_repos = discover_main_repos(args.repo)
     worktrees = [worktree for repo in main_repos for worktree in list_worktrees(repo)]
-    orca = read_orca_worktrees(args.orca_workspaces_dir, announce_stopped=True)
+    initial_orca = read_orca_worktrees(args.orca_workspaces_dir, announce_stopped=True)
     cwds = read_process_cwds()
     contexts = {repo: RepoContext(repo) for repo in main_repos}
 
     decisions = [
-        decide(worktree, contexts[worktree.main_repo], args, orca, cwds, cutoff_epoch)
+        decide(worktree, contexts[worktree.main_repo], args, initial_orca, cwds, cutoff_epoch)
         for worktree in worktrees
     ]
     kept_paths = set(main_repos) | {d.worktree.path for d in decisions if not d.remove}
@@ -542,26 +676,41 @@ def main() -> int:
 
     # Collection can take minutes, so re-read live usage before deleting anything.
     orca = read_orca_worktrees(args.orca_workspaces_dir)
+    if orca.protected_roots and initial_orca.worktrees:
+        # Preserve any worktree already known to be Orca-managed even if it lives
+        # outside --orca-workspaces-dir, so a mid-run Orca stop cannot fall back to git rm.
+        protected_roots = tuple(sorted(set(orca.protected_roots) | set(initial_orca.worktrees)))
+        orca = OrcaInventory(orca.worktrees, protected_roots=protected_roots)
     cwds = read_process_cwds()
+    retained_paths: set[str] = set()
     removed = 0
     failed = 0
     for decision in sorted(candidates, key=lambda d: d.worktree.path.count("/"), reverse=True):
         worktree = decision.worktree
+        if any(r != worktree.path and is_within(r, worktree.path) for r in retained_paths):
+            print(f"KEEP-UPDATED contains-kept-worktree {worktree.path}")
+            retained_paths.add(worktree.path)
+            continue
         in_use = in_use_reason(worktree, orca, cwds)
         if in_use is not None:
             print(f"KEEP-UPDATED {in_use} {worktree.path}")
+            retained_paths.add(worktree.path)
+            continue
+        changed = changed_since_scan_reason(worktree, cutoff_epoch)
+        if changed is not None:
+            print(f"KEEP-UPDATED {changed} {worktree.path}")
+            retained_paths.add(worktree.path)
             continue
         try:
             remove(worktree, orca)
         except RuntimeError as error:
             failed += 1
+            retained_paths.add(worktree.path)
             print(f"FAILED {worktree.path}: {error}", file=sys.stderr)
             continue
         removed += 1
         print(f"REMOVED {decision.reason} {worktree.path}")
 
-    for repo in main_repos:
-        git(repo, "worktree", "prune")
     print(f"APPLIED removed={removed} failed={failed} inspected={len(worktrees)}")
     return 1 if failed else 0
 
