@@ -278,6 +278,23 @@ or the highest-priority existing `origin/staging`, `origin/main`, or
 Protected, detached, and unmerged branches remain. Agent session logs are never
 deleted. Run `prune-old-worktrees` without `--apply` to preview candidates.
 
+On macOS, the `com.dotfiles.prune-merged-worktrees` LaunchAgent runs
+`prune-merged-worktrees --apply` every day at 04:15, or once after waking if
+the Mac was asleep, and logs to `~/Library/Logs/prune-merged-worktrees.log`.
+It inspects the linked worktrees of every `ghq list` repository wherever they
+live, including Orca workspaces, and removes one only when all of these hold:
+`git status` shows no changes or untracked files, no process works inside it,
+Orca neither pins it nor runs a terminal in it, it has been idle for two days,
+no pull request for its branch is open, and its HEAD is in the fetched default
+branch or in the head of a merged or closed pull request. Orca worktrees are
+removed through `orca worktree rm`; others through `git worktree remove`
+without `--force`, keeping their branches. When Orca is not running, worktrees under `~/orca/workspaces` are kept while
+other repositories' worktrees are still pruned. A failed `git`, `gh`, `orca`, or
+`lsof` lookup stops the run before anything is removed. The Codex review
+benchmark snapshots under `codex-review-bench/` are excluded. Run
+`prune-merged-worktrees --verbose` without `--apply` to preview the decisions
+(preview mode still fetches `origin`'s default branch to check ancestry).
+
 ### Docker
 
 The `dc*` abbreviations require zsh-abbr, which only the macOS Brewfile installs.
