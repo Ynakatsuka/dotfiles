@@ -288,7 +288,8 @@ Orca neither pins it nor runs a terminal in it, it has been idle for two days,
 no pull request for its branch is open, and its HEAD is in the fetched default
 branch or in the head of a merged or closed pull request. Orca worktrees are
 removed through `orca worktree rm`; others through `git worktree remove`
-without `--force`, keeping their branches. A failed `git`, `gh`, `orca`, or
+without `--force`, keeping their branches. When Orca is not running, worktrees under `~/orca/workspaces` are kept while
+other repositories' worktrees are still pruned. A failed `git`, `gh`, `orca`, or
 `lsof` lookup stops the run before anything is removed. The Codex review
 benchmark snapshots under `codex-review-bench/` are excluded. Run
 `prune-merged-worktrees --verbose` without `--apply` to preview the decisions.

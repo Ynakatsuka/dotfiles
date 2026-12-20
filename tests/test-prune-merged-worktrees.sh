@@ -11,13 +11,14 @@ trap 'rm -rf "$tmp_dir"' EXIT
 remote="$tmp_dir/remote.git"
 main_repo="$tmp_dir/ghq/github.com/example/app"
 worktrees="$tmp_dir/worktrees"
+orca_workspaces="$tmp_dir/orca/workspaces"
 fake_bin="$tmp_dir/bin"
 fixtures="$tmp_dir/fixtures"
 orca_rm_log="$tmp_dir/orca-rm.log"
 # Far enough ahead that git metadata written by this test counts as idle.
 now_epoch=$(($(date +%s) + 10 * 24 * 60 * 60))
 
-mkdir -p "$fake_bin" "$fixtures/gh" "$worktrees"
+mkdir -p "$fake_bin" "$fixtures/gh" "$worktrees" "$orca_workspaces/app"
 git init -q --bare -b staging "$remote"
 git init -q -b staging "$main_repo"
 git -C "$main_repo" config user.email test@example.com
@@ -69,7 +70,7 @@ git -C "$worktrees/ahead-of-pr" push -q origin ahead-of-pr
 git -C "$main_repo" worktree add -q --detach "$worktrees/detached-landed" staging
 git -C "$main_repo" worktree add -qb untracked-file "$worktrees/untracked-file" staging
 printf 'scratch\n' >"$worktrees/untracked-file/scratch.txt"
-for name in orca-pinned orca-live orca-recent orca-removable process-cwd excluded-bench outer; do
+for name in orca-pinned orca-live orca-unverifiable orca-recent orca-removable process-cwd excluded-bench outer; do
   git -C "$main_repo" worktree add -qb "$name" "$worktrees/$name" staging
 done
 # A dirty worktree nested inside a removable one keeps its parent.
@@ -80,17 +81,32 @@ git -C "$main_repo" worktree add -qb broken-checkout "$worktrees/broken-checkout
 printf 'gitdir: %s\n' "$tmp_dir/missing" >"$worktrees/broken-checkout/.git"
 
 orca_entry() {
-  local name=$1 pinned=$2 live=$3 activity_ms=$4
-  printf '{"path":"%s","isPinned":%s,"liveTerminalCount":%s,"lastActivityAt":%s}' \
-    "$worktrees/$name" "$pinned" "$live" "$activity_ms"
+  local name=$1 pinned=$2 live=$3 activity_ms=$4 unverifiable=${5:-0}
+  printf '{"path":"%s","isPinned":%s,"liveTerminalCount":%s,"unverifiableTerminalCount":%s,"lastActivityAt":%s}' \
+    "$worktrees/$name" "$pinned" "$live" "$unverifiable" "$activity_ms"
 }
 cat >"$fixtures/orca-ps.json" <<JSON
 {"ok":true,"result":{"worktrees":[
   $(orca_entry orca-pinned true 0 0),
   $(orca_entry orca-live false 1 0),
+  $(orca_entry orca-unverifiable false 0 0 1),
   $(orca_entry orca-recent false 0 $((now_epoch * 1000))),
   $(orca_entry orca-removable false 0 0)
 ]}}
+JSON
+cat >"$fixtures/orca-ps-truncated.json" <<JSON
+{"ok":true,"result":{"truncated":true,"totalCount":20,"worktrees":[
+  $(orca_entry orca-pinned true 0 0)
+]}}
+JSON
+cat >"$fixtures/orca-unavailable.json" <<'JSON'
+{"id":"local","ok":false,"error":{"code":"runtime_unavailable","message":"Could not read Orca runtime metadata at /tmp/orca-runtime.json."}}
+JSON
+cat >"$fixtures/orca-status-stopped.json" <<'JSON'
+{"id":"local-status","ok":true,"result":{"app":{"running":false,"pid":null},"runtime":{"state":"not_running","reachable":false}}}
+JSON
+cat >"$fixtures/orca-status-running.json" <<'JSON'
+{"id":"local-status","ok":true,"result":{"app":{"running":true,"pid":12345},"runtime":{"state":"restarting","reachable":false}}}
 JSON
 
 cat >"$fake_bin/gh" <<SH
@@ -105,10 +121,52 @@ cat "$fixtures/gh/\$branch.json" 2>/dev/null || echo '[]'
 SH
 cat >"$fake_bin/orca" <<SH
 #!/usr/bin/env bash
-case "\$1 \$2" in
-  "worktree ps") cat "$fixtures/orca-ps.json" ;;
+case "\$1 \${2:-}" in
+  "status "*)
+    case "\${FAKE_ORCA_MODE:-ok}" in
+      stopped|stop-before-apply) cat "$fixtures/orca-status-stopped.json" ;;
+      running-unavailable) cat "$fixtures/orca-status-running.json" ;;
+      *) cat "$fixtures/orca-status-running.json" ;;
+    esac
+    ;;
+  "worktree ps")
+    [[ "\$*" == *"--environment local"* ]] || { echo "missing --environment local: \$*" >&2; exit 2; }
+    [[ "\$*" == *"--limit 10000"* ]] || { echo "missing --limit 10000: \$*" >&2; exit 2; }
+    case "\${FAKE_ORCA_MODE:-ok}" in
+      stopped|running-unavailable)
+        cat "$fixtures/orca-unavailable.json"
+        exit 1
+        ;;
+      truncated)
+        cat "$fixtures/orca-ps-truncated.json"
+        ;;
+      stop-before-apply)
+        count_file="$tmp_dir/orca-ps-calls"
+        calls=\$(cat "\$count_file" 2>/dev/null || echo 0)
+        calls=\$((calls + 1))
+        printf '%s' "\$calls" >"\$count_file"
+        if [[ "\$calls" -ge 2 ]]; then
+          cat "$fixtures/orca-unavailable.json"
+          exit 1
+        fi
+        cat "$fixtures/orca-ps-stop-race.json"
+        ;;
+      *)
+        cat "$fixtures/orca-ps.json"
+        ;;
+    esac
+    ;;
   "worktree rm")
-    path=\${4#path:}
+    [[ "\$*" == *"--environment local"* ]] || { echo "missing --environment local: \$*" >&2; exit 2; }
+    path=""
+    while [[ \$# -gt 0 ]]; do
+      if [[ "\$1" == "--worktree" ]]; then
+        path=\${2#path:}
+        shift 2
+        continue
+      fi
+      shift
+    done
     printf '%s\n' "\$path" >>"$orca_rm_log"
     git -C "$main_repo" worktree remove "\$path"
     echo '{"ok":true}' ;;
@@ -133,12 +191,13 @@ chmod +x "$fake_bin/gh" "$fake_bin/orca" "$fake_bin/lsof" "$fake_bin/ghq"
 run_prune() {
   PATH="$fake_bin:$PATH" python3 "$prune_script" \
     --exclude '*/excluded-*' \
+    --orca-workspaces-dir "$orca_workspaces" \
     --now-epoch "$now_epoch" \
     --verbose "$@"
 }
 
 removed=(merged-into-default squash-merged detached-landed orca-removable)
-kept=(pr-open ahead-of-pr untracked-file orca-pinned orca-live orca-recent process-cwd excluded-bench outer outer/.tmp/inner broken-checkout)
+kept=(pr-open ahead-of-pr untracked-file orca-pinned orca-live orca-unverifiable orca-recent process-cwd excluded-bench outer outer/.tmp/inner broken-checkout)
 
 # A failed lookup must stop the run before anything is removed.
 if FAKE_GH_FAIL=1 run_prune --apply >"$tmp_dir/failed.out" 2>&1; then
@@ -149,9 +208,31 @@ grep -q 'network down' "$tmp_dir/failed.out" || {
   cat "$tmp_dir/failed.out" >&2
   exit 1
 }
+
+# A truncated Orca worktree listing must abort before anything is removed.
+if FAKE_ORCA_MODE=truncated run_prune --apply >"$tmp_dir/truncated.out" 2>&1; then
+  echo 'expected a truncated orca worktree ps response to fail the run' >&2
+  exit 1
+fi
+grep -q 'truncated' "$tmp_dir/truncated.out" || {
+  cat "$tmp_dir/truncated.out" >&2
+  exit 1
+}
+
+# A runtime_unavailable error while Orca is still running/restarting must fail
+# with the JSON error details instead of silently skipping protection.
+if FAKE_ORCA_MODE=running-unavailable run_prune --apply >"$tmp_dir/orca-err.out" 2>&1; then
+  echo 'expected runtime_unavailable while Orca is running to fail' >&2
+  exit 1
+fi
+grep -q 'runtime_unavailable: Could not read Orca runtime metadata' "$tmp_dir/orca-err.out" || {
+  cat "$tmp_dir/orca-err.out" >&2
+  exit 1
+}
+
 for name in "${removed[@]}" "${kept[@]}"; do
   [[ -d "$worktrees/$name" ]] || {
-    echo "removed $name despite the gh failure" >&2
+    echo "removed $name despite a failed lookup" >&2
     exit 1
   }
 done
@@ -163,7 +244,7 @@ for name in "${removed[@]}" "${kept[@]}"; do
     exit 1
   }
 done
-grep -qx 'DRY-RUN candidates=4 inspected=15' "$tmp_dir/dry-run.out" || {
+grep -qx 'DRY-RUN candidates=4 inspected=16' "$tmp_dir/dry-run.out" || {
   cat "$tmp_dir/dry-run.out" >&2
   exit 1
 }
@@ -201,6 +282,7 @@ expect_reason 'KEEP not-landed' ahead-of-pr
 expect_reason 'KEEP uncommitted-changes' untracked-file
 expect_reason 'KEEP orca-pinned' orca-pinned
 expect_reason 'KEEP orca-live-terminal' orca-live
+expect_reason 'KEEP orca-unverifiable-terminal' orca-unverifiable
 expect_reason 'KEEP recently-active' orca-recent
 expect_reason 'KEEP process-cwd' process-cwd
 expect_reason 'KEEP excluded' excluded-bench
@@ -209,6 +291,50 @@ expect_reason 'KEEP broken-checkout' broken-checkout
 # Orca deregisters its own worktrees; plain git removes the rest.
 [[ "$(cat "$orca_rm_log" 2>/dev/null)" == "$worktrees/orca-removable" ]] || {
   echo 'orca-removable was not removed through orca worktree rm' >&2
+  exit 1
+}
+
+# When Orca is stopped, protect worktrees under --orca-workspaces-dir while
+# still pruning ordinary merged worktrees elsewhere.
+git -C "$main_repo" worktree add -qb orca-stopped-protected "$orca_workspaces/app/orca-stopped-protected" staging
+git -C "$main_repo" worktree add -qb ordinary-while-orca-stopped "$worktrees/ordinary-while-orca-stopped" staging
+
+FAKE_ORCA_MODE=stopped run_prune --apply >"$tmp_dir/orca-stopped.out"
+grep -qx "SKIP orca-not-running protecting $orca_workspaces" "$tmp_dir/orca-stopped.out" || {
+  cat "$tmp_dir/orca-stopped.out" >&2
+  exit 1
+}
+grep -qx "KEEP orca-not-running $orca_workspaces/app/orca-stopped-protected" "$tmp_dir/orca-stopped.out" || {
+  cat "$tmp_dir/orca-stopped.out" >&2
+  exit 1
+}
+grep -qx "REMOVED in-origin/staging $worktrees/ordinary-while-orca-stopped" "$tmp_dir/orca-stopped.out" || {
+  cat "$tmp_dir/orca-stopped.out" >&2
+  exit 1
+}
+[[ -d "$orca_workspaces/app/orca-stopped-protected" ]] || {
+  echo 'removed worktree under --orca-workspaces-dir while Orca was stopped' >&2
+  exit 1
+}
+[[ ! -e "$worktrees/ordinary-while-orca-stopped" ]] || {
+  echo 'did not remove ordinary worktree while Orca was stopped' >&2
+  exit 1
+}
+
+# If Orca stops between initial discovery and --apply removal, protect Orca
+# workspace candidates on the pre-removal re-check.
+cat >"$fixtures/orca-ps-stop-race.json" <<JSON
+{"ok":true,"result":{"worktrees":[
+  {"path":"$orca_workspaces/app/orca-stopped-protected","isPinned":false,"liveTerminalCount":0,"unverifiableTerminalCount":0,"lastActivityAt":0}
+]}}
+JSON
+FAKE_ORCA_MODE=stop-before-apply run_prune --apply >"$tmp_dir/orca-stop-race.out"
+grep -qx "KEEP-UPDATED orca-not-running $orca_workspaces/app/orca-stopped-protected" "$tmp_dir/orca-stop-race.out" || {
+  cat "$tmp_dir/orca-stop-race.out" >&2
+  exit 1
+}
+[[ -d "$orca_workspaces/app/orca-stopped-protected" ]] || {
+  echo 'removed Orca worktree after Orca stopped mid-run' >&2
   exit 1
 }
 

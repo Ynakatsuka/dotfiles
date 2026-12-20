@@ -12,7 +12,10 @@ A linked worktree is removed only when every check passes:
 - its HEAD is contained in origin's default branch, or in the head commit of
   a merged or closed pull request for its branch
 
-Any failed git, gh, orca, or lsof lookup aborts the run before anything is removed.
+Any failed git, gh, orca, or lsof lookup aborts the run before anything is removed,
+except when Orca is installed but not running: in that case, worktrees under
+--orca-workspaces-dir (default: ~/orca/workspaces) are kept and other worktrees
+are still evaluated normally.
 Broken checkouts, including leftover directories that ghq still lists, are
 reported and kept.
 """
@@ -27,15 +30,18 @@ import re
 import shutil
 import subprocess
 import sys
-import unicodedata
 import time
+import unicodedata
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 
-
 SECONDS_PER_DAY = 24 * 60 * 60
 COMMAND_TIMEOUT_SECONDS = 300
+ORCA_WORKTREE_PS_LIMIT = 10000
+ORCA_RETRY_ATTEMPTS = 3
+ORCA_RETRY_DELAY_SECONDS = 2.0
+DEFAULT_ORCA_WORKSPACES_DIR = Path.home() / "orca" / "workspaces"
 GITHUB_REMOTE = re.compile(r"github\.com[:/](?P<slug>[^/]+/[^/]+?)(?:\.git)?/?$")
 # Never let git or gh wait for interactive credentials inside the scheduled job.
 NON_INTERACTIVE_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GH_PROMPT_DISABLED": "1"}
@@ -56,7 +62,17 @@ class Worktree:
 class OrcaWorktree:
     pinned: bool
     live_terminals: int
+    unverifiable_terminals: int
     last_activity_epoch: float | None
+
+
+@dataclass(frozen=True)
+class OrcaInventory:
+    worktrees: dict[str, OrcaWorktree]
+    # Non-empty only when Orca is installed but not running; worktrees under
+    # these roots are kept because Orca pins/terminals and `orca worktree rm`
+    # cannot be consulted while the app is stopped.
+    protected_roots: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -98,6 +114,12 @@ def parse_args() -> argparse.Namespace:
         help="keep worktrees active within this many days (default: 2)",
     )
     parser.add_argument(
+        "--orca-workspaces-dir",
+        type=Path,
+        default=DEFAULT_ORCA_WORKSPACES_DIR,
+        help="Orca workspace directory to keep when Orca is not running (default: ~/orca/workspaces)",
+    )
+    parser.add_argument(
         "--now-epoch",
         type=float,
         help="override the current epoch for deterministic checks",
@@ -122,11 +144,39 @@ def is_within(target: str, parent: str) -> bool:
     return target == parent or target.startswith(parent.rstrip("/") + "/")
 
 
+def parse_json_output(raw: str) -> dict[str, object] | None:
+    text = raw.strip()
+    if not text:
+        return None
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def format_command_error(result: subprocess.CompletedProcess[str]) -> str:
+    # Some CLIs (such as `orca --json`) write structured errors to stdout with empty stderr.
+    detail = result.stderr.strip() or result.stdout.strip()
+    payload = parse_json_output(detail)
+    if payload is not None:
+        error = payload.get("error")
+        if isinstance(error, dict):
+            code = error.get("code")
+            message = error.get("message")
+            if code and message:
+                return f"{code}: {message}"
+            if message or code:
+                return str(message or code)
+    return detail
+
+
 def run(command: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
     try:
         result = subprocess.run(
             command,
             capture_output=True,
+            check=False,
             text=True,
             timeout=COMMAND_TIMEOUT_SECONDS,
             env=NON_INTERACTIVE_ENV,
@@ -134,7 +184,7 @@ def run(command: list[str], *, check: bool = True) -> subprocess.CompletedProces
     except (OSError, subprocess.TimeoutExpired) as error:
         fail(f"failed to run {' '.join(command)}: {error}")
     if check and result.returncode != 0:
-        fail(f"{' '.join(command)} exited {result.returncode}: {result.stderr.strip()}")
+        fail(f"{' '.join(command)} exited {result.returncode}: {format_command_error(result)}")
     return result
 
 
@@ -207,22 +257,94 @@ def list_worktrees(main_repo: str) -> list[Worktree]:
     return worktrees
 
 
-def read_orca_worktrees() -> dict[str, OrcaWorktree]:
+def orca_error_code(payload: dict[str, object] | None) -> str | None:
+    if payload is None:
+        return None
+    error = payload.get("error")
+    if isinstance(error, dict) and isinstance(error.get("code"), str):
+        return error["code"]
+    return None
+
+
+def orca_is_stopped() -> bool:
+    result = run(["orca", "status", "--environment", "local", "--json"], check=False)
+    payload = parse_json_output(result.stdout)
+    if result.returncode != 0 or payload is None or payload.get("ok") is not True:
+        return False
+    status = payload.get("result")
+    if not isinstance(status, dict):
+        return False
+    app = status.get("app")
+    runtime = status.get("runtime")
+    if not isinstance(app, dict) or not isinstance(runtime, dict):
+        return False
+    return (
+        app.get("running") is False
+        and app.get("restarting") is not True
+        and runtime.get("state") == "not_running"
+    )
+
+
+def read_orca_worktrees(
+    orca_workspaces_dir: Path, *, announce_stopped: bool = False
+) -> OrcaInventory:
     # A machine without Orca has no Orca-managed worktrees to protect.
     if shutil.which("orca") is None:
-        return {}
-    payload = json.loads(run(["orca", "worktree", "ps", "--json"]).stdout)
-    if payload.get("ok") is not True:
-        fail(f"orca worktree ps failed: {payload}")
-    states: dict[str, OrcaWorktree] = {}
-    for entry in payload["result"]["worktrees"]:
-        last_activity_ms = entry.get("lastActivityAt")
-        states[normalize_path(entry["path"])] = OrcaWorktree(
-            pinned=entry.get("isPinned") is True,
-            live_terminals=int(entry.get("liveTerminalCount") or 0),
-            last_activity_epoch=None if last_activity_ms is None else last_activity_ms / 1000,
-        )
-    return states
+        return OrcaInventory({})
+    command = [
+        "orca",
+        "worktree",
+        "ps",
+        "--environment",
+        "local",
+        "--limit",
+        str(ORCA_WORKTREE_PS_LIMIT),
+        "--json",
+    ]
+    for attempt in range(ORCA_RETRY_ATTEMPTS):
+        result = run(command, check=False)
+        payload = parse_json_output(result.stdout)
+        if result.returncode == 0 and payload is not None and payload.get("ok") is True:
+            listing = payload.get("result")
+            if not isinstance(listing, dict) or not isinstance(listing.get("worktrees"), list):
+                fail(f"orca worktree ps returned unexpected payload: {payload}")
+            if listing.get("truncated") is True:
+                fail(
+                    f"orca worktree ps output was truncated "
+                    f"({len(listing['worktrees'])} of {listing.get('totalCount')}); "
+                    f"refusing to prune with an incomplete Orca worktree list"
+                )
+            states: dict[str, OrcaWorktree] = {}
+            for entry in listing["worktrees"]:
+                entry_path = entry.get("path")
+                if not isinstance(entry_path, str) or not entry_path:
+                    continue
+                last_activity_ms = entry.get("lastActivityAt")
+                states[normalize_path(entry_path)] = OrcaWorktree(
+                    pinned=entry.get("isPinned") is True,
+                    live_terminals=int(entry.get("liveTerminalCount") or 0),
+                    unverifiable_terminals=int(entry.get("unverifiableTerminalCount") or 0),
+                    last_activity_epoch=None if last_activity_ms is None else last_activity_ms / 1000,
+                )
+            return OrcaInventory(states)
+
+        if orca_error_code(payload) == "runtime_unavailable":
+            if orca_is_stopped():
+                protected = normalize_path(orca_workspaces_dir)
+                if announce_stopped:
+                    print(f"SKIP orca-not-running protecting {protected}")
+                return OrcaInventory({}, protected_roots=(protected,))
+            # Orca is running or restarting; wait briefly for the runtime socket to recover.
+            if attempt + 1 < ORCA_RETRY_ATTEMPTS:
+                time.sleep(ORCA_RETRY_DELAY_SECONDS)
+                continue
+
+        if result.returncode != 0:
+            fail(f"{' '.join(command)} exited {result.returncode}: {format_command_error(result)}")
+        fail(f"orca worktree ps failed: {format_command_error(result)}")
+
+    fail("orca worktree ps failed after retries")
+    return OrcaInventory({})
 
 
 def read_process_cwds() -> list[str]:
@@ -305,15 +427,19 @@ def landed_reason(worktree: Worktree, context: RepoContext) -> str | None:
 
 
 def in_use_reason(
-    worktree: Worktree, orca: dict[str, OrcaWorktree], cwds: list[str]
+    worktree: Worktree, orca: OrcaInventory, cwds: list[str]
 ) -> str | None:
     if any(is_within(cwd, worktree.path) for cwd in cwds):
         return "process-cwd"
-    state = orca.get(worktree.path)
+    if any(is_within(worktree.path, root) for root in orca.protected_roots):
+        return "orca-not-running"
+    state = orca.worktrees.get(worktree.path)
     if state is not None and state.pinned:
         return "orca-pinned"
     if state is not None and state.live_terminals > 0:
         return "orca-live-terminal"
+    if state is not None and state.unverifiable_terminals > 0:
+        return "orca-unverifiable-terminal"
     return None
 
 
@@ -321,7 +447,7 @@ def decide(
     worktree: Worktree,
     context: RepoContext,
     args: argparse.Namespace,
-    orca: dict[str, OrcaWorktree],
+    orca: OrcaInventory,
     cwds: list[str],
     cutoff_epoch: float,
 ) -> Decision:
@@ -340,7 +466,7 @@ def decide(
     if in_use is not None:
         return keep(in_use)
     activity = last_git_activity_epoch(worktree)
-    orca_state = orca.get(worktree.path)
+    orca_state = orca.worktrees.get(worktree.path)
     if orca_state is not None and orca_state.last_activity_epoch is not None:
         activity = max(activity, orca_state.last_activity_epoch)
     if activity > cutoff_epoch:
@@ -353,12 +479,23 @@ def decide(
     return Decision(worktree, True, reason)
 
 
-def remove(worktree: Worktree, orca: dict[str, OrcaWorktree]) -> None:
-    if worktree.path in orca:
+def remove(worktree: Worktree, orca: OrcaInventory) -> None:
+    if worktree.path in orca.worktrees:
         # Orca must deregister its own worktrees; it also deletes a local branch it
         # can prove is merged.
         payload = json.loads(
-            run(["orca", "worktree", "rm", "--worktree", f"path:{worktree.path}", "--json"]).stdout
+            run(
+                [
+                    "orca",
+                    "worktree",
+                    "rm",
+                    "--environment",
+                    "local",
+                    "--worktree",
+                    f"path:{worktree.path}",
+                    "--json",
+                ]
+            ).stdout
         )
         if payload.get("ok") is not True:
             fail(f"orca worktree rm failed for {worktree.path}: {payload}")
@@ -376,7 +513,7 @@ def main() -> int:
 
     main_repos = discover_main_repos(args.repo)
     worktrees = [worktree for repo in main_repos for worktree in list_worktrees(repo)]
-    orca = read_orca_worktrees()
+    orca = read_orca_worktrees(args.orca_workspaces_dir, announce_stopped=True)
     cwds = read_process_cwds()
     contexts = {repo: RepoContext(repo) for repo in main_repos}
 
@@ -404,7 +541,7 @@ def main() -> int:
         return 0
 
     # Collection can take minutes, so re-read live usage before deleting anything.
-    orca = read_orca_worktrees()
+    orca = read_orca_worktrees(args.orca_workspaces_dir)
     cwds = read_process_cwds()
     removed = 0
     failed = 0
