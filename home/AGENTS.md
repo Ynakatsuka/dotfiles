@@ -19,7 +19,7 @@
 ## Safety and Git
 
 - Ask before changing production dependencies, destructive or irreversible actions, or external writes unless already authorized for this task. Complete local validation before external side effects.
-- Commit or push only when requested. Fixing an existing PR authorizes validated commits and pushes to its confirmed head branch; it does not authorize merging.
+- Commit or push only when requested. Fixing an existing PR authorizes validated commits and pushes to its confirmed head branch; merging still requires authorization except in `Ynakatsuka/*` repositories and `Revie0701/ai-employees`, where you may merge non-draft PRs you created or were asked to update once required CI checks (or local validation when no CI exists) pass and no review comments remain unresolved.
 - Preserve unrelated user changes. Never commit secrets, credentials, or environment files. Stage only task-owned files and inspect the staged diff. Follow repository commit conventions, or English Conventional Commits if none exist.
 - Name branches with a type prefix such as `feat/` or `fix/`. Before pushing without a refspec, resolve `@{push}`. Do not push a topic branch to main, master, staging, develop, production, or release/* without explicit authorization.
 
