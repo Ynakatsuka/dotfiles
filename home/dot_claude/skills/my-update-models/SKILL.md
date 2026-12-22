@@ -178,6 +178,8 @@ the failure and stop before proposing or applying an update.
    stop before deploying.
 12. **Scan the invoking repository.** Scan for hardcoded model IDs as described
    below.
+12a. **Scan the Homeport user config.** When a Claude model changed and
+   `~/.claude-code-viewer/` exists, follow Homeport User Config below.
 13. **Deploy model config changes.** Tell the user the deploy steps; only run
    them if asked.
    The chezmoi source dir is the ghq clone, so the canonical sequence is:
@@ -273,6 +275,38 @@ IDs that also need bumping.
 
 6. **Re-run the grep** after edits to confirm no stale IDs remain in the
    candidates you chose to update.
+
+## Homeport User Config
+
+Homeport keeps model IDs outside this repo, in `~/.claude-code-viewer/`. A
+default bump in dotfiles and Homeport does not touch them, so old IDs keep
+running work. Run this section when a Claude model was updated, after the Repo
+Scan, and only with the approval the workflow already requires.
+
+1. **Find stale IDs.** List every ID of the replaced family, such as
+   `claude-opus-5-5` or `claude-sonnet-5-5`:
+   ```bash
+   jq -c '.taskRouting' ~/.claude-code-viewer/user-config.json
+   rg -n 'claude-(opus|sonnet|haiku|fable)-[0-9]' ~/.claude-code-viewer/custom-agents/definitions
+   ```
+   Leave `custom-agents/project-tasks/` and other past records unchanged.
+2. **Replace only the same family's newer version.** Change `claude-opus-5-5`
+   to `claude-opus-5-6`, never to another family. Keep candidate order, effort,
+   other families (Haiku, Fable, Codex, agy), and rows that do not use the
+   old ID unchanged.
+3. **Prefer Homeport's API or settings screen for `taskRouting`.** Back up
+   `user-config.json` as `user-config.json.bak-<YYYYMMDD>` first. Build the
+   new table with `jq` from `.taskRouting`, then send it with
+   `PUT /api/task-routing` on the local Homeport server.
+4. **Edit custom agent definitions directly.** Back up the directory as
+   `definitions.bak-<YYYYMMDD>` first, change the `"model"` line of each
+   definition with a one-line `sed`, and run `jq -e .` on each file. Homeport
+   reads definitions from disk on every request, so no restart is needed.
+5. **Verify.** Show before and after values with `jq`, and run
+   `check_task_routing` (or `POST /api/internal/task-routing/check`) for each
+   task kind whose first candidate changed. If a stored table is rejected or
+   the server does not pick up the change, report it and ask before
+   restarting Homeport.
 
 ## Notes
 
