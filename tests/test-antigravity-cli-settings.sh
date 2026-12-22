@@ -15,6 +15,11 @@ CHEZMOI_BIN="$(command -v chezmoi)" || {
   echo "test-antigravity-cli-settings: chezmoi is required" >&2
   exit 1
 }
+# Step 6 applies with --parent-dirs, which older chezmoi releases lack.
+[[ "$("$CHEZMOI_BIN" apply --help 2>&1)" == *--parent-dirs* ]] || {
+  echo "test-antigravity-cli-settings: chezmoi at $CHEZMOI_BIN lacks 'apply --parent-dirs'; upgrade chezmoi ($("$CHEZMOI_BIN" --version))" >&2
+  exit 1
+}
 CHEZMOI_CONFIG="$TMP_DIR/chezmoi.toml"
 : >"$CHEZMOI_CONFIG"
 
