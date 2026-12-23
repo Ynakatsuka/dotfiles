@@ -15,14 +15,15 @@ Use the Slack app tools (`mcp__codex_apps__slack_slack_*`). If they are not load
 
 ## Draft or send
 
-- Only when the task explicitly asks to write (draft, post, reply, or schedule): draft unless the task says to send. A draft stays unsent until the user sends it.
+- Never send or schedule on your own: when asked to write (draft, reply, share, or post), always stop at an unsent draft unless the task explicitly states the user instructed sending directly rather than drafting. A draft stays unsent until the user sends it.
+- Use no emphasis decorations (no `*`, `**`, `_`, or backticks) and no `#` headings or tables in Slack messages; use `<URL|label>` only for links. For internal Slack posts, follow the user's `以下メモ` 3-level template (`•` / `◦` / `▪︎`, two full-width spaces per indent, conclusion in 1–2 prose sentences first, bullets in noun-phrase/plain form without です・ます, ending with `次にやること`).
 - Draft: `slack_send_message_draft(channel_id, message, thread_ts?)`. If a draft already exists for that channel or thread, stop and report; do not delete or overwrite the user's draft. Drafts have dropped blank lines between paragraphs before, so check the returned text when spacing matters.
 - Send: `slack_send_message(channel_id, message, thread_ts?)`. Scheduled send: `slack_schedule_message(channel_id, message, post_at, thread_ts?)`, where `post_at` is Unix seconds.
 - Report the channel, `thread_ts`, and the draft ID, message `ts`, or link from the result.
 
 ## Images and other files
 
-The draft tool cannot attach files. Uploading a file and sharing it in a channel posts a message immediately, so do it only when the task says to send.
+The draft tool cannot attach files. Uploading a file and sharing it in a channel posts a message immediately, so do it only when the task explicitly states the user instructed sending directly; otherwise use the unsent draft with files flow below.
 
 1. Get the byte size: `wc -c < <file> | tr -d ' '`.
 2. Call `slack_get_file_upload_url(filename, content_length, alt_txt?)`.
