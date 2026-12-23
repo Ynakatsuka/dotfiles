@@ -76,7 +76,8 @@ decision, money, or access only the user can give. Better sources, methods, chec
 premise tests for the same deliverable do not need approval; continue without asking. When options
 remain contested after questioning premises and the wrong choice is costly to reverse, propose
 `my-debate` (Astra `xhigh` × Opus `xhigh`) before committing to one direction, and wait for approval
-before running it.
+before running it. Put the go-ahead and the debate proposal in one question, and do not ask about
+anything the request or an earlier approval already covers.
 
 ## Do the work
 
