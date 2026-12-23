@@ -119,6 +119,8 @@ the failure and stop before proposing or applying an update.
 
 ## Workflow
 
+Steps 1–8 are read-only. Change nothing until step 9 is settled.
+
 1. **Parse scope.** Resolve the provider using the default and validation rules
    above. Report the selected provider(s), model settings, CLIs, and invoking
    repository before continuing.
@@ -143,55 +145,80 @@ the failure and stop before proposing or applying an update.
 4. **Compare models.** Build a short table:
    `file | field | current | proposed | reason`. Note trade-offs (capability,
    latency, cost) when relevant.
-5. **Compare prices when an update is available.** Before asking for approval,
-   show the pricing table defined below. Include adjacent `current` and
-   `proposed` rows for every model change. Omit this table only when no model
-   update is available.
+5. **Compare prices when an update is available.** Build the pricing table
+   defined below, with adjacent `current` and `proposed` rows for every model
+   change. Show it with the confirmation in step 9, or in the final report when
+   the work was already approved. Omit it only when no model update is
+   available.
 6. **Compare CLIs.** Build a short table:
    `CLI | manager | installed | latest | action`.
-7. **Confirm before mutating anything.** Let the user independently approve
-   model config edits, each CLI update, and repo-scan edits. If the user picks a
-   different choice, follow it.
-8. **Update selected CLIs.** Run only the approved install or update command
-   from the CLI Management table. For a mise-managed CLI, use `mise install`
-   when it is configured but absent and `mise upgrade` when it is installed.
-   Run `mise reshim --force` once after any successful mise install or upgrade.
-   If a command fails, surface the error and stop that update; do not switch
-   installers or claim partial success as complete.
-9. **Verify CLI updates.** Re-resolve each updated executable, run its
-   `--version` command, and compare the result with the proposed version. Report
-   an error if the executable moved to an unexpected manager or the installed
-   version did not change as expected.
-10. **Apply approved model edits.** Edit the ghq repo with the Edit tool. Change
-   one field per edit.
-11. **Update and run the tests for edited config.** Repository tests assert
-   managed defaults, so a model edit is incomplete until they match. Tests live
-   in `tests/`, in skill `tests/` directories, and in `*.test.mjs` files. For
-   each edited file and old value, list the tests that read the file or pin the
-   value, then update only assertions of the managed default in the same change:
-   ```bash
-   rg -l -F -e '<edited file name>' -e '<old value>' -g '**/tests/**' -g '*.test.mjs'
-   ```
-   Leave fixtures that deliberately use an older ID. From the repository root,
-   run each affected test by its registered name (`bash tests/test.sh --list`)
-   with `bash tests/test.sh <test-name>...`; if one fails, report its output and
-   stop before deploying.
-12. **Scan the invoking repository.** Scan for hardcoded model IDs as described
-   below.
-12a. **Scan the Homeport user config.** When a Claude model changed and
-   `~/.claude-code-viewer/` exists, follow Homeport User Config below.
-13. **Deploy model config changes.** Tell the user the deploy steps; only run
-   them if asked.
-   The chezmoi source dir is the ghq clone, so the canonical sequence is:
-   ```bash
-   chezmoi git pull -- --ff-only
-   chezmoi diff
-   chezmoi apply -v
-   ```
-   Per repo policy, do not commit automatically — wait for explicit approval.
-14. **Verify model config changes.** After `chezmoi apply`, read `~/.codex/config.toml`,
-   `~/.claude/settings.json`, and the deployed copies under `~/.claude/skills/`
-   to confirm the change landed.
+7. **Scan the invoking repository.** Find and classify hardcoded model IDs as
+   described in Repo Scan below.
+8. **Scan the Homeport user config.** When a Claude model update is proposed and
+   `~/.claude-code-viewer/` exists, find stale IDs as described in Homeport User
+   Config below.
+9. **Confirm once.** Follow Confirmation below.
+10. **Update selected CLIs.** Run only the approved install or update command
+    from the CLI Management table. For a mise-managed CLI, use `mise install`
+    when it is configured but absent and `mise upgrade` when it is installed.
+    Run `mise reshim --force` once after any successful mise install or upgrade.
+    If a command fails, surface the error and stop that update; do not switch
+    installers or claim partial success as complete.
+11. **Verify CLI updates.** Re-resolve each updated executable, run its
+    `--version` command, and compare the result with the proposed version. Report
+    an error if the executable moved to an unexpected manager or the installed
+    version did not change as expected.
+12. **Apply approved model edits.** Edit the ghq repo with the Edit tool. Change
+    one field per edit.
+13. **Update and run the tests for edited config.** Repository tests assert
+    managed defaults, so a model edit is incomplete until they match. Tests live
+    in `tests/`, in skill `tests/` directories, and in `*.test.mjs` files. For
+    each edited file and old value, list the tests that read the file or pin the
+    value, then update only assertions of the managed default in the same change:
+    ```bash
+    rg -l -F -e '<edited file name>' -e '<old value>' -g '**/tests/**' -g '*.test.mjs'
+    ```
+    Leave fixtures that deliberately use an older ID. From the repository root,
+    run each affected test by its registered name (`bash tests/test.sh --list`)
+    with `bash tests/test.sh <test-name>...`. Fix failures caused by this change.
+    If a failure cannot be fixed, report its output and ask before going further.
+14. **Apply approved repo-scan and Homeport edits.** Follow the sections below.
+15. **Finish the approved scope.** Commit, open a PR, merge, and apply only as
+    far as the request or the confirmation covers, in the order the repository
+    instructions require. For the steps left out, tell the user how to run them.
+    The chezmoi source dir is the ghq clone, so the canonical deploy sequence is:
+    ```bash
+    chezmoi git pull -- --ff-only
+    chezmoi diff
+    chezmoi apply -v
+    ```
+16. **Verify model config changes.** After `chezmoi apply`, read `~/.codex/config.toml`,
+    `~/.claude/settings.json`, and the deployed copies under `~/.claude/skills/`
+    to confirm the change landed.
+
+## Confirmation
+
+Ask at most once per run, and never about something already approved.
+
+- **Already approved.** When the request or an approval (including an approved
+  Inbox card) states the scope, carry it out to the end without asking and
+  report only the results, with the price table.
+- **Otherwise**, after all investigation, ask one question (a single question-tool
+  call or message) that covers everything not yet approved:
+  - the items, each of which the user can accept or decline on its own: each
+    model config edit, each CLI update, the repo-scan candidates, and the
+    Homeport user config values;
+  - how far to go: local edits only, PR, merge, and `chezmoi apply`.
+
+  Do not ask again at a later step. If the user picks a different choice, follow
+  it.
+- **Stop and ask again** only for something the approval does not state: a major
+  version bump of a CLI or model, a breaking change, a new or higher cost
+  (including a model priced above the current one), data deletion, a check
+  failure you cannot fix, or a change that differs from what was approved, such
+  as another version or model.
+- In a repository with team review, mark a PR ready or merge it only when the
+  user explicitly asked for that.
 
 ## Model Price Comparison
 
@@ -229,9 +256,8 @@ pricing basis for the current and proposed rows so the comparison is valid.
 
 ## Repo Scan (hardcoded model IDs)
 
-After updating dotfiles configs, sweep the **current working directory's
-repository** (the one the user invoked the skill from) for hardcoded model
-IDs that also need bumping.
+Sweep the **current working directory's repository** (the one the user invoked
+the skill from) for hardcoded model IDs that also need bumping.
 
 1. **Determine the repo root.**
    ```bash
@@ -265,13 +291,14 @@ IDs that also need bumping.
      - comments that intentionally name a legacy model for historical reasons
      - the dotfiles config files already handled in the previous section
 
-4. **Present candidates.** Show the user a table:
+4. **List candidates** for the confirmation in a table:
    `path:line | current | proposed | category`.
    List skipped hits on a separate short line (one reason each).
 
-5. **Apply after confirmation.** Edit one occurrence at a time. If the same
-   model ID appears many times in a single file with identical context, use
-   `replace_all`; otherwise edit per-site to preserve surrounding context.
+5. **Apply the approved candidates** after the dotfiles edits, without asking
+   again. Edit one occurrence at a time. If the same model ID appears many times
+   in a single file with identical context, use `replace_all`; otherwise edit
+   per-site to preserve surrounding context.
 
 6. **Re-run the grep** after edits to confirm no stale IDs remain in the
    candidates you chose to update.
@@ -280,8 +307,8 @@ IDs that also need bumping.
 
 Homeport keeps model IDs outside this repo, in `~/.claude-code-viewer/`. A
 default bump in dotfiles and Homeport does not touch them, so old IDs keep
-running work. Run this section when a Claude model was updated, after the Repo
-Scan, and only with the approval the workflow already requires.
+running work. For a Claude model update, run step 1 during investigation and
+steps 2–5 only after the item is approved.
 
 1. **Find stale IDs.** List every ID of the replaced family, such as
    `claude-opus-5-5` or `claude-sonnet-5-5`:

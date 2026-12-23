@@ -32,7 +32,8 @@ Read `references/protocol.md` when configuring `--mode redteam`, `--judge gemini
 - **Proactive proposal** (loaded passively on a hard, high-stakes fork): **Do not run `scripts/debate_runner.py` yet.** Both models run at `xhigh` effort and take several minutes. Present a concise proposal (3–5 lines) and ask whether to proceed:
   - Topic and the main competing options or tensions
   - Planned setup: Astra (`xhigh`) × Opus (`xhigh`), 2 rounds (Round 3 only if unresolved), read-only repo access (or `--no-repo`), optional `redteam` mode or `--judge gemini`
-  - Run only after the user approves.
+  - Run only after the user approves. An approval already given in this task, including one in
+    `my-better`'s question, counts; do not ask again.
 
 ## 2. Write a Self-Contained Brief
 
