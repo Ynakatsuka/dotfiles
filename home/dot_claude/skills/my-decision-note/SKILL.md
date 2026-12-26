@@ -51,6 +51,10 @@ Read `references/style.md` first; it holds the user's preferences. Also:
 - Show what speaks against the conclusion: worse numbers in `bars`, `significant: false` for a
   difference within noise, `ng` and `skip` checks, and limits in `caveats` or `remaining`. Name
   a failed or unconfirmed point in `conclusion` too when it bears on the decision.
+- For numbers, options, or a proposal, follow `references/fair-comparison.md`. `bars` draws only
+  the difference, so put the ratio in the `label` (「学習時間（2.1倍）」), and list what was not
+  measured in `caveats` as 「未測定: …」. When `bars` or `metrics` is full, drop an improvement
+  before a worse number.
 - In a `story`, the chapters' `conclusion` lines read from top to bottom must tell the whole
   argument. Let the figure (`image`, `flow`, or `bars`) carry each chapter and put details in
   its `table`.

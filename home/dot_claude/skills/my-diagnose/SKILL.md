@@ -67,6 +67,7 @@ Before declaring a fix done, also confirm:
 - the original repro no longer reproduces;
 - the regression test passes, or the missing seam is documented;
 - the relevant logs show neither the original error nor a replacement failure;
-- any commit or PR message in scope states the root cause.
+- any commit or PR message in scope states the root cause;
+- a performance fix is reported as `$HOME/.claude/skills/my-decision-note/references/fair-comparison.md` describes, including what got slower or larger.
 
 Then ask what would have prevented the bug. If the answer is architectural (no good test seam, tangled callers, hidden coupling), recommend a focused refactor without expanding the current task.

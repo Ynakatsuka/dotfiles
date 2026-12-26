@@ -83,4 +83,5 @@ anything the request or an earlier approval already covers.
 
 Start from the raw material in answer 2 and use the methods in answer 3. Before reporting, run the
 check in answer 4 and state what it showed. If the check cannot be run, name what blocked it and
-what would run it; do not report the result as verified.
+what would run it; do not report the result as verified. When the report compares options or
+results, follow `$HOME/.claude/skills/my-decision-note/references/fair-comparison.md`.
