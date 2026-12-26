@@ -71,6 +71,10 @@ Examples:
 - [ ] 未検証: このリポジトリに変更範囲向けの検証コマンドが明記されていませんでした
 ```
 
+## Measured results
+
+When the body claims a measured effect (speed, accuracy, cost, size) or compares approaches, follow `$HOME/.claude/skills/my-decision-note/references/fair-comparison.md`, and put what got worse in the same table as what improved.
+
 ## Review focus
 
 Mention risks that reviewers should prioritize:
