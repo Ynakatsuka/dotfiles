@@ -10,88 +10,60 @@ compatibility: >-
   playwright-cli on PATH, and the 1Password CLI `op` for stored credentials.
 ---
 
-# Browser Routing
+# Choose and operate a browser
 
-## 0. Claude delegates browser work to Codex
+Run `uname -s` to distinguish the user's Mac (`Darwin`) from a Linux server. Use web search or a
+connector for public read-only questions they can answer.
 
-When running as Claude, do not drive a browser yourself. Write the task to a file and run
-`codex-task --prompt-file <file>`; Codex then follows this skill from section 1.
-
-- Add `--use chrome` when the work needs the user's Chrome state (section 2).
-- Give the exact URLs, steps, data to enter, approved actions, and absolute paths of files to
-  attach or of where to save screenshots and extracted data.
-- Run tasks that may exceed the Bash timeout in the background. Confirm the outcome from the tool
-  calls it reports; when Codex asks for confirmation, ask the user and continue with the printed
-  `--resume` command.
-- Run a project's own Playwright test suite directly; it is a test command, not browser work.
-- Render local mock HTML to PNG directly as the `my-visual` skill describes; it is not browser work.
-- When `codex-task` fails, report the failure, then follow sections 1–4 yourself, using Claude in
-  Chrome through the `chrome-browser` skill where section 2 names Codex's Chrome plugin. First
-  check the tool calls it reported and the page itself, and continue only the steps not yet done;
-  ask the user before repeating a send, post, or submit whose outcome is unknown.
-
-## 1. Identify the environment
-
-- **Local machine**: `uname -s` prints `Darwin`. The user sits at it and their Chrome holds their
-  sign-ins.
-- **Server**: Linux, with no user at the machine.
-
-## 2. Choose the browser
-
-Answer public read-only questions with web search or a connector, without a browser.
-
-Local machine:
-
-| Need | Browser |
+| Work | Browser |
 |---|---|
-| Default, and anything that needs the user's Chrome state: sign-ins, passkeys, password manager, extensions, open tabs, or the user watching | Codex's Chrome plugin |
-| No user state is needed: scripted checks, rendered-page extraction, or a login whose credentials are in 1Password | Headless (section 3), with `op` for credentials (section 4) |
+| Development app, automated check, or isolated screenshot | Fresh headless profile. Use the project's Playwright setup when available. |
+| On Mac, ordinary site work or work needing the user's sign-in, passkey, extensions, tabs, password manager, or live view | The user's Chrome through the signed-in browser integration. Use headless on Mac for scripted work, extraction without user state, or login with approved stored credentials. |
+| On Linux | Headless. If a sign-in, one-time code, passkey, CAPTCHA, payment or confirmation needs the user, use a session browser tool that hands off that step. Without one, report the site and precise blocker. |
 
-Server:
+Follow the approved scope through the requested outcome. Ask when an action is outside that scope,
+irreversible, or requires the user. On browser failure, report the error and name the browser you
+switch to. Before retrying a send, post or submit with an unknown outcome, check whether it already
+happened. If the outcome is still unknown, ask before repeating it.
 
-| Need | Browser |
-|---|---|
-| Default | Headless (section 3) |
-| A step needs the user: sign-in without stored credentials, one-time codes, passkeys, CAPTCHA, payment or other confirmation | A browser tool of the session that hands steps to the user, used as its description says; without one, stop and report the site and the step |
+## Client differences
 
-Check, test, or screenshot an app under development in a fresh headless profile: the project's
-own Playwright setup when it has one, otherwise section 3. Never use a browser that keeps the user's
-logins for it.
+- **Claude Code:** Delegate browser work with `codex-task --prompt-file <file>`. Add `--use chrome`
+  for signed-in Chrome. Include exact URLs, input, authorized actions and absolute attachment or
+  output paths. Background long runs and check the reported tool calls and result. Relay a user
+  decision and continue with the printed `--resume` command. If delegation fails, report it, check
+  completed actions, then continue from the first unfinished step. Use Claude in Chrome through
+  `chrome-browser` for the signed-in route when needed. Run project tests and local mock rendering
+  from `my-visual` directly.
+- **Codex:** Use the Chrome plugin for the signed-in route.
+- **Gemini:** Run the headless CLI directly. For the signed-in route, use an available signed-in
+  integration or `codex-task --use chrome --prompt-file <file>` when available. If neither is
+  available, report the blocked step.
 
-When the chosen browser fails, report the failure and the browser you switch to; do not switch
-silently.
+## Headless
 
-## 3. Headless browsing
+Read `agent-browser skills get core` once per session. Open the URL, use `snapshot -i` to get
+element references, and check the resulting state before capture or extraction. Give parallel
+tasks distinct `--session <name>` values and close the same session when finished.
 
-Use `agent-browser`. Before the first use in a session, read its version-matched guide with
-`agent-browser skills get core` instead of guessing commands. Work from `snapshot -i` refs, give
-parallel tasks their own `--session <name>`, and run `agent-browser close` when done.
+After one failed retry with agent-browser, switch to `playwright-cli` for unsupported interactions.
+Read the guide path printed by `playwright-cli --help`, run from a temporary directory
+(`.playwright-cli/` holds output), and read only relevant snapshot ranges. Load persistent state
+(`--state <file>`, `state-load <file>`) only from a file the task names. Keep it outside repositories
+and never print it.
 
-Switch to `playwright-cli` when agent-browser cannot drive the page after one retry, for example
-with nested iframes, shadow DOM, or custom widgets. `playwright-cli --help` prints the path of its
-own agent guide; read it before the first use. It writes snapshots and screenshots to
-`.playwright-cli/` in the working directory, so run it from a temporary directory rather than a
-repository, and read only the part of a snapshot you need.
+## Stored credentials
 
-Pass persistent state only from files the task names, such as `--state <file>` or
-`state-load <file>`. Treat those files as credentials: keep them outside repositories and never
-print their contents.
+Use the supplied 1Password reference only. If `op` is signed out or the item is missing, ask the
+user. Never search vaults for a substitute, print or write the secret, or ask for it in chat.
+Route passkeys and one-time codes through the user handoff.
 
-## 4. Credentials with 1Password
+```bash
+set -o pipefail
+op read "op://<vault>/<item>/password" \
+  | agent-browser auth save <name> --url <login-url> --username <user> --password-stdin \
+  && agent-browser auth login <name>
+```
 
-- Never print, echo, or write a secret, and never ask the user to paste one into the chat.
-- Pipe the secret into the browser's stdin, and log in only when both steps succeed, for example:
-
-  ```bash
-  set -o pipefail
-  op read "op://<vault>/<item>/password" \
-    | agent-browser auth save <name> --url <login-url> --username <user> --password-stdin \
-    && agent-browser auth login <name>
-  ```
-
-  `auth save` keeps the password in agent-browser's encrypted vault; run
-  `agent-browser auth delete <name>` after a one-off login.
-
-- If `op` is not signed in or the item does not exist, stop and ask the user. Do not search
-  vaults for a likely item.
-- Route one-time codes and passkeys to the user as section 2 describes.
+After one-off use, including a failed login after a successful save, run
+`agent-browser auth delete <name>` to remove the saved entry from its encrypted vault.
