@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Print the name for a new AI-named worktree. gwai (zsh) and gwai-orca both
-# call this so they share one prompt, model, and validation.
+# Print the name for a new AI-named worktree. Called by gwai (zsh).
 
 set -euo pipefail
 

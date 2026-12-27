@@ -413,7 +413,7 @@ Usage: gwai [-c|-x] <prompt>
 
 Names the branch and worktree YYMMDD-<Japanese name of up to 10 characters>
 (YYMMDD-<client>-<name> when <prompt> names a client company)
-with gwai-worktree-name (shared with gwai-orca), creates the worktree via `gw`,
+with gwai-worktree-name, creates the worktree via `gw`,
 then launches the chosen session with <prompt> as the first message.
 
 If stdin is piped, stdin is appended to <prompt>.

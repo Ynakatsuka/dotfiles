@@ -99,7 +99,6 @@ On Linux, the `standard` plan applies the dotfiles before mise installs age, so 
 ### Manual Steps
 
 - `gh auth login`, `tailscale up`
-- On macOS with Orca installed, run `orca-browser-setup`, then import the Chrome work session into Orca's `Work` browser profile
 - Re-login after adding user to Docker group
 - Google Japanese IME may require macOS restart
 

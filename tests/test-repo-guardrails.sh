@@ -568,7 +568,7 @@ for mod in sorted((repo_root / "home").rglob("modify_*")):
 
 
 # ---------------------------------------------------------------------------
-# G-06: Shell structural guards (porcelain awk $2, git fetch local refspec, bare Linux orca)
+# G-06: Shell structural guards (porcelain awk $2, git fetch local refspec)
 # ---------------------------------------------------------------------------
 GIT_OPTS_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 FETCH_OPTS_WITH_ARG = {
@@ -639,8 +639,6 @@ def check_shell_structural(text, label):
     hits = []
     if re.search(r"/\^worktree\s*/\s*\{[^}\n]*\$2\b", text):
         hits.append(f"{label}: git worktree porcelain awk uses $2 (breaks paths with spaces; use substr($0, 10))")
-    if re.search(r"ORCA_CLI_COMMAND:-orca\b", text) and "orca-ide" not in text:
-        hits.append(f"{label}: defaults Orca CLI to bare 'orca' without Linux 'orca-ide' guard (collides with GNOME screen reader)")
     if not re.search(r"\bgit\b[^\n]*\bworktree\s+list\b", text):
         for lineno, line in enumerate(text.splitlines(), 1):
             for refspec in find_unsafe_git_fetch_refspecs(line):
@@ -653,8 +651,6 @@ def check_shell_structural(text, label):
 # Self-test G-06 (including SSH and HTTPS remote URLs)
 assert check_shell_structural('/^worktree / { wt = substr($0, 10) }\n', "ok1") == []
 assert len(check_shell_structural('/^worktree/ { wt = $2 }\n', "bad1")) == 1
-assert len(check_shell_structural('orca_cli=${ORCA_CLI_COMMAND:-orca}\n', "bad2")) == 1
-assert check_shell_structural('if [[ "$(uname -s)" == Linux ]]; then orca_cli=orca-ide; else orca_cli=${ORCA_CLI_COMMAND:-orca}; fi\n', "ok2") == []
 assert check_shell_structural('git fetch git@github.com:org/repo.git main\n', "ok-ssh-url") == []
 assert check_shell_structural('git fetch https://github.com/org/repo.git main\n', "ok-https-url") == []
 assert len(check_shell_structural('git fetch git@github.com:org/repo.git main:local-main\n', "bad-ssh-refspec")) == 1

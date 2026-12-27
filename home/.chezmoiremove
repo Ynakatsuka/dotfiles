@@ -86,6 +86,14 @@ Library/Application Support/com.mitchellh.ghostty/config
 .local/bin/code-write
 .claude/skills/my-handoff
 .claude/skills/my-debate
+.local/bin/gwai-orca
+.local/bin/orca-apply-settings
+.local/bin/orca-browser-setup
+.local/bin/orca-claude-hook
+.local/bin/orca-claude-instructions
+.local/bin/orca-claude-stop-held
+.local/bin/orca-workspace-done
+.raycast/scripts/gwai-orca.sh
 
 {{- if ne .chezmoi.os "darwin" }}
 
@@ -95,6 +103,9 @@ Library/Application Support/com.mitchellh.ghostty/config
 .hammerspoon/**
 .raycast/**
 Library/Application Support/com.mitchellh.ghostty
+
+# Old dotfiles copy of the Orca skill. On macOS the Orca app owns this path.
+.claude/skills/orca-cli
 {{- end }}
 
 {{- if ne .chezmoi.os "linux" }}

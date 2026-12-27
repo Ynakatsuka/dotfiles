@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # chezmoi modify_ script: register the Antigravity App SessionStart hook that
 # syncs newly created linked worktrees to the latest remote base branch, while
-# preserving existing hook groups (such as Orca's "orca-status").
+# preserving existing hook groups. "orca-status" is dropped: Orca registered it,
+# and the app is no longer used.
 set -euo pipefail
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -24,7 +25,7 @@ printf '%s' "$input" | jq -s --arg cmd "$hook_cmd" '
   if length != 1 or (.[0] | type) != "object" then
     error("~/.gemini/config/hooks.json must contain a single JSON object")
   else
-    .[0] | .["sync-worktree-base"] = {
+    .[0] | del(.["orca-status"]) | .["sync-worktree-base"] = {
       "SessionStart": [
         {
           "type": "command",
