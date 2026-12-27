@@ -4,14 +4,16 @@ description: >-
   Read the whole project, find what is broken, inconsistent, inefficient, or no longer needed
   with evidence for each finding, fix only what is certain, and list the rest for review; when
   asked afterward, fix the review list as one PR per area. Also runs dedicated audits:
-  post-quantum crypto inventory, agent-facing docs audit with ablation, and read-only security
-  log review. Use for "全体監査", "棚卸し", "プロジェクト全体を見直して", "audit the project",
-  "新モデルが出たので見直し", "耐量子", "PQC", "RSA や楕円曲線の洗い出し", "セキュリティログ調査",
-  "不審なアクセスを調べて", "エージェント向け文書の監査", "AGENTS.md やスキルを削って",
-  and follow-ups to an audit such as "レビュー物も全て修正", "全部直して PR に",
-  "番号順に ready にして CI を通して", or when run unattended after a new model release.
-  Do NOT use for reviewing a PR or diff (my-pr / code-review), investigating one specific bug
-  (my-diagnose), or updating model IDs (my-update-models).
+  post-quantum crypto inventory, agent-facing docs audit with ablation, read-only security
+  log review, and past-bug CI guardrail hill-climbing. Use for "全体監査", "棚卸し",
+  "プロジェクト全体を見直して", "audit the project", "新モデルが出たので見直し", "耐量子", "PQC",
+  "RSA や楕円曲線の洗い出し", "セキュリティログ調査", "不審なアクセスを調べて",
+  "エージェント向け文書の監査", "AGENTS.md やスキルを削って", "過去バグからCIチェック",
+  "再発防止ガードレール", "リグレッション防止CI", "regression guardrails", and audit follow-ups
+  such as "レビュー物も全て修正", "全部直して PR に", "番号順に ready にして CI を通して",
+  or when run unattended after a new model release. Do NOT use for reviewing a PR or diff
+  (my-pr / code-review), investigating one specific bug (my-diagnose), or updating model IDs
+  (my-update-models).
 compatibility: >-
   Reports as a self-contained HTML artifact when an HTML artifact registration tool is available
   (register_artifact from the ccv-user-question MCP server); otherwise reports in chat. The
@@ -31,6 +33,7 @@ When the request matches one of these, read the reference first. Its scope, cons
 | Find RSA, elliptic-curve, or Diffie-Hellman use and plan post-quantum replacements (耐量子, PQC) | `references/pqc-inventory.md` |
 | Audit agent-facing text (AGENTS.md, skills, rules, design docs), convert rules to checks, and prove what earns its context | `references/agent-docs-audit.md` |
 | Review security logs of a server or public domain for a period | `references/security-log-audit.md` |
+| Mine past bugs and regressions from history and hill-climb simple, durable CI guardrails (types, lint, invariants) toward 90% prevention coverage | `references/regression-guardrails.md` |
 
 ## 1. Prepare
 
@@ -41,11 +44,11 @@ When the request matches one of these, read the reference first. Its scope, cons
 
 ## 2. Find
 
-Report a finding only with a location and evidence: command output or the result of a reference search (`rg` for callers, imports, or mentions). Drop guesses.
+Report a finding only with a location and evidence: command output, a reference search (`rg` for callers, imports, or mentions), or git history (for recurring bugs or reverts). Drop guesses.
 
 - **Broken**: failing tests, lint, type checks, or builds; dead links; missing references or imports; invalid config; scripts that cannot run; CI definition errors.
 - **Inconsistent**: conflicting names, conventions, versions, or config values; docs that disagree with the implementation; one thing written several ways; duplicated settings.
-- **Inefficient**: duplicated logic; slow or redundant processing or tests; unused dependencies; repeated manual steps.
+- **Inefficient**: duplicated logic; slow or redundant processing or tests; unused dependencies; repeated manual steps; recurring bugs or reverts in recent git history that a simple type, lint, or CI check would catch.
 - **Unneeded**: unreferenced files, functions, dependencies, or settings; workarounds whose reason has ended; old model IDs or version-pinned workaround code; expired TODOs.
 
 For a large repository, split by area across read-only subagents and have each return findings with evidence. The main agent merges them, removes duplicates, and re-checks the evidence of any suspicious finding before use.
