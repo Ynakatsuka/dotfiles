@@ -13,6 +13,8 @@ Detailed rules implemented by `scripts/debate_runner.py` for multi-round Astra v
 
 ### `debate` (default)
 
+Automatic runs for machine learning experiments use this mode even when a draft plan exists, so that both participants propose their own plan.
+
 1. **Round 1 (Blind Parallel)**: Both participants read the exact same `brief.md` independently and emit structured JSON matching `assets/round1.schema.json` (plus runtime checks requiring at least one claim and non-whitespace required strings).
 2. **Round 2 (Structured Cross-Exam)**: Each participant receives a compact Blackboard ledger of the opponent's Round 1 claims (namespaced `A-R1-1`, `B-R1-1`, ...; Round 2 new claims become `A-R2-1`, `B-R2-1`, ...) and responds using `assets/critique.schema.json`.
 3. **Round 3 (Conditional Final Position)**: Runs only when Round 2 did not converge and `--max-rounds` is `3`. Both participants focus strictly on the remaining contested points and sharpen their final stance, `flip_conditions`, and `minority_report`.

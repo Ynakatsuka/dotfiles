@@ -84,6 +84,7 @@ Library/Application Support/com.mitchellh.ghostty/config
 .claude/skills/my-epic
 .claude/skills/my-code-write
 .local/bin/code-write
+.claude/skills/my-debate
 
 {{- if ne .chezmoi.os "darwin" }}
 
