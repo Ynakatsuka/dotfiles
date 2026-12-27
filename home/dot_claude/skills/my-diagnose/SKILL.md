@@ -1,14 +1,9 @@
 ---
 name: my-diagnose
 description: >-
-  Disciplined diagnosis workflow for hard, intermittent, or multi-component bugs and
-  performance regressions: inspect logs and existing evidence, build a feedback loop,
-  test falsifiable hypotheses, instrument gaps, and verify the outcome. Use when the
-  root cause is unclear, reproduction is unreliable, several causes or components are
-  plausible, or performance has regressed. Do NOT use for obvious single-cause errors,
-  straightforward configuration or syntax fixes, planned feature work, or broad
-  architecture review. Diagnosis-only requests stop after reporting the root cause and
-  evidence; apply a fix only when the user requested one.
+  Finds the cause of a bug or slowdown whose cause is unclear, by building a repeatable check and
+  testing hypotheses against it. Use when it is intermittent, hard to reproduce, or may come from
+  several parts. Not for errors with an obvious cause, configuration fixes, or new features.
 license: MIT
 ---
 

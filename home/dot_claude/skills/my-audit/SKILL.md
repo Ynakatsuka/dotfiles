@@ -1,18 +1,10 @@
 ---
 name: my-audit
 description: >-
-  Read the whole project, find what is broken, inconsistent, inefficient, or no longer needed
-  with evidence for each finding, fix only what is certain, and list the rest for review; when
-  asked afterward, fix the review list as one PR per area. Also runs dedicated audits:
-  post-quantum crypto inventory, agent-facing docs audit with ablation, read-only security
-  log review, and past-bug CI guardrail hill-climbing. Use for "全体監査", "棚卸し",
-  "プロジェクト全体を見直して", "audit the project", "新モデルが出たので見直し", "耐量子", "PQC",
-  "RSA や楕円曲線の洗い出し", "セキュリティログ調査", "不審なアクセスを調べて",
-  "エージェント向け文書の監査", "AGENTS.md やスキルを削って", "過去バグからCIチェック",
-  "再発防止ガードレール", "リグレッション防止CI", "regression guardrails", and audit follow-ups
-  such as "レビュー物も全て修正", "全部直して PR に", "番号順に ready にして CI を通して",
-  or when run unattended after a new model release. Do NOT use for reviewing a PR or diff
-  (my-pr / code-review), investigating one specific bug (my-diagnose), or updating model IDs
+  Reads a whole project, reports what is broken, inconsistent, or no longer needed with evidence,
+  and fixes only what is certain. Use for 「全体監査」「棚卸し」「全体を見直して」, for an audit of post-quantum
+  cryptography (「耐量子」), security logs, agent instructions, or CI checks against past bugs, and for
+  follow-ups such as 「レビュー物も全て修正」. Not for one PR (my-pr), one bug (my-diagnose), or model updates
   (my-update-models).
 compatibility: >-
   Reports as a self-contained HTML artifact when an HTML artifact registration tool is available

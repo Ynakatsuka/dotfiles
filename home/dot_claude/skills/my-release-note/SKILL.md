@@ -1,11 +1,9 @@
 ---
 name: my-release-note
 description: >-
-  Generate release notes from merged PR history and commits.
-  Categorizes changes by type and creates GitHub releases with semantic versioning.
-  Use when the user asks to create a release or generate release notes
-  (e.g., "リリースノート", "release note", "リリース作成").
-  Do NOT use for changelogs, commit summaries, or PR descriptions.
+  Writes release notes from merged PRs and commits and, once approved, creates the GitHub release.
+  Use when asked for a release or its notes (「リリースノート」「リリース作成」). Not for changelogs or PR
+  descriptions.
 ---
 
 # Release Note — Release Note Generator

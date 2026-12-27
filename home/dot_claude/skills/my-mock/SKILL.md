@@ -1,12 +1,9 @@
 ---
 name: my-mock
 description: >-
-  Show UI, screen, and layout design proposals as mock images: build a throwaway HTML mock,
-  render it to PNG with a headless browser, and display the image with a one-line trade-off per
-  option. Use when proposing or comparing designs, layouts, or screen structures, and when the
-  user says "デザイン案", "モック", "UI 案", "画面設計", "レイアウト案", "ワイヤーフレーム",
-  "mockup", or "wireframe". Do NOT use for implementing or fixing UI code, bug fixes,
-  before-and-after screenshots of a finished change, or charts and dashboards of real data.
+  Shows design proposals for a screen or layout as images, each with its trade-off. Use when
+  proposing or comparing UI (「デザイン案」「モック」「画面設計」「レイアウト案」). Not for implementing a chosen design or
+  for screenshots of a finished change.
 compatibility: >-
   Needs agent-browser on PATH (playwright-cli as fallback) and a local Chromium. Works offline.
 ---

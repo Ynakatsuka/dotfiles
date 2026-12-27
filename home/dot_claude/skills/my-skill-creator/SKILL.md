@@ -1,10 +1,8 @@
 ---
 name: my-skill-creator
 description: >-
-  Interactive guide for creating and improving portable Agent Skills (SKILL.md files)
-  shared by Claude Code and Codex. Use when the user asks to create, update,
-  validate, or fix a skill definition or says a skill does not trigger. Do NOT use for
-  general coding tasks or requests that merely contain the word "create".
+  Creates, fixes, and checks skill definitions (SKILL.md) shared by Claude Code and Codex. Use
+  when asked to create or change a skill, or when a skill is not chosen. Not for general coding.
 license: Complete terms in LICENSE.txt
 ---
 

@@ -1,12 +1,9 @@
 ---
 name: my-decision-note
 description: >-
-  Write the content of the decision note on a Homeport Inbox item and pass it as `note` of
-  post_inbox_item; Homeport picks the template and draws the HTML. Use before posting any
-  confirmation or decision to the Inbox, such as a pull request verification, a design choice,
-  a result, an incident, or a plan, and when the user says "判断ノート", "decision note", or
-  "Inbox にノートを添えて". Do NOT use for progress reports and records that need no decision,
-  or for standalone HTML reports, explanations, and dashboards.
+  Writes the `note` content for a Homeport Inbox item that asks the user to confirm or decide
+  (「判断ノート」). Use before every post_inbox_item that needs an answer, such as a PR check, a design
+  choice, a result, a plan, or an incident. Not for progress reports or standalone HTML.
 compatibility: >-
   Needs the ccv-user-question MCP server (Homeport) with post_inbox_item that has a `note` field,
   and preview_image. The Japanese pass uses Antigravity CLI (agy) and the my-japanese-editor

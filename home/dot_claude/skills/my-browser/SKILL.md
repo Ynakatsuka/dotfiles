@@ -1,13 +1,10 @@
 ---
 name: my-browser
 description: >-
-  Choose and drive the browser for a web task: the user's Chrome with their sign-ins on the local
-  machine, or a token-efficient headless CLI (agent-browser, Playwright CLI as fallback); Claude
-  hands the work to Codex. Use before any browser work: opening or operating a
-  website, signing in, filling forms, scraping rendered pages, taking screenshots, or checking a
-  web app in a browser, and when the user says "ブラウザで", "サイトを開いて", "ログインして",
-  "スクショ", "browser", or "headless". Do NOT use for public read-only research that web search or
-  a connector answers, or for desktop apps outside a browser.
+  Chooses and drives a browser: the user's signed-in Chrome, or a headless one. Use before opening
+  or operating a website or web app, signing in, filling forms, reading rendered pages, or taking
+  screenshots (「ブラウザで」「サイトを開いて」「スクショ」). Not for public research that web search answers, or for
+  desktop apps.
 compatibility: >-
   Local machine is macOS with Google Chrome; the server is Linux. Needs agent-browser and
   playwright-cli on PATH, and the 1Password CLI `op` for stored credentials.

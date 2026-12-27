@@ -1,10 +1,8 @@
 ---
 name: my-colab
 description: >-
-  公式の `colab` CLI で Google Colab の GPU を確保し、Python やノートブックの実行、
-  学習の監視、ファイル転送、Drive マウント、ランタイム停止を行う。
-  「Colab で回して」「GPU で学習して（Colab）」「colab」など、Colab が指定された依頼で使う。
-  ローカル GPU や他のクラウド GPU の作業には使わない。
+  Runs Python, notebooks, or training on a Google Colab GPU or TPU and brings the results back.
+  Use only when the request names Colab (「Colab で回して」). Not for local or other cloud GPUs.
 compatibility: Requires the official google-colab-cli on macOS or Linux, network access, and a Google account with access to the requested Colab runtime.
 ---
 

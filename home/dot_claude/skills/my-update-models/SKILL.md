@@ -1,15 +1,9 @@
 ---
 name: my-update-models
 description: >-
-  Check the latest Claude (Anthropic), OpenAI Codex, and Google Gemini model
-  releases from official primary sources, update model selections in this
-  dotfiles repo, and update the Claude Code, Codex, and Antigravity (agy) CLIs
-  through their configured managers. Every run checks both the model settings and CLI for the
-  selected provider, then scans the invoking repository for hardcoded model IDs.
-  Use when the user asks to "モデル更新", "モデルを最新に", "最新モデル確認",
-  "Codex/Claude Code/agy本体の更新", "model bump", "update models", or
-  "update agent CLIs". Do NOT use for one-off model selection in a single
-  conversation, general model questions, or unrelated package updates.
+  Updates the model settings and CLIs for Claude, Codex, and Gemini from official release
+  information, and finds hardcoded model IDs in the current repository. Use when asked for
+  「モデル更新」「最新モデル確認」 or a CLI update. Not for choosing a model once or for general questions.
 ---
 
 # Update Models and Agent CLIs
