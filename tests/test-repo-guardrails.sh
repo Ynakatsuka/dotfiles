@@ -337,6 +337,29 @@ def check_codex_hook_timeouts(rendered_json, label):
 assert check_codex_hook_timeouts('{"hooks":{"Stop":[{"hooks":[{"timeout":10}]}]}}', "ok") == []
 assert len(check_codex_hook_timeouts('{"hooks":{"Stop":[{"hooks":[{"timeout":3000}]}]}}', "ms")) == 1
 
+shellcheck_bin = shutil.which("shellcheck")
+uvx_bin = shutil.which("uvx")
+if shellcheck_bin:
+    shellcheck_cmd = [shellcheck_bin, "--severity=warning", "-"]
+elif uvx_bin:
+    # Pin shellcheck-py to match .pre-commit-config.yaml (v0.11.0.1-1).
+    shellcheck_cmd = [uvx_bin, "--from", "shellcheck-py==0.11.0.1", "shellcheck", "--severity=warning", "-"]
+else:
+    sys.exit("test-repo-guardrails: either 'shellcheck' or 'uvx' is required on PATH")
+
+
+def run_shellcheck_text(script_text):
+    return subprocess.run(shellcheck_cmd, input=script_text, capture_output=True, text=True)
+
+
+# Self-test rendered-tmpl ShellCheck (ensures ShellCheck actually runs and flags warnings)
+sc_ok = run_shellcheck_text('#!/usr/bin/env bash\nset -euo pipefail\nx="ok"\nprintf "%s\\n" "$x"\n')
+assert sc_ok.returncode == 0, f"shellcheck self-test ok failed: {sc_ok.stdout}{sc_ok.stderr}"
+sc_bad = run_shellcheck_text('#!/usr/bin/env bash\necho $(echo hi)\n')
+assert sc_bad.returncode != 0 and "SC2046" in (sc_bad.stdout + sc_bad.stderr), (
+    f"shellcheck self-test failed to catch SC2046: rc={sc_bad.returncode} {sc_bad.stdout}{sc_bad.stderr}"
+)
+
 for tmpl in sorted((repo_root / "home").rglob("*.tmpl")):
     if tmpl.name in {".chezmoi.toml.tmpl", "age-command.tmpl"}:
         continue
@@ -372,6 +395,10 @@ for tmpl in sorted((repo_root / "home").rglob("*.tmpl")):
             chk = subprocess.run(["bash", "-n"], input=out, capture_output=True, text=True)
             if chk.returncode != 0:
                 fail(f"[chezmoi-tmpl] {rel}: bash -n failed: {chk.stderr.strip()}")
+                continue
+            sc = run_shellcheck_text(out)
+            if sc.returncode != 0:
+                fail(f"[chezmoi-tmpl-shellcheck] {rel}: shellcheck failed:\n{(sc.stdout + sc.stderr).strip()}")
 
 
 # ---------------------------------------------------------------------------
