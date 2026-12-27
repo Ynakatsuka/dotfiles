@@ -35,6 +35,7 @@ without_display_padding() {
 }
 
 tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/gwc-worktree-list-test.XXXXXX")
+tmp_dir=${tmp_dir:A}
 trap 'rm -rf "$tmp_dir"' EXIT
 mkdir -p "$tmp_dir/bin" "$tmp_dir/common.git" "$tmp_dir/worktrees/current" "$tmp_dir/worktrees/old" "$tmp_dir/worktrees/new"
 
@@ -238,9 +239,10 @@ cat > "$tmp_dir/real-bin/fzf" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$@" > "$TEST_FZF_ARGS"
 while IFS= read -r line; do
-    case "$line" in
-        *"$TEST_FZF_SELECT"*) printf '%s\n' "$line"; exit 0 ;;
-    esac
+    if printf '%s\n' "$line" | grep -Fq -- "$TEST_FZF_SELECT"; then
+        printf '%s\n' "$line"
+        exit 0
+    fi
 done
 exit 1
 EOF
