@@ -707,6 +707,16 @@ class RunDebateTests(unittest.TestCase):
                 ):
                     debate_runner.execute_debate(args)
 
+    def test_schema_files_omit_schema_dialect_key(self) -> None:
+        # claude 2.1.358 exits 1 at startup when --json-schema has a draft 2020-12
+        # "$schema": 'no schema with key or ref "https://json-schema.org/..."'.
+        schema_paths = sorted(debate_runner.ASSETS_DIR.glob("*.schema.json"))
+        self.assertEqual(len(schema_paths), 3)
+        for schema_path in schema_paths:
+            with self.subTest(schema=schema_path.name):
+                schema = json.loads(schema_path.read_text(encoding="utf-8"))
+                self.assertNotIn("$schema", schema)
+
     def test_schema_validators_reject_invalid_payloads(self) -> None:
         empty_claims = sample_round1("x")
         empty_claims["claims"] = []
