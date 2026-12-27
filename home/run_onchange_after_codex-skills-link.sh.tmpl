@@ -38,7 +38,9 @@ fi
 skills=(
 {{- range $path := glob (joinPath .chezmoi.sourceDir "dot_claude/skills/*/SKILL.md") }}
 {{-   $skill := $path | dir | base }}
+{{-   if or (eq $.chezmoi.os "darwin") (ne $skill "my-handoff") }}
   {{ $skill | quote }}
+{{-   end }}
 {{- end }}
 )
 

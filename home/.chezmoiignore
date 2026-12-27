@@ -3,6 +3,8 @@
 .hammerspoon
 .raycast
 Library
+# Needs Orca, which is not installed on the Linux hosts
+.claude/skills/my-handoff
 {{- end }}
 
 {{- if ne .chezmoi.os "linux" }}
