@@ -3,14 +3,16 @@
 #
 # Detects structural staleness that otherwise rots silently:
 #   1. unexpected top-level entries (deployable files belong under home/)
-#   2. junk in the chezmoi source that would deploy to $HOME
+#   2. junk in the chezmoi source that would deploy to $HOME (including mise.lock)
 #   3. empty directories under home/ (chezmoi cannot deploy them)
 #   4. template include/includeTemplate targets that no longer exist
-#   5. skill files referenced in docs but missing, and orphan skill files
+#   5. skill files and test paths referenced in docs but missing, and orphan skill files
 #   6. Makefile targets mentioned in docs that do not exist
 #   7. preferred agent CLI tools missing from mise management
 #   8. Claude-only rules/*.md that bypass the shared instructions
 #   9. oversized, duplicated, or conflicting global agent instruction sources
+#  10. broken, retired, or wrapped hook references in claude-settings.json
+#  11. bare `chezmoi verify` calls that fail while always-run `run_*` scripts exist
 #
 # Detection only: nothing is deleted here. Stale deployed files are removed
 # declaratively via home/.chezmoiremove on `chezmoi apply`.
@@ -43,7 +45,7 @@ done < <(git ls-files | cut -d/ -f1 | sort -u)
 # chezmoi reads the working tree, so even untracked junk under home/ deploys.
 while IFS= read -r junk; do
   fail "junk in chezmoi source (would deploy to \$HOME): ${junk}"
-done < <(find home \( -name '__pycache__' -o -name '*.pyc' -o -name '.DS_Store' \) -print)
+done < <(find home \( -name '__pycache__' -o -name '*.pyc' -o -name '.DS_Store' -o -name 'mise.lock' \) -print)
 
 # --- 3. Empty directories under home/ ----------------------------------------
 while IFS= read -r dir; do
@@ -96,6 +98,14 @@ for skill_md in home/dot_claude/skills/*/SKILL.md; do
       fi
     done < <(grep -RhoE '(skills/[a-z0-9-]+/)?(scripts|references)/[A-Za-z0-9._/-]+\.[A-Za-z0-9]+' \
       --include='*.md' "${skill_dir}" | sort -u)
+    while IFS= read -r test_mention; do
+      [ -e "${test_mention}" ] || fail "${skill_dir}: docs mention missing repo test: ${test_mention}"
+    done < <(grep -RhoE '(scripts|tests)/test(-[A-Za-z0-9._-]+)?\.(sh|zsh)' \
+      --include='*.md' "${skill_dir}" | sort -u)
+    if grep -RqE 'cd[[:space:]]+scripts[[:space:]]*&&[[:space:]]*bash[[:space:]]+test\.sh' \
+      --include='*.md' "${skill_dir}"; then
+      fail "${skill_dir}: docs mention moved test runner 'cd scripts && bash test.sh' (use 'bash tests/test.sh')"
+    fi
   fi
 
   # 5b. every script/reference file must be reachable from the skill's docs.
@@ -155,6 +165,75 @@ grep -q '^@AGENTS\.md$' CLAUDE.md || fail "CLAUDE.md must import the repository 
 
 if grep -Eqi 'chezmoi|dotfiles|Ynakatsuka/dotfiles|ghq/github.com/Ynakatsuka/dotfiles' home/AGENTS.md; then
   fail "home/AGENTS.md contains repository-specific dotfiles guidance"
+fi
+
+# --- 10. Claude settings hook integrity -----------------------------------------
+claude_settings="home/.chezmoitemplates/claude-settings.json"
+if ! command -v jq >/dev/null 2>&1; then
+  fail "jq is required to validate ${claude_settings}"
+elif [ ! -f "${claude_settings}" ]; then
+  fail "${claude_settings}: file not found"
+elif ! jq empty "${claude_settings}" >/dev/null 2>&1; then
+  fail "${claude_settings}: invalid JSON"
+else
+  multi_edit_hits="$(jq -r '.. | objects | .matcher? // empty | select(type == "string" and test("\\bMultiEdit\\b"))' "${claude_settings}")" ||
+    fail "${claude_settings}: jq failed while inspecting hook matchers"
+  if [ -n "${multi_edit_hits}" ]; then
+    fail "${claude_settings}: hook matcher references retired MultiEdit tool"
+  fi
+  hook_cmds="$(jq -r '.. | objects | select(.type? == "command") | .command? // empty' "${claude_settings}")" ||
+    fail "${claude_settings}: jq failed while extracting hook commands"
+  while IFS= read -r hook_cmd; do
+    [ -n "${hook_cmd}" ] || continue
+    case "${hook_cmd}" in
+      "bash ~/.claude/hooks/"* | "bash \$HOME/.claude/hooks/"*)
+        fail "${claude_settings}: invoke executable Claude hook directly without bash wrapper: ${hook_cmd}"
+        ;;
+    esac
+    if [[ "${hook_cmd}" =~ (~|\$HOME)/\.claude/hooks/([A-Za-z0-9._/-]+) ]]; then
+      hook_rel="${BASH_REMATCH[2]}"
+      hook_dir="$(dirname "${hook_rel}")"
+      hook_base="$(basename "${hook_rel}")"
+      if [ "${hook_dir}" = "." ]; then
+        hook_plain="home/dot_claude/hooks/${hook_base}"
+        hook_exec="home/dot_claude/hooks/executable_${hook_base}"
+      else
+        hook_plain="home/dot_claude/hooks/${hook_dir}/${hook_base}"
+        hook_exec="home/dot_claude/hooks/${hook_dir}/executable_${hook_base}"
+      fi
+      if [ ! -f "${hook_plain}" ] && [ ! -f "${hook_exec}" ]; then
+        fail "${claude_settings}: hook command references missing file: ~/.claude/hooks/${hook_rel}"
+      fi
+    fi
+    if [[ "${hook_cmd}" =~ (~|\$HOME)/\.local/bin/([A-Za-z0-9._/-]+) ]]; then
+      bin_rel="${BASH_REMATCH[2]}"
+      bin_dir="$(dirname "${bin_rel}")"
+      bin_base="$(basename "${bin_rel}")"
+      if [ "${bin_dir}" = "." ]; then
+        bin_plain="home/dot_local/bin/${bin_base}"
+        bin_exec="home/dot_local/bin/executable_${bin_base}"
+      else
+        bin_plain="home/dot_local/bin/${bin_dir}/${bin_base}"
+        bin_exec="home/dot_local/bin/${bin_dir}/executable_${bin_base}"
+      fi
+      if [ ! -f "${bin_plain}" ] && [ ! -f "${bin_exec}" ]; then
+        fail "${claude_settings}: hook command references missing binary: ~/.local/bin/${bin_rel}"
+      fi
+    fi
+  done <<<"${hook_cmds}"
+fi
+
+# --- 11. chezmoi verify must exclude scripts when run_after_/run_before_ exist ---
+if find home -maxdepth 1 \( -name 'run_after_*' -o -name 'run_before_*' \) -print -quit | grep -q .; then
+  for verify_file in bootstrap/Makefile home/private_dot_config/mise/config.toml; do
+    [ -f "${verify_file}" ] || continue
+    while IFS= read -r line; do
+      case "${line}" in
+        *"--exclude=scripts"* | *"--exclude scripts"*) ;;
+        *) fail "${verify_file}: bare 'chezmoi verify' fails while always-run home/run_* scripts exist: ${line}" ;;
+      esac
+    done < <(grep -nE '(^|[^#])chezmoi[[:space:]]+verify([[:space:]]|$)' "${verify_file}" | grep -vE '^[0-9]+:[[:space:]]*#' || true)
+  done
 fi
 
 # --- Summary ----------------------------------------------------------------------

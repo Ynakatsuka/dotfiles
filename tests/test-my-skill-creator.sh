@@ -42,6 +42,46 @@ expect_failure portable-rejects-claude-extension \
   uv run "$validate_script" "$tmp_dir/claude-skill" --profile portable
 uv run "$validate_script" "$tmp_dir/claude-skill" --profile claude
 
+mkdir "$tmp_dir/claude-body-skill"
+cat >"$tmp_dir/claude-body-skill/SKILL.md" <<'EOF'
+---
+name: claude-body-skill
+description: Test Claude Code body syntax validation.
+---
+
+Use $ARGUMENTS and !`git status` here.
+EOF
+expect_failure portable-rejects-claude-body \
+  uv run "$validate_script" "$tmp_dir/claude-body-skill" --profile portable
+uv run "$validate_script" "$tmp_dir/claude-body-skill" --profile claude
+
+mkdir "$tmp_dir/claude-skill-dir"
+cat >"$tmp_dir/claude-skill-dir/SKILL.md" <<'EOF'
+---
+name: claude-skill-dir
+description: Test CLAUDE_SKILL_DIR validation.
+---
+
+Run ${CLAUDE_SKILL_DIR}/scripts/run.sh.
+EOF
+expect_failure portable-rejects-claude-skill-dir \
+  uv run "$validate_script" "$tmp_dir/claude-skill-dir" --profile portable
+uv run "$validate_script" "$tmp_dir/claude-skill-dir" --profile claude
+
+mkdir "$tmp_dir/indented-fence-skill"
+cat >"$tmp_dir/indented-fence-skill/SKILL.md" <<'EOF'
+---
+name: indented-fence-skill
+description: Test indented code lines do not swallow body checks.
+---
+
+    ```
+
+Use $ARGUMENTS here.
+EOF
+expect_failure portable-rejects-after-indented-fence \
+  uv run "$validate_script" "$tmp_dir/indented-fence-skill" --profile portable
+
 mkdir "$tmp_dir/missing-codex-policy"
 cat >"$tmp_dir/missing-codex-policy/SKILL.md" <<'EOF'
 ---
