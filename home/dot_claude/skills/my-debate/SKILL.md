@@ -2,18 +2,18 @@
 name: my-debate
 description: >-
   Run a structured multi-round debate between OpenAI Astra (xhigh) and Claude
-  Opus (xhigh) — blind independent proposals followed by typed cross-examination
-  and Flip Conditions — to stress-test hard, high-stakes decisions. Use
-  immediately when the user asks to debate or cross-examine with Astra/Codex and
-  Opus/Claude (e.g., "astraとopusで議論", "codexとclaudeで議論", "2モデルで議論",
-  "debateして", "クロス検証").
-  Also load proactively to propose a debate (never launch without user approval)
-  when a hard, costly-to-reverse decision still has conflicting credible options
-  after premises and constraints are framed (including handoff from my-better).
-  Do NOT use for routine edits, obvious single-path fixes, single-model
-  delegation (my-agent), first-principles premise questioning or deepening one
-  deliverable before options are ready for cross-examination (my-better), PR
-  diff reviews (my-pr), or empirical bug diagnosis (my-diagnose).
+  Opus (xhigh): blind independent proposals, then typed cross-examination and
+  Flip Conditions. Use when the user asks for a debate or cross-examination
+  between Astra/Codex and Opus/Claude ("astraとopusで議論", "codexとclaudeで議論",
+  "2モデルで議論", "debateして", "クロス検証"). Run once without asking for machine
+  learning experiments: before showing the user a plan that needs several GPU
+  hours or more (「重い実験の計画」), or when the score has plateaued with no next
+  idea (「頭打ち」), after my-better questions the premises. For any other hard,
+  costly-to-reverse decision with conflicting credible options, propose a debate
+  and run it only after approval. Do NOT use for small experiments, reruns of a
+  fixed procedure, continuing a plan already debated, routine edits, obvious
+  fixes, single-model delegation (my-agent), premise questioning (my-better), PR
+  reviews (my-pr), or bug diagnosis (my-diagnose).
 compatibility: >-
   Requires `python3`, `codex` CLI (with `gpt-6.3-astra` and `xhigh` effort), and
   `claude` CLI (with `opus` alias and `xhigh` effort). Optional `--judge gemini`
@@ -29,7 +29,20 @@ Read `references/protocol.md` when configuring `--mode redteam`, `--judge gemini
 ## 1. Choose Entry Mode
 
 - **Explicit request**: The user directly asked for an Astra × Opus debate or invoked this skill. Proceed to Step 2 and run the debate unless a missing hard constraint would invalidate the run.
-- **Proactive proposal** (loaded passively on a hard, high-stakes fork): **Do not run `scripts/debate_runner.py` yet.** Both models run at `xhigh` effort and take several minutes. Present a concise proposal (3–5 lines) and ask whether to proceed:
+- **Automatic run** (machine learning experiments only): Run the debate once without asking, and
+  tell the user in one line that it has started. It applies in either case:
+  - **Heavy plan**: The plan needs several GPU hours or more in total, on local or cloud GPUs. Run
+    after drafting the plan and before showing it to the user, once per plan.
+  - **Plateau**: The score has stopped improving and no next idea is left. Let `my-better` question
+    the premises first, unless that is already done, then run. Skip the debate only when that step
+    already resolved the plateau, such as by finding an evaluation bug.
+
+  A plan that comes out of a plateau debate, or a debated plan revised without changing its goal or
+  main approach, is already debated; do not debate it again. Small experiments, reruns of a fixed
+  procedure, and continuing a debated plan need no debate. Use the default `debate` mode and options,
+  adding only `--no-repo` when Step 2 requires it. This covers only the debate, not starting the
+  experiment.
+- **Proactive proposal** (any other hard, high-stakes fork): **Do not run `scripts/debate_runner.py` yet.** Both models run at `xhigh` effort and take several minutes. Present a concise proposal (3–5 lines) and ask whether to proceed:
   - Topic and the main competing options or tensions
   - Planned setup: Astra (`xhigh`) × Opus (`xhigh`), 2 rounds (Round 3 only if unresolved), read-only repo access (or `--no-repo`), optional `redteam` mode or `--judge gemini`
   - Run only after the user approves. An approval already given in this task, including one in
@@ -46,6 +59,12 @@ Include only concrete, neutral facts — do not bias either model toward your pr
 - **Candidate Options (if any)**: List known options neutrally, or state that the field is open.
 - **Evaluation Criteria**: What makes one choice better than another.
 - **Relevant Files / Symbols** (when inside a Git repo): Paths the debaters should inspect first.
+- **Draft plan and past results** (automatic runs): The plan or the experiments tried so far, with
+  scores, GPU hours, and the validation method.
+
+Never put secrets, personal information, or rows of customer data in the brief; describe such data
+by schema, counts, and aggregate metrics. Debaters can also read files in the repository, so pass
+`--no-repo` when it holds any of these, and put the facts they need in the brief.
 
 ## 3. Run the Orchestrator
 
@@ -69,6 +88,7 @@ Common options:
 
 - `xhigh` rounds can take several minutes each. Run the command in the background (or with a timeout of at least 20 minutes per round) and wait for completion instead of polling in a tight loop.
 - Do not silently fall back if either `codex` or `claude` fails, times out, lacks auth/quota, or rejects `gpt-6.3-astra` / `xhigh`. Report the exact error and stderr log path from `out_dir` (if `codex` rejects `gpt-6.3-astra` or `xhigh`, suggest checking the CLI version with `my-update-models`).
+- If an automatic run fails, do not retry it. Show the plan with a note that the debate did not complete and why.
 
 ## 4. Present the Decision Packet
 
@@ -79,6 +99,13 @@ Common options:
 3. **Flip Conditions**: Concrete decision rules ("Choose Astra's approach if X; choose Opus's approach if Y").
 4. **Minority Report & Residual Risks**: Unresolved objections or edge cases that survive even under the leading option.
 5. **Blind Gemini Verdict** (only when `--judge gemini` ran): Unblinded summary of Gemini's independent evaluation.
-6. **Artifacts**: Link or path to `report.md` and `out_dir` for full round-by-round inspection.
+6. **Time Taken**: `elapsed_seconds` from the manifest, in minutes, and the number of rounds.
+7. **Artifacts**: Link or path to `report.md` and `out_dir` for full round-by-round inspection.
 
-Do not implement code changes or modify repository files as part of this skill; stop after delivering the decision packet so the user can decide the next step.
+For an automatic run, revise the plan with the result, then show the plan with these items in addition to the packet above:
+
+- What the debate changed, as before → after with the reason, or that nothing changed.
+- Objections that remain, and what result would prove them right.
+- Time the debate took, next to the plan's own GPU hours.
+
+Do not implement code changes, modify repository files, or start the experiment as part of this skill; stop after delivering the decision packet, with the revised plan for an automatic run, so the user can decide the next step.

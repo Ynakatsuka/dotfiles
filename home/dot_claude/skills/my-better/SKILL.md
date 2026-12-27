@@ -11,7 +11,8 @@ description: >-
   or before open-ended research, analysis, design, or writing whose quality depends on expertise
   or evidence the request does not mention. Do NOT use for small everyday choices, routine edits,
   single obvious fixes, quick lookups, fully specified tasks, finding a bug's or regression's
-  cause (my-diagnose), UI mock comparisons (my-mock), or work covered by my-debate or my-pr.
+  cause (my-diagnose), UI mock comparisons (my-mock), user-requested debates (my-debate), or PRs
+  (my-pr).
 ---
 
 > Adapted from joshp123's `/better` skill
@@ -78,6 +79,13 @@ remain contested after questioning premises and the wrong choice is costly to re
 `my-debate` (Astra `xhigh` × Opus `xhigh`) before committing to one direction, and wait for approval
 before running it. Put the go-ahead and the debate proposal in one question, and do not ask about
 anything the request or an earlier approval already covers.
+
+Machine learning experiments are the exception, except in Prompt rewrite mode: `my-debate` runs once
+without approval when a plan needs several GPU hours or more, or when the score has plateaued with
+no next idea. For a plateau, question the premises here first, including the cheap test, then hand
+the facts and rebuilt options to `my-debate`, unless that already resolved the plateau. Run the
+debate before asking for any go-ahead, and ask once with the revised plan. Do not debate the same
+plan twice.
 
 ## Do the work
 
