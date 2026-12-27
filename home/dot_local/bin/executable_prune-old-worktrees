@@ -13,6 +13,7 @@ from datetime import datetime
 from http.client import HTTPException
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import urlopen
 
@@ -87,8 +88,10 @@ def fetch_json(url: str) -> Any:
     try:
         with urlopen(url, timeout=30) as response:
             return json.load(response)
-    except (OSError, HTTPException, json.JSONDecodeError) as error:
-        fail(f"failed to fetch {url}: {error}")
+    except HTTPError:
+        raise
+    except (OSError, HTTPException, ValueError) as error:
+        raise RuntimeError(f"failed to fetch {url}: {error}") from error
 
 
 def is_within(target: Path, parent: Path) -> bool:
@@ -180,14 +183,22 @@ def parse_timestamp(value: Any, label: str) -> float:
 
 def latest_session_epoch(origin: str, project_ids: tuple[str, ...]) -> float | None:
     latest: float | None = None
+    not_found: HTTPError | None = None
     for project_id in project_ids:
         encoded_id = quote(project_id, safe="")
-        payload = fetch_json(
-            f"{origin.rstrip('/')}/api/projects/{encoded_id}/latest-session"
-        )
-        if not isinstance(payload, dict):
-            fail(f"latest-session response for {project_id} must be an object")
-        session = payload.get("latestSession")
+        try:
+            payload = fetch_json(
+                f"{origin.rstrip('/')}/api/projects/{encoded_id}/latest-session"
+            )
+        except HTTPError as error:
+            error.close()
+            if error.code != 404:
+                raise
+            not_found = error
+            continue
+        if not isinstance(payload, dict) or "latestSession" not in payload:
+            fail(f"latest-session response for {project_id} must contain latestSession")
+        session = payload["latestSession"]
         if session is None:
             continue
         if not isinstance(session, dict):
@@ -198,7 +209,48 @@ def latest_session_epoch(origin: str, project_ids: tuple[str, ...]) -> float | N
         )
         latest = timestamp if latest is None else max(latest, timestamp)
 
+    # A missing project or route can hide a newer session under another ID.
+    if not_found is not None:
+        raise not_found
     return latest
+
+
+class SessionUnavailable(Exception):
+    pass
+
+
+class SessionChecks:
+    def __init__(self, origin: str) -> None:
+        self.origin = origin
+        self.confirmed = 0
+        self.not_found = 0
+        self.errors = 0
+
+    def latest_epoch(self, worktree_path: Path, project_ids: tuple[str, ...]) -> float | None:
+        try:
+            epoch = latest_session_epoch(self.origin, project_ids)
+        except (HTTPError, RuntimeError) as error:
+            if isinstance(error, HTTPError) and error.code == 404:
+                self.not_found += 1
+                print(f"KEEP session-http-404 {worktree_path}")
+            else:
+                self.record_error(worktree_path, str(error))
+            raise SessionUnavailable from error
+        self.confirmed += 1
+        return epoch
+
+    def record_error(self, worktree_path: Path, message: str) -> None:
+        self.errors += 1
+        print(f"KEEP session-error {worktree_path}: {message}", file=sys.stderr)
+
+    def exit_status(self) -> int:
+        if self.not_found and not self.confirmed and not self.errors:
+            print("Error: every worktree session check encountered HTTP 404", file=sys.stderr)
+            return 1
+        return int(self.errors > 0)
+
+    def summary(self) -> str:
+        return f"session_http_404={self.not_found} session_errors={self.errors}"
 
 
 def latest_file_epoch(worktree_path: Path) -> float | None:
@@ -256,7 +308,7 @@ def registered_worktrees(main_repo_path: Path) -> set[Path]:
     }
 
 
-def collect_activity(origin: str, refs: dict[Path, ProjectRef]) -> list[Activity]:
+def collect_activity(checks: SessionChecks, refs: dict[Path, ProjectRef]) -> list[Activity]:
     registered_by_main: dict[Path, set[Path]] = {}
     activities: list[Activity] = []
     for worktree_path, project_ref in sorted(refs.items()):
@@ -277,7 +329,10 @@ def collect_activity(origin: str, refs: dict[Path, ProjectRef]) -> list[Activity
         if file_epoch is None:
             print(f"SKIP no-files {worktree_path}")
             continue
-        session_epoch = latest_session_epoch(origin, project_ref.project_ids)
+        try:
+            session_epoch = checks.latest_epoch(worktree_path, project_ref.project_ids)
+        except SessionUnavailable:
+            continue
         activities.append(
             Activity(
                 worktree_path=worktree_path,
@@ -391,7 +446,8 @@ def main() -> int:
     retention_days = args.days if args.days is not None else config.retention_days
     cutoff = now_epoch - retention_days * SECONDS_PER_DAY
     refs = read_project_refs(args.ccv_origin, ghq_root)
-    activities = collect_activity(args.ccv_origin, refs)
+    checks = SessionChecks(args.ccv_origin)
+    activities = collect_activity(checks, refs)
     candidates: list[Activity] = []
 
     for activity in activities:
@@ -401,17 +457,23 @@ def main() -> int:
             or activity.latest_session_epoch <= cutoff
         )
         state = "CANDIDATE" if old_file and old_session else "KEEP"
+        reason = ""
+        if state == "KEEP":
+            if not old_file and not old_session:
+                reason = " reason=recent-file-and-session"
+            else:
+                reason = " reason=recent-session" if old_file else " reason=recent-file"
         print(
             f"{state} {activity.worktree_path} "
             f"file={format_epoch(activity.latest_file_epoch)} "
-            f"session={format_optional_epoch(activity.latest_session_epoch)}"
+            f"session={format_optional_epoch(activity.latest_session_epoch)}{reason}"
         )
         if old_file and old_session:
             candidates.append(activity)
 
     if not args.apply:
-        print(f"DRY-RUN candidates={len(candidates)} inspected={len(activities)}")
-        return 0
+        print(f"DRY-RUN candidates={len(candidates)} inspected={len(refs)} {checks.summary()}")
+        return checks.exit_status()
 
     removed_count = 0
     for activity in candidates:
@@ -419,14 +481,18 @@ def main() -> int:
         if current_file_epoch is None:
             print(f"KEEP-UPDATED no-files {activity.worktree_path}")
             continue
-        current_session_epoch = latest_session_epoch(
-            args.ccv_origin, activity.project_ids
-        )
+        try:
+            current_session_epoch = checks.latest_epoch(
+                activity.worktree_path, activity.project_ids
+            )
+        except SessionUnavailable:
+            continue
         if (
             activity.latest_session_epoch is not None
             and current_session_epoch is None
         ):
-            fail(f"latest session disappeared for {activity.worktree_path}")
+            checks.record_error(activity.worktree_path, "latest session disappeared")
+            continue
         session_updated = current_session_epoch is not None and (
             activity.latest_session_epoch is None
             or current_session_epoch > activity.latest_session_epoch
@@ -495,8 +561,8 @@ def main() -> int:
             reason = "configured-keep" if config.delete_branch_mode == "keep" else "unmerged"
             print(f"KEEP-BRANCH {reason} {branch}")
 
-    print(f"APPLIED removed={removed_count} inspected={len(activities)}")
-    return 0
+    print(f"APPLIED removed={removed_count} inspected={len(refs)} {checks.summary()}")
+    return checks.exit_status()
 
 
 if __name__ == "__main__":

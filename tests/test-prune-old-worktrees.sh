@@ -32,7 +32,7 @@ printf 'base\n' >"$main_repo/README.md"
 git -C "$main_repo" add README.md
 git -C "$main_repo" commit -qm initial
 
-for name in old old-no-session old-unmerged old-upstream old-base-fallback old-race recent-file recent-session; do
+for name in old old-missing old-no-session old-unmerged old-upstream old-base-fallback old-race recent-file recent-session; do
   git -C "$main_repo" worktree add -qb "$name" "$worktree_base/$name"
 done
 git -C "$main_repo" worktree add -qb release/old "$worktree_base/old-protected"
@@ -62,6 +62,7 @@ git -C "$main_repo" config \
 
 touch -d "@$old_epoch" \
   "$worktree_base/old/README.md" \
+  "$worktree_base/old-missing/README.md" \
   "$worktree_base/old-no-session/README.md"
 touch -d "@$old_epoch" \
   "$worktree_base/old-unmerged/README.md" \
@@ -89,6 +90,8 @@ write_cleanup_config false
 cat >"$api_root/api/projects/index.html" <<JSON
 {"projects":[
   {"id":"old","meta":{"isWorktree":true,"projectPath":"$worktree_base/old","mainRepoPath":"$main_repo"}},
+  {"id":"missing","meta":{"isWorktree":true,"projectPath":"$worktree_base/old-missing","mainRepoPath":"$main_repo"}},
+  {"id":"old-missing","meta":{"isWorktree":true,"projectPath":"$worktree_base/old-missing","mainRepoPath":"$main_repo"}},
   {"id":"old-no-session","meta":{"isWorktree":true,"projectPath":"$worktree_base/old-no-session","mainRepoPath":"$main_repo"}},
   {"id":"old-unmerged","meta":{"isWorktree":true,"projectPath":"$worktree_base/old-unmerged","mainRepoPath":"$main_repo"}},
   {"id":"old-upstream","meta":{"isWorktree":true,"projectPath":"$worktree_base/old-upstream","mainRepoPath":"$main_repo"}},
@@ -101,7 +104,7 @@ cat >"$api_root/api/projects/index.html" <<JSON
 ]}
 JSON
 
-for name in old old-no-session old-unmerged old-upstream old-base-fallback old-race old-protected old-detached recent-file recent-session; do
+for name in old old-missing old-no-session old-unmerged old-upstream old-base-fallback old-race old-protected old-detached recent-file recent-session; do
   mkdir -p "$api_root/api/projects/$name/latest-session"
   session_epoch=$old_epoch
   if [[ "$name" == "recent-session" ]]; then
@@ -142,10 +145,20 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path.rstrip("/") == "/api/projects/old-race/latest-session":
+        path = self.path.rstrip("/")
+        if path == "/api/projects/disconnect/latest-session":
+            self.close_connection = True
+            return
+        if path == "/api/projects/unavailable/latest-session":
+            self.send_error(503)
+            return
+        if path in ("/api/projects/old-race/latest-session", "/api/projects/recheck/latest-session"):
             count_path = pathlib.Path(sys.argv[3])
             count = int(count_path.read_text(encoding="utf-8")) + 1
             count_path.write_text(str(count), encoding="utf-8")
+            if path == "/api/projects/recheck/latest-session" and count >= 2:
+                self.send_error(404)
+                return
             body = json.dumps(
                 {
                     "latestSession": {
@@ -198,7 +211,8 @@ dry_run_output=$(
     --now-epoch "$now_epoch"
 )
 
-grep -Fq "CANDIDATE $worktree_base/old" <<<"$dry_run_output"
+grep -Fq "CANDIDATE $worktree_base/old file=" <<<"$dry_run_output"
+grep -Fxq "KEEP session-http-404 $worktree_base/old-missing" <<<"$dry_run_output"
 grep -Fq "CANDIDATE $worktree_base/old-no-session" <<<"$dry_run_output"
 grep -Fq "session=none" <<<"$dry_run_output"
 grep -Fq "CANDIDATE $worktree_base/old-unmerged" <<<"$dry_run_output"
@@ -209,7 +223,7 @@ grep -Fq "CANDIDATE $worktree_base/old-protected" <<<"$dry_run_output"
 grep -Fq "CANDIDATE $worktree_base/old-detached" <<<"$dry_run_output"
 grep -Fq "KEEP $worktree_base/recent-file" <<<"$dry_run_output"
 grep -Fq "KEEP $worktree_base/recent-session" <<<"$dry_run_output"
-grep -Fq 'DRY-RUN candidates=8 inspected=10' <<<"$dry_run_output"
+grep -Fxq 'DRY-RUN candidates=8 inspected=11 session_http_404=1 session_errors=0' <<<"$dry_run_output"
 
 printf '0' >"$race_count_file"
 apply_output=$(python3 "$prune_script" \
@@ -220,6 +234,7 @@ apply_output=$(python3 "$prune_script" \
 grep -Fq "KEEP-UPDATED $worktree_base/old-race" <<<"$apply_output"
 
 [[ ! -e "$worktree_base/old" ]]
+[[ -d "$worktree_base/old-missing" ]]
 [[ ! -e "$worktree_base/old-no-session" ]]
 [[ ! -e "$worktree_base/old-unmerged" ]]
 [[ ! -e "$worktree_base/old-upstream" ]]
@@ -280,5 +295,58 @@ python3 "$prune_script" \
 [[ ! -e "$worktree_base/old-keep" ]]
 git -C "$main_repo" show-ref --verify --quiet refs/heads/old-keep
 [[ -f "$conversation_path" ]]
+
+for name in disconnect malformed missing-key recheck unavailable; do
+  git -C "$main_repo" worktree add -qb "$name" "$worktree_base/$name"
+  touch -d "@$old_epoch" "$worktree_base/$name/README.md"
+done
+mkdir -p "$api_root/api/projects/"{malformed,missing-key}"/latest-session"
+printf '\377' >"$api_root/api/projects/malformed/latest-session/index.html"
+printf '{}' >"$api_root/api/projects/missing-key/latest-session/index.html"
+cat >"$api_root/api/projects/index.html" <<JSON
+{"projects":[
+  {"id":"disconnect","meta":{"isWorktree":true,"projectPath":"$worktree_base/disconnect","mainRepoPath":"$main_repo"}},
+  {"id":"malformed","meta":{"isWorktree":true,"projectPath":"$worktree_base/malformed","mainRepoPath":"$main_repo"}},
+  {"id":"missing-key","meta":{"isWorktree":true,"projectPath":"$worktree_base/missing-key","mainRepoPath":"$main_repo"}},
+  {"id":"recheck","meta":{"isWorktree":true,"projectPath":"$worktree_base/recheck","mainRepoPath":"$main_repo"}},
+  {"id":"unavailable","meta":{"isWorktree":true,"projectPath":"$worktree_base/unavailable","mainRepoPath":"$main_repo"}},
+  {"id":"recent-session","meta":{"isWorktree":true,"projectPath":"$worktree_base/recent-session","mainRepoPath":"$main_repo"}}
+]}
+JSON
+
+printf '0' >"$race_count_file"
+if failure_output=$(python3 "$prune_script" \
+  --apply \
+  --ghq-root "$ghq_root" \
+  --ccv-origin "$ccv_origin" \
+  --now-epoch "$now_epoch" 2>"$tmp_dir/session-errors"); then
+  echo 'session lookup failures should return a nonzero exit status' >&2
+  exit 1
+fi
+grep -Fq "KEEP session-error $worktree_base/disconnect:" "$tmp_dir/session-errors"
+grep -Fq "KEEP session-error $worktree_base/malformed:" "$tmp_dir/session-errors"
+grep -Fq "KEEP session-error $worktree_base/missing-key:" "$tmp_dir/session-errors"
+grep -Fq "KEEP session-error $worktree_base/unavailable: HTTP Error 503" "$tmp_dir/session-errors"
+grep -Fq "KEEP $worktree_base/recent-session " <<<"$failure_output"
+grep -Fxq "KEEP session-http-404 $worktree_base/recheck" <<<"$failure_output"
+grep -Fxq 'APPLIED removed=0 inspected=6 session_http_404=1 session_errors=4' <<<"$failure_output"
+for name in disconnect malformed missing-key recheck unavailable; do
+  [[ -d "$worktree_base/$name" ]]
+done
+
+cat >"$api_root/api/projects/index.html" <<JSON
+{"projects":[
+  {"id":"missing","meta":{"isWorktree":true,"projectPath":"$worktree_base/old-missing","mainRepoPath":"$main_repo"}}
+]}
+JSON
+if all_missing_output=$(python3 "$prune_script" \
+  --ghq-root "$ghq_root" \
+  --ccv-origin "$ccv_origin" \
+  --now-epoch "$now_epoch" 2>&1); then
+  echo 'all session checks returning 404 should return a nonzero exit status' >&2
+  exit 1
+fi
+grep -Fxq 'DRY-RUN candidates=0 inspected=1 session_http_404=1 session_errors=0' <<<"$all_missing_output"
+grep -Fxq 'Error: every worktree session check encountered HTTP 404' <<<"$all_missing_output"
 
 printf 'test-prune-old-worktrees: OK\n'
