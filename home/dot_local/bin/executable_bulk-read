@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Delegate reading large or multiple files to a cheaper Codex model and print
 # only its answer, so the calling agent never loads the file contents into its
-# own context. Shared by Claude Code and Codex through the my-bulk-read skill
-# and enforced by bulk-read-guard.
+# own context. Claude Code and Codex use this command alongside bulk-read-guard.
 
 set -euo pipefail
 

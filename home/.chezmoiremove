@@ -19,8 +19,6 @@ mcp.json
 .claude/skills/my-guided-tour
 .claude/skills/my-sdd
 .claude/skills/my-subagent
-.claude/skills/my-skill-creator/references/complete-guide.md
-.claude/skills/my-skill-creator/scripts/package_skill.py
 .claude/skills/my-team-share
 .claude/skills/my-bullets
 .claude/skills/my-disk-cleanup
@@ -94,6 +92,34 @@ Library/Application Support/com.mitchellh.ghostty/config
 .local/bin/orca-claude-stop-held
 .local/bin/orca-workspace-done
 .raycast/scripts/gwai-orca.sh
+
+# Former global skills. Remove only distributed files so local additions in
+# these directories survive. The relocated skills have different target paths.
+.claude/skills/my-bulk-read/SKILL.md
+.claude/skills/my-decision-note/SKILL.md
+.claude/skills/my-decision-note/assets/note.html
+.claude/skills/my-decision-note/references/design-principles.md
+.claude/skills/my-decision-note/references/fair-comparison.md
+.claude/skills/my-decision-note/references/gemini-polish.md
+.claude/skills/my-decision-note/references/style.md
+.claude/skills/my-decision-note/scripts/check_facts.py
+.claude/skills/my-diagram/SKILL.md
+.claude/skills/my-diagram/assets/diagram.html
+.claude/skills/my-mock/SKILL.md
+.claude/skills/my-mock/assets/compare.html
+.claude/skills/my-release-note/SKILL.md
+.claude/skills/my-skill-creator/LICENSE.txt
+.claude/skills/my-skill-creator/SKILL.md
+.claude/skills/my-skill-creator/agents/openai.yaml
+.claude/skills/my-skill-creator/references/compatibility.md
+.claude/skills/my-skill-creator/references/complete-guide.md
+.claude/skills/my-skill-creator/references/evaluating-skills.md
+.claude/skills/my-skill-creator/references/output-patterns.md
+.claude/skills/my-skill-creator/references/workflows.md
+.claude/skills/my-skill-creator/scripts/init_skill.py
+.claude/skills/my-skill-creator/scripts/package_skill.py
+.claude/skills/my-skill-creator/scripts/quick_validate.py
+.claude/skills/my-update-models/SKILL.md
 
 {{- if ne .chezmoi.os "darwin" }}
 

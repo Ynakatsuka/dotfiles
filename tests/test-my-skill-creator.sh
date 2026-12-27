@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-skill_root=${1:-"$repo_root/home/dot_claude/skills/my-skill-creator"}
+skill_root=${1:-"$repo_root/.agents/skills/my-skill-creator"}
 init_script="$skill_root/scripts/init_skill.py"
 validate_script="$skill_root/scripts/quick_validate.py"
 tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/my-skill-creator-test.XXXXXX")

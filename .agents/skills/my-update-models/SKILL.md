@@ -280,7 +280,7 @@ the skill from) for hardcoded model IDs that also need bumping.
        assertions of a default that this run changed (handle those as update
        candidates)
      - lockfiles, vendor dirs (`node_modules/`, `.venv/`, `dist/`, `build/`)
-     - files under `.claude/skills/` or `home/dot_claude/skills/` that only
+     - files under `.agents/skills/`, `.claude/skills/`, or `home/dot_claude/skills/` that only
        illustrate a model name
      - comments that intentionally name a legacy model for historical reasons
      - the dotfiles config files already handled in the previous section

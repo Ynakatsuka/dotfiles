@@ -16,7 +16,7 @@
 - 評価項目、数値、単位、対象集団、引用番号を保持する。
 - 予定している検証を、完了した成果として書かない。
 - 結果の比較や提案を新しく書くときは、
-  `$HOME/.claude/skills/my-decision-note/references/fair-comparison.md` に従う。既存原稿の推敲では
+  `$HOME/.local/share/homeport-writing/references/fair-comparison.md` に従う。既存原稿の推敲では
   本文に値を足さず、欠けている悪化や未測定を本文の外で知らせる。
 
 ## 議事録

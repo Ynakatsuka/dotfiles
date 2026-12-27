@@ -829,7 +829,7 @@ def run_astra(
         if "model" in lower_err or "effort" in lower_err or "unsupported" in lower_err:
             hint = (
                 f" (verify codex CLI supports model={ASTRA_MODEL} and effort={effort}; "
-                "consider updating codex CLI via my-update-models)"
+                "check the installed Codex CLI version and supported models)"
             )
         raise DebateError(
             f"Astra (codex) failed with exit {completed.returncode} in {round_dir.name}: "

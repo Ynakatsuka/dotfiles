@@ -56,7 +56,7 @@ Common options:
 ### Execution Rules
 
 - `xhigh` rounds can take several minutes each. Run the command in the background (or with a timeout of at least 20 minutes per round) and wait for completion instead of polling in a tight loop.
-- Do not silently fall back if either `codex` or `claude` fails, times out, lacks auth/quota, or rejects `gpt-6.3-astra` / `xhigh`. Report the exact error and stderr log path from `out_dir` (if `codex` rejects `gpt-6.3-astra` or `xhigh`, suggest checking the CLI version with `my-update-models`).
+- Do not silently fall back if either `codex` or `claude` fails, times out, lacks auth/quota, or rejects `gpt-6.3-astra` / `xhigh`. Report the exact error and stderr log path from `out_dir` (if `codex` rejects `gpt-6.3-astra` or `xhigh`, suggest checking the installed Codex CLI version and its supported models).
 - If an automatic run fails, do not retry it. Show the plan with a note that the debate did not complete and why.
 
 ## 4. Present the Decision Packet

@@ -138,8 +138,9 @@ Avoid duplicating the same instruction in `SKILL.md` and a reference.
 
 Follow the repository's existing convention first. Do not create a second copy of a skill.
 
-- In this dotfiles repository, create under `home/dot_claude/skills/`; the existing deployment
-  links the same directory into Codex.
+- In this dotfiles repository, create globally shared skills under `home/dot_claude/skills/`.
+  For repository-only skills, use `.agents/skills/` with one link per skill under
+  `.claude/skills/`.
 - In a repository without an established convention, prefer `.agents/skills/` as the canonical
   directory for Codex, then symlink the same skill directory under `.claude/skills/`
   for Claude Code.
