@@ -10,7 +10,7 @@ description: >-
   "Fableに聞いて", "ask fable").
   Do NOT use when a request only names one of them, such as work on its settings,
   models, skills, or CLI updates, or for multi-round debates or cross-examination between
-  two models such as Astra/Codex and Opus/Claude (use my-debate).
+  two models such as Astra/Codex and Opus/Claude (use my-better debate).
 ---
 
 # CLI Agent Runner

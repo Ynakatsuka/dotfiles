@@ -1,4 +1,4 @@
-"""Unit tests for the my-debate orchestrator."""
+"""Unit tests for the my-better debate orchestrator."""
 
 from __future__ import annotations
 
@@ -138,7 +138,7 @@ def agy_stream_stdout(
 
 class RunDebateTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory(prefix="test-my-debate-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="test-my-better-debate-")
         self.tmp_path = Path(self.tmp.name)
         self.brief_path = self.tmp_path / "brief.md"
         self.brief_path.write_text(
