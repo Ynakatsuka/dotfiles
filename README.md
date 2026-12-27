@@ -264,13 +264,21 @@ Once the timer is enabled, each run applies the cleanup. CCV's web UI controls
 whether cleanup is enabled, the 1–365 day retention period, and whether merged
 local branches are also deleted. A `{repo}-worktree/*` worktree is removed only
 when both its latest project-file timestamp and latest CCV session timestamp
-exceed the configured retention period. A worktree with no session history is
-evaluated using its project-file timestamp alone. In merged-branch mode, a local
-branch is deleted only when its captured commit is an ancestor of its upstream
-or the highest-priority existing `origin/staging`, `origin/main`, or
-`origin/master`.
-Protected, detached, and unmerged branches remain. Agent session logs are never
-deleted. Run `prune-old-worktrees` without `--apply` to preview candidates.
+exceed the configured retention period. Session timestamps come from
+`/api/projects`; for multiple project IDs the newest timestamp wins. Claude
+project entries report their transcript directory's modification time, so
+worktrees with those entries are kept. The API can omit a failed session
+provider from an otherwise successful response. Cleanup keeps worktrees with
+active sessions or local processes, Git changes, an unreferenced detached HEAD,
+or unreadable Git state. Candidate checks repeat before removal, and Git
+removes the worktrees without forcing. Ignored files can still be removed with
+an otherwise clean worktree.
+
+In merged-branch mode, a local branch is deleted only when its captured commit
+is an ancestor of its upstream or the highest-priority existing
+`origin/staging`, `origin/main`, or `origin/master`. Protected, detached, and
+unmerged branches remain. Agent session logs are never deleted. Run
+`prune-old-worktrees` without `--apply` to preview candidates.
 
 On macOS, the `com.dotfiles.prune-merged-worktrees` LaunchAgent runs
 `prune-merged-worktrees --apply` every day at 04:15, or once after waking if
