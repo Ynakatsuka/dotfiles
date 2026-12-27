@@ -11,6 +11,9 @@
     <!-- Snapshot worktrees reused by the Codex review benchmark. -->
     <string>--exclude</string>
     <string>*/codex-review-bench/*</string>
+    <!-- Leftover Orca workspaces are cleaned up by hand, never by this job. -->
+    <string>--exclude</string>
+    <string>{{ .chezmoi.homeDir }}/orca/workspaces/*</string>
   </array>
   <!-- launchd runs a missed calendar job once after the Mac wakes. -->
   <key>StartCalendarInterval</key>

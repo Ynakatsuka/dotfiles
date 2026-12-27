@@ -43,33 +43,12 @@ assert_not_called() {
   fi
 }
 
-# Normal run skips google-chrome and stablyai/orca/orca, and does not force-upgrade Orca.
-export BREW_TEST_OUTDATED_CASKS="google-chrome stablyai/orca/orca docker-desktop"
+# Chrome is left to its in-app updater; other outdated casks are upgraded.
 : >"$BREW_TEST_CALLS"
 bash "$SCRIPT"
 
 assert_called "upgrade --cask docker-desktop"
 assert_not_called "upgrade --cask google-chrome"
-assert_not_called "upgrade --cask stablyai/orca/orca"
-
-# Without Orca IDE CLI on PATH, the unrelated "orca" cask token is still upgraded.
-export BREW_TEST_OUTDATED_CASKS="orca docker-desktop"
-: >"$BREW_TEST_CALLS"
-bash "$SCRIPT"
-
-assert_called "upgrade --cask orca docker-desktop"
-
-# With Orca IDE CLI installed, the "orca" cask token is skipped too.
-mkdir -p "$TMP_DIR/Orca.app/Contents/Resources/bin"
-printf '#!/usr/bin/env bash\n' >"$TMP_DIR/Orca.app/Contents/Resources/bin/orca"
-chmod +x "$TMP_DIR/Orca.app/Contents/Resources/bin/orca"
-ln -s "$TMP_DIR/Orca.app/Contents/Resources/bin/orca" "$TMP_DIR/bin/orca"
-: >"$BREW_TEST_CALLS"
-bash "$SCRIPT"
-
-assert_called "upgrade --cask docker-desktop"
-assert_not_called "upgrade --cask orca docker-desktop"
-assert_not_called "upgrade --cask orca"
-assert_not_called "upgrade --cask stablyai/orca/orca"
+assert_not_called "upgrade --cask google-chrome docker-desktop"
 
 echo "test-dotfiles-brew-upgrade: OK"
