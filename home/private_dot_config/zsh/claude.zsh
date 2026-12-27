@@ -52,7 +52,7 @@ function fzf-session-resume() {
             BUFFER="codex resume $session_id"
         else
             # `codex resume` only looks in its own CODEX_HOME, so run it in
-            # the home that holds the session, such as another Orca account.
+            # the home that holds the session.
             BUFFER="CODEX_HOME=${(qq)session_home} codex resume $session_id"
         fi
         zle accept-line

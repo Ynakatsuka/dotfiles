@@ -49,13 +49,23 @@ cat >"$EXISTING_HOOKS" <<'JSON'
         "timeout": 10
       }
     ]
+  },
+  "other-tool": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "/Users/example/other-hook.sh"
+      }
+    ]
   }
 }
 JSON
 
 MERGED="$("$BASH_TEST_BIN" "$MODIFY_SCRIPT" <"$EXISTING_HOOKS")"
-jq -e '."orca-status".PreInvocation | length == 1' <<<"$MERGED" >/dev/null ||
-  fail "existing orca-status hook was not preserved"
+jq -e '."other-tool".PreInvocation | length == 1' <<<"$MERGED" >/dev/null ||
+  fail "existing hook group was not preserved"
+jq -e 'has("orca-status") | not' <<<"$MERGED" >/dev/null ||
+  fail "retired orca-status hook was kept"
 jq -e '."sync-worktree-base".SessionStart | length == 1' <<<"$MERGED" >/dev/null ||
   fail "sync-worktree-base SessionStart hook was not added"
 jq -e '."sync-worktree-base".SessionStart[0].command | endswith("/.local/bin/agy-sync-worktree-base")' <<<"$MERGED" >/dev/null ||
@@ -242,14 +252,7 @@ OUT="$(run_hook "$APP_TP" "$WT_TRACKING")"
 assert_eq "{}" "$OUT" "worktree tracking pruned non-base upstream should be skipped"
 assert_eq "$STG_OLD" "$(git -C "$WT_TRACKING" rev-parse HEAD)" "tracking worktree HEAD must stay unchanged"
 
-# 2k. Orca and *-worktree/ (manual gw-create-worktree) paths must be skipped.
-WT_ORCA="$TMP_DIR/orca/workspaces/repo-stg/task-1"
-mkdir -p "$(dirname "$WT_ORCA")"
-git -C "$TMP_DIR/repo-stg" worktree add --quiet -b orca/task-1 "$WT_ORCA" "$STG_OLD"
-OUT="$(run_hook "$APP_TP" "$WT_ORCA")"
-assert_eq "{}" "$OUT" "Orca worktree path should be skipped"
-assert_eq "$STG_OLD" "$(git -C "$WT_ORCA" rev-parse HEAD)" "Orca worktree HEAD must stay unchanged"
-
+# 2k. *-worktree/ (manual gw-create-worktree) paths must be skipped.
 WT_MANUAL="$TMP_DIR/repo-stg-worktree/manual-task"
 mkdir -p "$(dirname "$WT_MANUAL")"
 git -C "$TMP_DIR/repo-stg" worktree add --quiet -b manual/task "$WT_MANUAL" "$STG_OLD"

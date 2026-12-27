@@ -6,7 +6,7 @@
 # Safety contract:
 # - Runs only for Antigravity App sessions (transcriptPath under
 #   ~/.gemini/antigravity/brain/), never for CLI or IDE sessions.
-# - Never touches the main repository checkout, Orca/Claude/subagent/manual
+# - Never touches the main repository checkout, Claude/subagent/manual
 #   (*-worktree/*) worktrees, dirty worktrees (including under
 #   status.showUntrackedFiles=no), branches configured to track a non-base
 #   remote branch (even after prune), or worktrees whose HEAD reflog already
@@ -39,8 +39,8 @@ if [[ -z "$INPUT" ]]; then
   exit 0
 fi
 
-# Limit to Antigravity App sessions so CLI/IDE sessions in Orca or manual
-# worktrees are untouched.
+# Limit to Antigravity App sessions so CLI/IDE sessions in manual worktrees
+# are untouched.
 TRANSCRIPT_PATH="$(jq -r '.transcriptPath // empty' <<<"$INPUT" 2>/dev/null || true)"
 case "$TRANSCRIPT_PATH" in
   *"/.gemini/antigravity/brain/"*) ;;
@@ -205,7 +205,7 @@ sync_worktree() {
 
   # Skip subagent temporary worktrees and other tools'/manual managed worktrees.
   case "$top_level" in
-    *"/.system_generated/worktrees/"* | *"/orca/workspaces/"* | *"/.claude/worktrees/"* | *"-worktree/"*)
+    *"/.system_generated/worktrees/"* | *"/.claude/worktrees/"* | *"-worktree/"*)
       return 0
       ;;
   esac

@@ -15,21 +15,18 @@ local hyper = {"alt", "ctrl"}
 -- LAYOUT CONFIGURATION
 -- ============================================================================
 
--- External Display Layout (3-pane configuration)
--- Left: 50% | Right: 50%
--- Left side: Top 20% | Bottom 80%
--- Right side: Orca full height
+-- External Display Layout (left half only)
+-- Left: 50%, split into Top 20% | Bottom 80%
+-- Right: 50% is left unassigned
 local externalLayout = {
     -- Split ratios
     leftWidth = 0.5,   -- Left side: 50%
-    rightWidth = 0.5,  -- Right side: 50%
     leftTopHeight = 0.2,     -- Left top area: 20%
     leftBottomHeight = 0.8,  -- Left bottom area: 80%
 
     -- Application assignments
     leftTop = "Sublime Text",    -- Left top (50% x 20%)
-    leftBottom = "Google Chrome", -- Left bottom (50% x 80%)
-    right = "Orca"                -- Right full height
+    leftBottom = "Google Chrome" -- Left bottom (50% x 80%)
 }
 
 -- Built-in Display Layout
@@ -42,18 +39,8 @@ local builtInLayout = {
     },
 
     fullscreenApps = {
-        "Google Chrome",
-        "Orca"
+        "Google Chrome"
     }
-}
-
--- ============================================================================
--- APPLICATION NAMES
--- ============================================================================
-
--- Application names as they appear in the system
-local apps = {
-    orca = "Orca"
 }
 
 -- Check if a screen name belongs to a known external display
@@ -176,7 +163,7 @@ local function getAppWindows(app)
     return usableWindows
 end
 
--- Layout configuration for external display (3-pane)
+-- Layout configuration for external display
 -- Only affects windows currently on the external display
 local function layoutExternalDisplay()
     local externalScreen = getExternalScreen()
@@ -188,7 +175,6 @@ local function layoutExternalDisplay()
 
     -- Calculate dimensions based on configuration
     local leftWidth = frame.w * externalLayout.leftWidth
-    local rightWidth = frame.w * externalLayout.rightWidth
     local leftTopHeight = frame.h * externalLayout.leftTopHeight
     local leftBottomHeight = frame.h * externalLayout.leftBottomHeight
 
@@ -207,13 +193,6 @@ local function layoutExternalDisplay()
             y = frame.y + leftTopHeight,
             w = leftWidth,
             h = leftBottomHeight
-        },
-        -- Right: Orca (full height)
-        [externalLayout.right] = {
-            x = frame.x + leftWidth,
-            y = frame.y,
-            w = rightWidth,
-            h = frame.h
         }
     }
 
@@ -253,7 +232,7 @@ local function layoutBuiltInDisplay()
         end
     end
 
-    -- Position apps that use fullscreen (Chrome, Orca)
+    -- Position apps that use fullscreen (Chrome)
     for _, appName in ipairs(builtInLayout.fullscreenApps) do
         local app = hs.application.get(appName)
         if app then
@@ -269,24 +248,6 @@ local function layoutBuiltInDisplay()
                 end
             end
         end
-    end
-end
-
--- Maximize Orca when only the built-in display is in use
-local function maximizeOrcaOnBuiltInDisplay()
-    if isExternalDisplayConnected() then
-        return
-    end
-
-    local builtInScreen = getBuiltInScreen()
-    local app = hs.application.get(apps.orca)
-    if not builtInScreen or not app then
-        return
-    end
-
-    local frame = builtInScreen:frame()
-    for _, window in ipairs(getAppWindows(app)) do
-        window:setFrame(frame, 0)
     end
 end
 
@@ -442,8 +403,4 @@ hs.hotkey.bind({"cmd", "alt"}, "J", function()
     end
 
     moveWindowToScreenMaximized(window, targetScreen)
-end)
-
-hs.hotkey.bind(hyper, "L", function()
-    maximizeOrcaOnBuiltInDisplay()
 end)
