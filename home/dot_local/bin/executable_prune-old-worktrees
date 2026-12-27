@@ -13,8 +13,6 @@ from datetime import datetime
 from http.client import HTTPException
 from pathlib import Path
 from typing import Any
-from urllib.error import HTTPError
-from urllib.parse import quote
 from urllib.request import urlopen
 
 SECONDS_PER_DAY = 24 * 60 * 60
@@ -23,7 +21,9 @@ SECONDS_PER_DAY = 24 * 60 * 60
 @dataclass(frozen=True)
 class ProjectRef:
     main_repo_path: Path
-    project_ids: tuple[str, ...]
+    project_ids: frozenset[str]
+    session_epoch: float | None
+    keep_reason: str | None
 
 
 @dataclass(frozen=True)
@@ -34,12 +34,10 @@ class CleanupConfig:
 
 
 @dataclass(frozen=True)
-class Activity:
-    worktree_path: Path
-    main_repo_path: Path
-    project_ids: tuple[str, ...]
-    latest_file_epoch: float
-    latest_session_epoch: float | None
+class WorktreeState:
+    file_epoch: float
+    branch: str | None
+    oid: str
 
 
 def parse_args() -> argparse.Namespace:
@@ -88,8 +86,6 @@ def fetch_json(url: str) -> Any:
     try:
         with urlopen(url, timeout=30) as response:
             return json.load(response)
-    except HTTPError:
-        raise
     except (OSError, HTTPException, ValueError) as error:
         raise RuntimeError(f"failed to fetch {url}: {error}") from error
 
@@ -130,127 +126,102 @@ def read_project_refs(origin: str, ghq_root: Path) -> dict[Path, ProjectRef]:
     if not isinstance(payload, dict) or not isinstance(payload.get("projects"), list):
         fail("CCV /api/projects response must contain a projects array")
 
-    mutable_refs: dict[Path, tuple[Path, list[str]]] = {}
-    for raw_project in payload["projects"]:
-        if not isinstance(raw_project, dict):
+    projects_by_path: dict[Path, list[dict[str, Any]]] = {}
+    repos_by_path: dict[Path, Path] = {}
+    for project in payload["projects"]:
+        if not isinstance(project, dict):
             fail("CCV project entry must be an object")
-        meta = raw_project.get("meta")
+        meta = project.get("meta")
         if not isinstance(meta, dict) or meta.get("isWorktree") is not True:
             continue
 
-        raw_id = raw_project.get("id")
         raw_worktree = meta.get("projectPath")
         raw_main = meta.get("mainRepoPath")
-        if not all(isinstance(value, str) and value for value in (raw_id, raw_worktree, raw_main)):
+        if not all(isinstance(value, str) and value for value in (project.get("id"), raw_worktree, raw_main)):
             fail("CCV worktree project is missing id, projectPath, or mainRepoPath")
 
         worktree_path = Path(raw_worktree).resolve()
         main_repo_path = Path(raw_main).resolve()
         if not is_within(worktree_path, ghq_root):
             continue
-
-        expected_parent = Path(f"{main_repo_path}-worktree")
-        if worktree_path.parent != expected_parent:
+        if worktree_path.parent != Path(f"{main_repo_path}-worktree"):
             print(f"SKIP convention-mismatch {worktree_path}")
             continue
-
-        existing = mutable_refs.get(worktree_path)
-        if existing is None:
-            mutable_refs[worktree_path] = (main_repo_path, [raw_id])
-            continue
-        if existing[0] != main_repo_path:
+        if repos_by_path.setdefault(worktree_path, main_repo_path) != main_repo_path:
             fail(f"CCV returned conflicting main repositories for {worktree_path}")
-        existing[1].append(raw_id)
+        projects_by_path.setdefault(worktree_path, []).append(project)
 
-    return {
-        worktree_path: ProjectRef(main_repo_path, tuple(project_ids))
-        for worktree_path, (main_repo_path, project_ids) in mutable_refs.items()
-    }
+    refs = {}
+    for path, projects in projects_by_path.items():
+        project_ids = frozenset(project["id"] for project in projects)
+        try:
+            session_epoch = max(parse_timestamp(project.get("lastModifiedAt")) for project in projects)
+        except (TypeError, ValueError, OverflowError):
+            refs[path] = ProjectRef(repos_by_path[path], project_ids, None, "invalid-session-time")
+            continue
+        # Claude projects report directory mtime, and the listing can omit other
+        # providers' sessions at the same cwd as a Claude project.
+        if any(not is_provider_project(project.get("source")) for project in projects):
+            refs[path] = ProjectRef(repos_by_path[path], project_ids, None, "unverified-session-time")
+            continue
+        refs[path] = ProjectRef(repos_by_path[path], project_ids, session_epoch, None)
+    return refs
 
 
-def parse_timestamp(value: Any, label: str) -> float:
-    if not isinstance(value, str) or not value:
-        fail(f"{label} must be a non-empty ISO 8601 string")
+def is_provider_project(source: Any) -> bool:
+    return isinstance(source, dict) and source.get("kind") == "provider-virtual"
+
+
+def parse_timestamp(value: Any) -> float:
+    if not isinstance(value, str):
+        raise TypeError("lastModifiedAt must be a timestamp")
     normalized = f"{value[:-1]}+00:00" if value.endswith("Z") else value
-    try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as error:
-        fail(f"invalid {label}: {value}: {error}")
+    parsed = datetime.fromisoformat(normalized)
     if parsed.tzinfo is None:
-        fail(f"{label} must include a timezone: {value}")
+        raise ValueError("lastModifiedAt must include a timezone")
     return parsed.timestamp()
 
 
-def latest_session_epoch(origin: str, project_ids: tuple[str, ...]) -> float | None:
-    latest: float | None = None
-    not_found: HTTPError | None = None
-    for project_id in project_ids:
-        encoded_id = quote(project_id, safe="")
-        try:
-            payload = fetch_json(
-                f"{origin.rstrip('/')}/api/projects/{encoded_id}/latest-session"
-            )
-        except HTTPError as error:
-            error.close()
-            if error.code != 404:
-                raise
-            not_found = error
+def read_active_sessions(origin: str) -> tuple[set[str], set[Path]]:
+    payload = fetch_json(f"{origin.rstrip('/')}/api/agents/session-processes")
+    if not isinstance(payload, dict) or not isinstance(payload.get("processes"), list):
+        fail("CCV session processes response must contain a processes array")
+    project_ids: set[str] = set()
+    paths: set[Path] = set()
+    for process in payload["processes"]:
+        if not isinstance(process, dict):
+            fail("CCV session process must be an object")
+        project_id = process.get("projectId")
+        status = process.get("status")
+        cwd = process.get("cwd")
+        if not isinstance(project_id, str) or status not in (
+            "starting", "running", "waiting", "paused", "completed",
+        ) or (cwd not in (None, "") and (not isinstance(cwd, str) or not Path(cwd).is_absolute())):
+            fail("CCV session process has an invalid projectId, status, or cwd")
+        if (
+            status in ("starting", "running", "waiting")
+            or process.get("queueLength")
+            or process.get("backgroundTasks")
+            or process.get("keptForRestart")
+        ):
+            project_ids.add(project_id)
+            if cwd:
+                paths.add(Path(cwd).resolve())
+    return project_ids, paths
+
+
+def local_process_cwds() -> set[Path]:
+    paths: set[Path] = set()
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdecimal():
             continue
-        if not isinstance(payload, dict) or "latestSession" not in payload:
-            fail(f"latest-session response for {project_id} must contain latestSession")
-        session = payload["latestSession"]
-        if session is None:
-            continue
-        if not isinstance(session, dict):
-            fail(f"latestSession for {project_id} must be an object or null")
-        timestamp = parse_timestamp(
-            session.get("lastModifiedAt"),
-            f"latest session timestamp for {project_id}",
-        )
-        latest = timestamp if latest is None else max(latest, timestamp)
-
-    # A missing project or route can hide a newer session under another ID.
-    if not_found is not None:
-        raise not_found
-    return latest
-
-
-class SessionUnavailable(Exception):
-    pass
-
-
-class SessionChecks:
-    def __init__(self, origin: str) -> None:
-        self.origin = origin
-        self.confirmed = 0
-        self.not_found = 0
-        self.errors = 0
-
-    def latest_epoch(self, worktree_path: Path, project_ids: tuple[str, ...]) -> float | None:
         try:
-            epoch = latest_session_epoch(self.origin, project_ids)
-        except (HTTPError, RuntimeError) as error:
-            if isinstance(error, HTTPError) and error.code == 404:
-                self.not_found += 1
-                print(f"KEEP session-http-404 {worktree_path}")
-            else:
-                self.record_error(worktree_path, str(error))
-            raise SessionUnavailable from error
-        self.confirmed += 1
-        return epoch
-
-    def record_error(self, worktree_path: Path, message: str) -> None:
-        self.errors += 1
-        print(f"KEEP session-error {worktree_path}: {message}", file=sys.stderr)
-
-    def exit_status(self) -> int:
-        if self.not_found and not self.confirmed and not self.errors:
-            print("Error: every worktree session check encountered HTTP 404", file=sys.stderr)
-            return 1
-        return int(self.errors > 0)
-
-    def summary(self) -> str:
-        return f"session_http_404={self.not_found} session_errors={self.errors}"
+            cwd = Path(os.readlink(entry / "cwd"))
+        except (FileNotFoundError, PermissionError, ProcessLookupError):
+            continue
+        if cwd.is_absolute():
+            paths.add(cwd)
+    return paths
 
 
 def latest_file_epoch(worktree_path: Path) -> float | None:
@@ -261,8 +232,6 @@ def latest_file_epoch(worktree_path: Path) -> float | None:
             str(worktree_path),
             "ls-files",
             "--cached",
-            "--others",
-            "--exclude-standard",
             "-z",
         ],
         check=True,
@@ -278,79 +247,26 @@ def latest_file_epoch(worktree_path: Path) -> float | None:
     latest: float | None = None
     for relative_path in relative_paths:
         file_path = worktree_path / relative_path
-        if not file_path.exists() and not file_path.is_symlink():
+        try:
+            timestamp = file_path.stat(follow_symlinks=False).st_mtime
+        except FileNotFoundError:
             continue
-        timestamp = file_path.stat(follow_symlinks=False).st_mtime
         latest = timestamp if latest is None else max(latest, timestamp)
     return latest
 
 
-def registered_worktrees(main_repo_path: Path) -> set[Path]:
-    result = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(main_repo_path),
-            "-c",
-            "core.quotePath=false",
-            "worktree",
-            "list",
-            "--porcelain",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
+def registered_worktrees(main_repo_path: Path) -> dict[Path, bool]:
+    output = subprocess.check_output(
+        ["git", "-C", str(main_repo_path), "-c", "core.quotePath=false", "worktree", "list", "--porcelain"],
+        stderr=subprocess.PIPE,
     )
-    return {
-        Path(field.removeprefix("worktree ")).resolve()
-        for field in result.stdout.splitlines()
-        if field.startswith("worktree ")
-    }
-
-
-def collect_activity(checks: SessionChecks, refs: dict[Path, ProjectRef]) -> list[Activity]:
-    registered_by_main: dict[Path, set[Path]] = {}
-    activities: list[Activity] = []
-    for worktree_path, project_ref in sorted(refs.items()):
-        if not worktree_path.is_dir():
-            print(f"SKIP missing-worktree {worktree_path}")
-            continue
-        if not project_ref.main_repo_path.is_dir():
-            fail(f"main repository does not exist: {project_ref.main_repo_path}")
-
-        registered = registered_by_main.get(project_ref.main_repo_path)
-        if registered is None:
-            registered = registered_worktrees(project_ref.main_repo_path)
-            registered_by_main[project_ref.main_repo_path] = registered
-        if worktree_path not in registered:
-            fail(f"path is not a registered worktree: {worktree_path}")
-
-        file_epoch = latest_file_epoch(worktree_path)
-        if file_epoch is None:
-            print(f"SKIP no-files {worktree_path}")
-            continue
-        try:
-            session_epoch = checks.latest_epoch(worktree_path, project_ref.project_ids)
-        except SessionUnavailable:
-            continue
-        activities.append(
-            Activity(
-                worktree_path=worktree_path,
-                main_repo_path=project_ref.main_repo_path,
-                project_ids=project_ref.project_ids,
-                latest_file_epoch=file_epoch,
-                latest_session_epoch=session_epoch,
-            )
-        )
-    return activities
-
-
-def format_epoch(epoch: float) -> str:
-    return datetime.fromtimestamp(epoch).astimezone().isoformat(timespec="seconds")
-
-
-def format_optional_epoch(epoch: float | None) -> str:
-    return "none" if epoch is None else format_epoch(epoch)
+    registered = {}
+    for entry in output.split(b"\n\n"):
+        first, *fields = entry.split(b"\n")
+        if first.startswith(b"worktree "):
+            path = Path(os.fsdecode(first.removeprefix(b"worktree "))).resolve()
+            registered[path] = any(field.split(b" ", 1)[0] == b"locked" for field in fields)
+    return registered
 
 
 def git_output(repo_path: Path, *args: str) -> str:
@@ -429,6 +345,59 @@ def is_ancestor(main_repo_path: Path, oid: str, target: str) -> bool:
     fail(f"failed to compare {oid} with {target} in {main_repo_path}")
 
 
+def inspect_worktree(path: Path) -> tuple[str, None] | tuple[None, WorktreeState]:
+    try:
+        if git_output(path, "rev-parse", "--show-toplevel") != str(path):
+            return "git-unreadable", None
+        if git_output(path, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"):
+            return "uncommitted-changes", None
+        branch, oid = branch_and_oid(path)
+        if branch is None and not git_output(
+            path, "for-each-ref", "--contains", oid, "--count=1",
+            "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags",
+        ):
+            return "unreferenced-detached-head", None
+        file_epoch = latest_file_epoch(path)
+        if file_epoch is None:
+            return "no-files", None
+        return None, WorktreeState(file_epoch, branch, oid)
+    except (OSError, RuntimeError, subprocess.CalledProcessError):
+        return "git-unreadable", None
+
+
+def active_reason(
+    path: Path, project: ProjectRef, active_ids: set[str],
+    active_paths: set[Path], process_cwds: set[Path],
+) -> str | None:
+    if project.project_ids & active_ids or any(is_within(cwd, path) for cwd in active_paths):
+        return "active-session"
+    if any(is_within(cwd, path) for cwd in process_cwds):
+        return "active-process"
+    return None
+
+
+def remove_worktree(path: Path, repo: Path, current: WorktreeState, config: CleanupConfig) -> bool:
+    branch = current.branch
+    merge_target = None
+    if config.delete_branch_mode == "merged" and branch is not None and not is_protected_branch(branch):
+        for target in branch_merge_targets(repo, branch):
+            if is_ancestor(repo, current.oid, target):
+                merge_target = target
+                break
+    subprocess.run(["git", "-C", str(repo), "worktree", "remove", str(path)], check=True)
+    print(f"REMOVED {path}")
+    if merge_target is not None:
+        result = subprocess.run(
+            ["git", "-C", str(repo), "update-ref", "-d", f"refs/heads/{branch}", current.oid],
+            check=False,
+        )
+        if result.returncode != 0:
+            print(f"Error: could not delete merged branch {branch} for {path}", file=sys.stderr)
+            return False
+        print(f"DELETED-BRANCH {branch} merged-into={merge_target}")
+    return True
+
+
 def main() -> int:
     args = parse_args()
     config = read_cleanup_config(args.ccv_origin)
@@ -446,123 +415,79 @@ def main() -> int:
     retention_days = args.days if args.days is not None else config.retention_days
     cutoff = now_epoch - retention_days * SECONDS_PER_DAY
     refs = read_project_refs(args.ccv_origin, ghq_root)
-    checks = SessionChecks(args.ccv_origin)
-    activities = collect_activity(checks, refs)
-    candidates: list[Activity] = []
+    active_ids, active_paths = read_active_sessions(args.ccv_origin)
+    process_cwds = local_process_cwds()
+    registrations: dict[Path, dict[Path, bool]] = {}
+    candidates: dict[Path, WorktreeState] = {}
 
-    for activity in activities:
-        old_file = activity.latest_file_epoch <= cutoff
-        old_session = (
-            activity.latest_session_epoch is None
-            or activity.latest_session_epoch <= cutoff
-        )
-        state = "CANDIDATE" if old_file and old_session else "KEEP"
-        reason = ""
-        if state == "KEEP":
-            if not old_file and not old_session:
-                reason = " reason=recent-file-and-session"
-            else:
-                reason = " reason=recent-session" if old_file else " reason=recent-file"
-        print(
-            f"{state} {activity.worktree_path} "
-            f"file={format_epoch(activity.latest_file_epoch)} "
-            f"session={format_optional_epoch(activity.latest_session_epoch)}{reason}"
-        )
-        if old_file and old_session:
-            candidates.append(activity)
+    for path, project in sorted(refs.items()):
+        if not path.is_dir():
+            print(f"KEEP missing-worktree {path}")
+            continue
+        reason = active_reason(path, project, active_ids, active_paths, process_cwds) or project.keep_reason
+        if reason:
+            print(f"KEEP {reason} {path}")
+            continue
+        session_epoch = project.session_epoch
+        assert session_epoch is not None
+        if session_epoch > cutoff:
+            print(f"KEEP recent-session {path}")
+            continue
+        repo = project.main_repo_path
+        if repo not in registrations:
+            try:
+                registrations[repo] = registered_worktrees(repo)
+            except (OSError, subprocess.CalledProcessError):
+                registrations[repo] = {}
+        if path not in registrations[repo]:
+            print(f"KEEP git-unreadable {path}")
+            continue
+        if registrations[repo][path]:
+            print(f"KEEP locked-worktree {path}")
+            continue
+        reason, current = inspect_worktree(path)
+        if current is None:
+            print(f"KEEP {reason} {path}")
+        elif current.file_epoch > cutoff:
+            print(f"KEEP recent-file {path}")
+        else:
+            candidates[path] = current
+            print(f"CANDIDATE {path}")
 
-    if not args.apply:
-        print(f"DRY-RUN candidates={len(candidates)} inspected={len(refs)} {checks.summary()}")
-        return checks.exit_status()
+    if not args.apply or not candidates:
+        mode = "APPLIED removed=0" if args.apply else "DRY-RUN"
+        print(f"{mode} candidates={len(candidates)} inspected={len(refs)}")
+        return 0
 
+    # Refresh the list once for all candidates before changing any worktree.
+    refreshed = read_project_refs(args.ccv_origin, ghq_root)
+    active_ids, active_paths = read_active_sessions(args.ccv_origin)
     removed_count = 0
-    for activity in candidates:
-        current_file_epoch = latest_file_epoch(activity.worktree_path)
-        if current_file_epoch is None:
-            print(f"KEEP-UPDATED no-files {activity.worktree_path}")
+    failed = False
+    for path, original in candidates.items():
+        project = refreshed.get(path)
+        if project != refs[path]:
+            print(f"KEEP-UPDATED session-list-changed {path}")
+            continue
+        assert project is not None
+        reason = active_reason(path, project, active_ids, active_paths, local_process_cwds())
+        if reason:
+            print(f"KEEP-UPDATED {reason} {path}")
+            continue
+        reason, current = inspect_worktree(path)
+        if current != original:
+            print(f"KEEP-UPDATED {reason or 'git-or-files-changed'} {path}")
             continue
         try:
-            current_session_epoch = checks.latest_epoch(
-                activity.worktree_path, activity.project_ids
-            )
-        except SessionUnavailable:
-            continue
-        if (
-            activity.latest_session_epoch is not None
-            and current_session_epoch is None
-        ):
-            checks.record_error(activity.worktree_path, "latest session disappeared")
-            continue
-        session_updated = current_session_epoch is not None and (
-            activity.latest_session_epoch is None
-            or current_session_epoch > activity.latest_session_epoch
-        )
-        session_recent = (
-            current_session_epoch is not None and current_session_epoch > cutoff
-        )
-        if (
-            current_file_epoch > activity.latest_file_epoch
-            or session_updated
-            or current_file_epoch > cutoff
-            or session_recent
-        ):
-            print(
-                f"KEEP-UPDATED {activity.worktree_path} "
-                f"file={format_epoch(current_file_epoch)} "
-                f"session={format_optional_epoch(current_session_epoch)}"
-            )
-            continue
+            branch_cleanup_ok = remove_worktree(path, project.main_repo_path, current, config)
+            removed_count += 1
+            failed |= not branch_cleanup_ok
+        except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+            print(f"Error: cleanup failed for {path}: {error}", file=sys.stderr)
+            failed = True
 
-        branch, oid = branch_and_oid(activity.worktree_path)
-        merge_target = None
-        delete_branch = False
-        if config.delete_branch_mode == "merged" and branch is not None:
-            if is_protected_branch(branch):
-                print(f"KEEP-BRANCH protected {branch}")
-            else:
-                for target in branch_merge_targets(
-                    activity.main_repo_path, branch
-                ):
-                    if is_ancestor(activity.main_repo_path, oid, target):
-                        merge_target = target
-                        delete_branch = True
-                        break
-        subprocess.run(
-            [
-                "git",
-                "-C",
-                str(activity.main_repo_path),
-                "worktree",
-                "remove",
-                str(activity.worktree_path),
-                "--force",
-            ],
-            check=True,
-        )
-        removed_count += 1
-        print(f"REMOVED {activity.worktree_path}")
-        if delete_branch and branch is not None:
-            subprocess.run(
-                [
-                    "git",
-                    "-C",
-                    str(activity.main_repo_path),
-                    "update-ref",
-                    "-d",
-                    f"refs/heads/{branch}",
-                    oid,
-                ],
-                check=True,
-            )
-            print(f"DELETED-BRANCH {branch} merged-into={merge_target}")
-        elif branch is None:
-            print("KEEP-BRANCH detached")
-        elif not is_protected_branch(branch):
-            reason = "configured-keep" if config.delete_branch_mode == "keep" else "unmerged"
-            print(f"KEEP-BRANCH {reason} {branch}")
-
-    print(f"APPLIED removed={removed_count} inspected={len(refs)} {checks.summary()}")
-    return checks.exit_status()
+    print(f"APPLIED removed={removed_count} inspected={len(refs)}")
+    return int(failed)
 
 
 if __name__ == "__main__":
