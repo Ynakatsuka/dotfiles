@@ -75,6 +75,16 @@ shared_writing="home/dot_local/share/homeport-writing"
 for skill_md in home/dot_claude/skills/*/SKILL.md .agents/skills/*/SKILL.md "$workspace_source"/dot_agents/skills/*/SKILL.md; do
   skill_dir="$(dirname "${skill_md}")"
 
+  # Project skills must be available to Claude Code in a clean checkout.
+  if [[ "${skill_dir}" == .agents/skills/* ]]; then
+    discovery_link=".claude/skills/${skill_dir##*/}"
+    index_entry="$(git ls-files --stage -- "${discovery_link}")"
+    if [[ "${index_entry}" != "120000 "* || ! -L "${discovery_link}" ||
+      "$(readlink "${discovery_link}")" != "../../${skill_dir}" ]]; then
+      fail "${skill_dir}: missing tracked Claude Code link: ${discovery_link}"
+    fi
+  fi
+
   # 5a. paths mentioned in the skill's markdown must exist.
   # Docs reference DEPLOYED names; chezmoi source names may carry attribute
   # prefixes (executable_, private_), so check the prefixed variants too.
