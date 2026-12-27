@@ -106,7 +106,9 @@ def command(provider: str, prompt: str, codex_names_only: bool = False) -> list[
                 "--output-format", "stream-json"]  # fmt: skip
     # Always set it, so that the result does not depend on the deployed ~/.codex/config.toml.
     listing = f"features.omit_skill_descriptions={str(codex_names_only).lower()}"
-    return ["codex", "exec", "--json", "--ephemeral", "-m", model, "-s", "read-only", "-c", listing, prompt]
+    # Code Mode wraps reads in a generic tool call that omits command arguments from the JSON stream.
+    return ["codex", "exec", "--json", "--ephemeral", "--disable", "code_mode", "-m", model,
+            "-s", "read-only", "-c", listing, prompt]  # fmt: skip
 
 
 def opened(provider: str, line: str) -> tuple[str | None, bool]:
@@ -175,6 +177,7 @@ def run_one(provider: str, case: dict, repeat: int, args: argparse.Namespace) ->
         shutil.copy(args.rules, repo / "CLAUDE.md")
     reads, reached = case.get("reads"), False
     started, tools, skill, tail = time.time(), 0, None, ""
+    tool_error = None
     stderr_path = root / "stderr.txt"
     with stderr_path.open("w") as stderr:
         proc = subprocess.Popen(command(provider, case["prompt"], args.codex_names_only), cwd=repo, env=env, text=True,
@@ -192,6 +195,10 @@ def run_one(provider: str, case: dict, repeat: int, args: argparse.Namespace) ->
         assert proc.stdout is not None
         for line in proc.stdout:
             tail = line
+            if provider == "codex" and '"error"' in line and line.startswith("{"):
+                item = json.loads(line).get("item") or {}
+                if item.get("type") == "error":
+                    tool_error = str(item.get("message", "Codex reported a tool error"))
             found, is_tool = opened(provider, line)
             skill = skill or found
             tools += is_tool
@@ -207,13 +214,21 @@ def run_one(provider: str, case: dict, repeat: int, args: argparse.Namespace) ->
         error = f"timeout after {TIMEOUT_S}s"
     elif not stopped and code != 0:
         error = f"exit {code}: {(stderr_path.read_text() or tail)[-300:]}"
+    elif tool_error:
+        error = tool_error
     shutil.rmtree(root, ignore_errors=True)
     expect = case["expect"]
     names = {k: (v or {}).get("merged_into", (v or {}).get("name", k)) for k, v in args.descriptions.items()}
     wanted = {names.get(e, e) for e in expect}
     own = skill if skill and (skill in wanted or (args.skills / skill).is_dir() or skill in names.values()) else None
+    if case.get("out_of_scope"):
+        correct = skill is None
+    elif expect:
+        correct = skill in wanted
+    else:
+        correct = own is None
     return {"provider": provider, "model": MODELS[provider], "case": case["id"], "repeat": repeat, "opened": skill,
-            "ok": None if error else (skill in wanted if expect else own is None) and (reached or not reads),
+            "ok": None if error else correct and (reached or not reads),
             "tools_before": tools, "seconds": round(time.time() - started, 1), "error": error}  # fmt: skip
 
 
@@ -241,13 +256,23 @@ def main() -> None:
             print(row["provider"], row["case"], row["opened"], "OK" if row["ok"] else row["error"] or "NG", flush=True)
     results.sort(key=lambda r: (r["provider"], r["case"], r["repeat"]))
     args.out.write_text(json.dumps(results, ensure_ascii=False, indent=1) + "\n")
+    case_by_id = {case["id"]: case for case in cases}
     for provider in args.provider:
-        rows = [r for r in results if r["provider"] == provider and not r["error"]]
-        need = [r for r in rows if next(c for c in cases if c["id"] == r["case"])["expect"]]
-        rest = [r for r in rows if r not in need]
+        groups: dict[str, list[dict]] = {"needed": [], "out of scope": [], "not needed": []}
+        for row in results:
+            if row["provider"] != provider:
+                continue
+            case = case_by_id[row["case"]]
+            if case.get("out_of_scope"):
+                group = "out of scope"
+            elif case["expect"]:
+                group = "needed"
+            else:
+                group = "not needed"
+            groups[group].append(row)
+        counts = ", ".join(f"{group} {sum(r['ok'] is True for r in rows)}/{len(rows)}" for group, rows in groups.items())
         errors = sum(1 for r in results if r["provider"] == provider and r["error"])
-        print(f"{provider}: needed {sum(r['ok'] for r in need)}/{len(need)}, "
-              f"not needed {sum(r['ok'] for r in rest)}/{len(rest)}, errors {errors}")  # fmt: skip
+        print(f"{provider}: {counts}, errors {errors}")
 
 
 if __name__ == "__main__":

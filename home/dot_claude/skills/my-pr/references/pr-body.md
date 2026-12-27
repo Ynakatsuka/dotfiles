@@ -73,7 +73,7 @@ Examples:
 
 ## Measured results
 
-When the body claims a measured effect (speed, accuracy, cost, size) or compares approaches, follow `$HOME/.claude/skills/my-decision-note/references/fair-comparison.md`, and put what got worse in the same table as what improved.
+When the body claims a measured effect (speed, accuracy, cost, size) or compares approaches, follow `$HOME/.local/share/homeport-writing/references/fair-comparison.md`, and put what got worse in the same table as what improved.
 
 ## Review focus
 

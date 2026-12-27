@@ -1,6 +1,6 @@
 # Gemini で日本語を整える
 
-判断ノートの `note` の文章と、長い解説（my-diagram の手順5）の本文を、Antigravity CLI（`agy`）の Gemini で整える。書き直しは my-japanese-editor のスクリプトを使い、照合はこのスキルの `scripts/check_facts.py` で行う。短いノート（`short`）では省いてよい。
+判断ノートの `note` の文章と、my-visual で作る長い解説の本文を、Antigravity CLI（`agy`）の Gemini で整える。書き直しは my-japanese-editor のスクリプトを使い、照合は共通の `scripts/check_facts.py` で行う。短いノート（`short`）では省いてよい。
 
 ## 送るもの
 
@@ -31,7 +31,7 @@
 
 ```bash
 python3 "$HOME/.claude/skills/my-japanese-editor/scripts/rewrite_with_antigravity.py" rewrite < job.json >| result.json
-python3 "$HOME/.claude/skills/my-decision-note/scripts/check_facts.py" job.json result.json
+python3 "$HOME/.local/share/homeport-writing/scripts/check_facts.py" job.json result.json
 ```
 
 `check_facts.py` は、ブロックごとに `code`・URL・「」の文言・英数字の識別子・数値の落ちたものと増えたものを出し、差があれば終了コード 1 を返す。続けて自分で元と候補を読み比べる。

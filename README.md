@@ -194,6 +194,36 @@ In plan mode, `rtk-rewrite.sh` leaves commands unchanged, because rewritten read
 
 Run `bash tests/test-rtk-rewrite-hook.sh` after changing RTK, either script, or the registered Bash hooks.
 
+### Skill locations
+
+| Scope | Source and discovery |
+|---|---|
+| Shared | `home/dot_claude/skills/` deploys to `~/.claude/skills/`. A chezmoi script links those skills into `~/.agents/skills/` for Codex and Antigravity CLI. |
+| This repository | `my-update-models` and `my-skill-creator` live in `.agents/skills/`. The entries in `.claude/skills/` point to the same files. Both directories are outside the chezmoi source root. |
+| Homeport orchestrator | On Linux, chezmoi installs `my-decision-note` in `.agents/skills/` inside the existing `~/.claude-code-viewer/custom-agents/workspaces/orchestrator/` and links it from the workspace's `.claude/skills/`. Homeport owns the workspace settings and hooks. |
+
+Shared writing resources live under `~/.local/share/homeport-writing/` on
+every host. The orchestrator's skill and the shared visual skill use those
+resources.
+
+When migrating a host with Homeport, update the chezmoi source and apply the shared
+resources and the two workspace entries before the full apply removes the old global
+skill:
+
+```bash
+workspace="$HOME/.claude-code-viewer/custom-agents/workspaces/orchestrator"
+chezmoi diff "$HOME/.local/share/homeport-writing" \
+  "$workspace/.agents/skills/my-decision-note" "$workspace/.claude/skills/my-decision-note"
+chezmoi apply --parent-dirs "$HOME/.local/share/homeport-writing" \
+  "$workspace/.agents/skills/my-decision-note" "$workspace/.claude/skills/my-decision-note"
+test -f "$workspace/.agents/skills/my-decision-note/SKILL.md" &&
+  test -f "$workspace/.claude/skills/my-decision-note/SKILL.md"
+```
+
+After both checks pass, inspect `chezmoi diff` and run the full `chezmoi apply`.
+Start a new session in the orchestrator workspace to pick up the project skill.
+On a host without Homeport, use the full apply and skip the workspace commands.
+
 ### Model Delegation
 
 Reading a whole large file loads it into the agent's context. Following the
@@ -204,9 +234,9 @@ the script) and prints only its answer, and
 `Read` and `cat` of text files over 350 lines. The guard catches accidental
 whole-file reads; it is not a security boundary. It is registered for
 Claude Code in `home/.chezmoitemplates/claude-settings.json` and for Codex by
-`home/dot_codex/hooks.json.tmpl`; the shared `my-bulk-read` skill under
-`~/.claude/skills/` is linked into `~/.agents/skills/` and tells both agents
-when to delegate.
+`home/dot_codex/hooks.json.tmpl`. For a summary, use
+`bulk-read --question "<specific question>" <file>...`. The command sends the
+files verbatim. Use a search or bounded read for exact lines and edits.
 
 Codex treats the guard as an unmanaged hook. After `chezmoi apply`, review and
 trust it with `/hooks` in an interactive Codex session; until then Codex skips

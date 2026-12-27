@@ -57,7 +57,7 @@ Stop honestly when every remaining cluster is either proposed for review, genuin
 
 ## 4. Report
 
-Follow `$HOME/.claude/skills/my-decision-note/references/fair-comparison.md` so coverage gains appear alongside added check runtime (`before → after`), added rules/files/config complexity, and any unmeasured items (`未測定`).
+Follow `$HOME/.local/share/homeport-writing/references/fair-comparison.md` so coverage gains appear alongside added check runtime (`before → after`), added rules/files/config complexity, and any unmeasured items (`未測定`).
 
 Write in Japanese with these parts:
 

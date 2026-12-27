@@ -33,7 +33,7 @@ fail() {
 # --- 1. Top-level layout -----------------------------------------------------
 # .chezmoiroot narrows the chezmoi source to home/; anything else at the top
 # level is repo-only. New entries must be added here deliberately.
-ALLOWED_TOP_LEVEL=".chezmoiroot .github .gitignore .pre-commit-config.yaml AGENTS.md CLAUDE.md README.md _typos.toml bootstrap home scripts tests"
+ALLOWED_TOP_LEVEL=".agents .chezmoiroot .claude .github .gitignore .pre-commit-config.yaml AGENTS.md CLAUDE.md README.md _typos.toml bootstrap home scripts tests"
 while IFS= read -r entry; do
   case " ${ALLOWED_TOP_LEVEL} " in
     *" ${entry} "*) ;;
@@ -69,8 +69,21 @@ done < <(
 )
 
 # --- 5. Skill integrity --------------------------------------------------------
-for skill_md in home/dot_claude/skills/*/SKILL.md; do
+workspace_source="home/dot_claude-code-viewer/custom-agents/workspaces/orchestrator"
+shared_writing="home/dot_local/share/homeport-writing"
+
+for skill_md in home/dot_claude/skills/*/SKILL.md .agents/skills/*/SKILL.md "$workspace_source"/dot_agents/skills/*/SKILL.md; do
   skill_dir="$(dirname "${skill_md}")"
+
+  # Project skills must be available to Claude Code in a clean checkout.
+  if [[ "${skill_dir}" == .agents/skills/* ]]; then
+    discovery_link=".claude/skills/${skill_dir##*/}"
+    index_entry="$(git ls-files --stage -- "${discovery_link}")"
+    if [[ "${index_entry}" != "120000 "* || ! -L "${discovery_link}" ||
+      "$(readlink "${discovery_link}")" != "../../${skill_dir}" ]]; then
+      fail "${skill_dir}: missing tracked Claude Code link: ${discovery_link}"
+    fi
+  fi
 
   # 5a. paths mentioned in the skill's markdown must exist.
   # Docs reference DEPLOYED names; chezmoi source names may carry attribute
@@ -78,12 +91,15 @@ for skill_md in home/dot_claude/skills/*/SKILL.md; do
   # my-skill-creator is exempt: its guide is full of illustrative example
   # paths (scripts/fetch_data.py, references/aws.md, ...) that are not files.
   # A mention prefixed with skills/<name>/ (as in $HOME/.claude/skills/<name>/...)
-  # points into that skill, so it is checked there.
+  # points into that skill. A homeport-writing/ prefix points to the shared resources.
   if [ "$(basename "${skill_dir}")" != "my-skill-creator" ]; then
     while IFS= read -r mention; do
       shown="${mention}"
       base_dir="${skill_dir}"
-      if [[ "${mention}" == skills/* ]]; then
+      if [[ "${mention}" == homeport-writing/* ]]; then
+        base_dir="${shared_writing}"
+        mention="${mention#homeport-writing/}"
+      elif [[ "${mention}" == skills/* ]]; then
         target_skill="${mention#skills/}"
         target_skill="${target_skill%%/*}"
         base_dir="home/dot_claude/skills/${target_skill}"
@@ -96,7 +112,7 @@ for skill_md in home/dot_claude/skills/*/SKILL.md; do
         [ ! -e "${base_dir}/${mention_dir}/private_${mention_base}" ]; then
         fail "${skill_dir}: docs mention missing file: ${shown}"
       fi
-    done < <(grep -RhoE '(skills/[a-z0-9-]+/)?(scripts|references)/[A-Za-z0-9._/-]+\.[A-Za-z0-9]+' \
+    done < <(grep -RhoE '((skills/[a-z0-9-]+/|homeport-writing/)?(scripts|references)/|homeport-writing/assets/)[A-Za-z0-9._/-]+\.[A-Za-z0-9]+' \
       --include='*.md' "${skill_dir}" | sort -u)
     while IFS= read -r test_mention; do
       [ -e "${test_mention}" ] || fail "${skill_dir}: docs mention missing repo test: ${test_mention}"

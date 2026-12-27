@@ -39,7 +39,7 @@ take `remaining` and `links`. The tool definition has the fields and their limit
 
 ## 2. Write the content
 
-Read `references/style.md` first; it holds the user's preferences. Also:
+Read `$HOME/.local/share/homeport-writing/references/style.md` first; it holds the user's preferences. Also:
 
 - Write plain text in the user's language: short sentences with a clear subject, terms explained
   at first use, identifiers in backticks, no other Markdown.
@@ -48,7 +48,7 @@ Read `references/style.md` first; it holds the user's preferences. Also:
 - Show what speaks against the conclusion: worse numbers in `bars`, `significant: false` for a
   difference within noise, `ng` and `skip` checks, and limits in `caveats` or `remaining`. Name
   a failed or unconfirmed point in `conclusion` too when it bears on the decision.
-- For numbers, options, or a proposal, follow `references/fair-comparison.md`. `bars` draws only
+- For numbers, options, or a proposal, follow `$HOME/.local/share/homeport-writing/references/fair-comparison.md`. `bars` draws only
   the difference, so put the ratio in the `label` (「学習時間（2.1倍）」), and list what was not
   measured in `caveats` as 「未測定: …」. When `bars` or `metrics` is full, drop an improvement
   before a worse number.
@@ -56,7 +56,7 @@ Read `references/style.md` first; it holds the user's preferences. Also:
   argument. Let the figure (`image`, `flow`, or `bars`) carry each chapter and put details in
   its `table`.
 - For an image, call `preview_image` and use the `previewId` it returns; say in `alt` what it
-  shows. Use `flow` for a simple sequence and the `my-diagram` skill for any other diagram.
+  shows. Use `flow` for a simple sequence and the diagram workflow in `my-visual` for any other diagram.
 - Name each link after its destination, never 「こちら」 or 「詳細」.
 
 A verification, as passed to `post_inbox_item`:
@@ -109,7 +109,7 @@ The `note` of a story:
 
 ## 3. Polish the Japanese
 
-Follow `references/gemini-polish.md` for the sentences in `note`. Skip it for a `short` note.
+Follow `$HOME/.local/share/homeport-writing/references/gemini-polish.md` for the sentences in `note`. Skip it for a `short` note.
 
 ## 4. Post
 
@@ -120,7 +120,7 @@ the note in `body`. To change a note, post again with the same `fingerprint` and
 ## 5. Keep the user's preferences
 
 When the user comments on what a note says or how it reads, add one dated line to
-`references/style.md`, or rewrite the line it contradicts, before continuing. Edit the file that
+`$HOME/.local/share/homeport-writing/references/style.md`, or rewrite the line it contradicts, before continuing. Edit the file that
 `chezmoi source-path` prints for the deployed one and run `chezmoi apply` on the target; commit
 only when asked. Tell the user which line changed. Comments on layout or color belong to
 Homeport's templates: report them instead of working around them.

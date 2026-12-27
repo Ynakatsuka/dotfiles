@@ -595,7 +595,7 @@ class RunDebateTests(unittest.TestCase):
 
     def test_surfaces_codex_failure_timeout_and_oserror_in_manifest(self) -> None:
         for case_name, extra, expected_text in (
-            ("exit1", {"fail_astra_on_round": 1}, "my-update-models"),
+            ("exit1", {"fail_astra_on_round": 1}, "check the installed Codex CLI version"),
             ("timeout", {"timeout_astra_on_round": 1}, "timed out"),
             ("oserror", {"raise_oserror_on_astra_round": 1}, "simulated spawn error"),
         ):

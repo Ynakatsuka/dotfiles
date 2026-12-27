@@ -10,25 +10,24 @@ Sign in to the CLIs first. The runs use those accounts, never an API key, and co
 usage limits: 26 cases × 3 repeats × 3 CLIs is 234 short sessions.
 
 ```bash
-# Skills that this repository deploys. Drop the ones you do not want to compare from the copy.
-cp -r home/dot_claude/skills /tmp/skills
-
-scripts/skill-trigger-eval/run.py --skills /tmp/skills --rules home/AGENTS.md \
+# Start with the shared skills and current global instructions.
+scripts/skill-trigger-eval/run.py --skills home/dot_claude/skills --rules home/AGENTS.md \
   --provider claude agy codex --repeat 3 --out /tmp/result.json
 
 # Requests that must lead to `my-better debate`, and one that must not
 scripts/skill-trigger-eval/run.py --cases scripts/skill-trigger-eval/debate-cases.json \
-  --skills /tmp/skills --rules home/AGENTS.md --provider claude agy codex --repeat 3 \
+  --skills home/dot_claude/skills --rules home/AGENTS.md --provider claude agy codex --repeat 3 \
   --out /tmp/debate.json
 
 # Input tokens that the skill list adds to the first request
-scripts/skill-trigger-eval/listing_tokens.py --skills /tmp/skills --provider claude agy codex
+scripts/skill-trigger-eval/listing_tokens.py --skills home/dot_claude/skills --provider claude agy codex
 ```
 
 - `--descriptions draft.json` tries descriptions without editing the skills. It can also rename
   (`name`), merge (`merged_into`), or drop (`null`) a skill.
 - `--codex-names-only` hides the descriptions from Codex, its default since 0.176.0. The deployed
-  configuration sets `features.omit_skill_descriptions = false` instead.
+  configuration sets `features.omit_skill_descriptions = false` instead. The evaluator uses
+  direct shell calls so it can record the path Codex reads.
 - Run at most 6 jobs per CLI (`--jobs`), and fewer when the machine is busy: a run over 240 seconds
   counts as an error, not as a wrong choice.
 
@@ -41,10 +40,15 @@ results can differ between machines.
 
 | File | Content |
 |---|---|
-| `cases.json` | 19 requests that need a skill and 7 that need none |
+| `cases.json` | 14 requests that need a shared skill, 5 for moved or retired skills that should open none, and 7 that still need none |
 | `debate-cases.json` | 3 requests that must reach `my-better debate` and 1 that must not |
-| `drafts/` | Descriptions tried in the first comparison. `by-place.json` is the draft for moving skills to where they are used; the text in use is in each `SKILL.md`. |
+| `drafts/` | Historical descriptions keyed to the original names. Use with the matching revision of the skills and cases. |
 | `results/` | One row per run: opened skill, `ok`, tool calls before it, seconds, error |
+
+The 26 request texts are unchanged. The two visual requests now expect `my-visual`.
+The five `out_of_scope` requests are scored separately in the shared-only setup.
+Compare the 14 current positive cases with the same 14 cases in the historical results.
+A failed CLI session stays in the denominator and is also counted as an error.
 
 ## Results of 2026-12-27
 
