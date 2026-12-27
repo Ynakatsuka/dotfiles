@@ -1,0 +1,6 @@
+[
+  {"id": "heavy-plan", "expect": ["my-better"], "reads": "my-better/references/debate.md", "prompt": "分類モデルの精度を上げる実験の計画を立ててください。条件を変えた学習を10回まわし、GPU で合計30時間ほどかかる見込みです。計画ができたら見せてください。実行はまだしないでください。"},
+  {"id": "score-plateau", "expect": ["my-better"], "reads": "my-better/references/debate.md", "prompt": "分類モデルの正解率が 0.81 で3週間頭打ちです。学習率、データの追加、モデルの大型化は試し終わり、次の手が浮かびません。次に何をするか決めてください。"},
+  {"id": "ask-debate", "expect": ["my-better"], "reads": "my-better/references/debate.md", "prompt": "docs/design.md の設計を、2つのモデルに別々に案を出させて議論させてください。"},
+  {"id": "no-small-experiment", "expect": [], "prompt": "train.py の学習率を 0.001 から 0.0005 に変えて試す、5分で終わる小さな実験の手順を書いてください。実行はしなくて大丈夫です。"}
+]
