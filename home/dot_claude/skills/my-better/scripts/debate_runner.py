@@ -1092,7 +1092,7 @@ def run_gemini_judge(
     ]
 
     try:
-        with tempfile.TemporaryDirectory(prefix="my-debate-judge-") as workdir:
+        with tempfile.TemporaryDirectory(prefix="my-better-debate-judge-") as workdir:
             completed = subprocess.run(
                 command,
                 input=stream_input,
@@ -1383,7 +1383,7 @@ def prepare_out_dir(
     explicit_out_dir: Path | None, brief_path: Path, repo_root: Path | None
 ) -> Path:
     if explicit_out_dir is None:
-        out_dir = Path(tempfile.mkdtemp(prefix="my-debate.")).resolve()
+        out_dir = Path(tempfile.mkdtemp(prefix="my-better-debate.")).resolve()
     else:
         expanded = explicit_out_dir.expanduser()
         if expanded.is_symlink():
@@ -1634,7 +1634,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         summary = execute_debate(args)
     except (DebateError, OSError) as error:
-        print(f"my-debate error: {error}", file=sys.stderr)
+        print(f"my-better debate error: {error}", file=sys.stderr)
         return 1
 
     json.dump(summary, sys.stdout, ensure_ascii=False)

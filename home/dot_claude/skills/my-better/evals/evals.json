@@ -12,6 +12,10 @@
     {"id": 9, "should_trigger": false, "prompt": "API がときどき 502 を返す。再現しないこともある。原因を調べて。"},
     {"id": 10, "should_trigger": false, "prompt": "users テーブルの行数を数える SQL を書いて。"},
     {"id": 11, "should_trigger": false, "prompt": "昼ごはん、カレーとラーメンどっちにしよう？"},
-    {"id": 12, "should_trigger": false, "prompt": "設定画面のレイアウト案を 2 つモックで見せて。"}
+    {"id": 12, "should_trigger": false, "prompt": "設定画面のレイアウト案を 2 つモックで見せて。"},
+    {"id": 13, "should_trigger": true, "prompt": "astraとopusで、この API 設計の 2 案を議論して。"},
+    {"id": 14, "should_trigger": true, "prompt": "画像分類モデルの学習計画を立てて。A100 で合計 20 時間くらい使う想定。"},
+    {"id": 15, "should_trigger": false, "prompt": "学習率だけ 1e-4 に変えて、15 分の実験をもう一度回して。"},
+    {"id": 16, "should_trigger": false, "prompt": "この関数の命名について codex に聞いて。"}
   ]
 }

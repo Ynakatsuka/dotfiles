@@ -1,4 +1,4 @@
-"""Unit tests for the my-debate orchestrator."""
+"""Unit tests for the my-better debate orchestrator."""
 
 from __future__ import annotations
 
@@ -138,7 +138,7 @@ def agy_stream_stdout(
 
 class RunDebateTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory(prefix="test-my-debate-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="test-my-better-debate-")
         self.tmp_path = Path(self.tmp.name)
         self.brief_path = self.tmp_path / "brief.md"
         self.brief_path.write_text(
@@ -706,6 +706,16 @@ class RunDebateTests(unittest.TestCase):
                     self.assertRaises(debate_runner.DebateError),
                 ):
                     debate_runner.execute_debate(args)
+
+    def test_schema_files_omit_schema_dialect_key(self) -> None:
+        # claude 2.1.358 exits 1 at startup when --json-schema has a draft 2020-12
+        # "$schema": 'no schema with key or ref "https://json-schema.org/..."'.
+        schema_paths = sorted(debate_runner.ASSETS_DIR.glob("*.schema.json"))
+        self.assertEqual(len(schema_paths), 3)
+        for schema_path in schema_paths:
+            with self.subTest(schema=schema_path.name):
+                schema = json.loads(schema_path.read_text(encoding="utf-8"))
+                self.assertNotIn("$schema", schema)
 
     def test_schema_validators_reject_invalid_payloads(self) -> None:
         empty_claims = sample_round1("x")

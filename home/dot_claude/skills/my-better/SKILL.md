@@ -1,17 +1,20 @@
 ---
 name: my-better
 description: >-
-  Rethink a task from first principles and deepen it: restate the real goal, separate verified
-  facts from assumptions and habit, rebuild options, cheaply test the riskiest assumption, and set
-  the expert practice, raw material, methods, and independent check. Use without being asked when progress is stuck or a metric has plateaued with no
-  next idea (「頭打ち」「次の手が浮かばない」「行き詰まった」「打つ手がない」), when torn between
-  designs or approaches that are hard to reverse (「AとBで迷っている」), when asking why a
-  procedure or convention is done the way it is (「なんでこうなってるんだっけ」「いつもこうしている」),
-  when a result is shallow (「浅い」「もっと深く」「物足りない」), when the user invokes my-better,
-  or before open-ended research, analysis, design, or writing whose quality depends on expertise
-  or evidence the request does not mention. Do NOT use for small everyday choices, routine edits,
-  single obvious fixes, quick lookups, fully specified tasks, finding a bug's or regression's
-  cause (my-diagnose), UI mock comparisons (my-mock), or work covered by my-debate or my-pr.
+  Rethink a task from first principles: restate the goal, separate facts from assumptions, rebuild
+  options, cheaply test the riskiest assumption, and set methods and an independent check. Use
+  without being asked when stuck or a metric has plateaued with no next idea (「頭打ち」「次の手が浮かばない」
+  「行き詰まった」「打つ手がない」), torn between hard-to-reverse options (「AとBで迷っている」), asked why a convention
+  exists (「なんでこうなってるんだっけ」「いつもこうしている」), a result is shallow (「浅い」「もっと深く」「物足りない」), or before
+  open-ended research, analysis, design, or writing that needs expertise or evidence the request
+  omits. Subcommand `debate`: Astra and Opus propose separately and cross-examine. Use it when
+  asked (「astraとopusで議論」「codexとclaudeで議論」「2モデルで議論」「debateして」「クロス検証」) or before showing a machine
+  learning plan that needs several GPU hours or more (「重い実験の計画」). Do NOT use for small choices,
+  small experiments, routine edits, obvious fixes, lookups, fully specified tasks, bug causes
+  (my-diagnose), UI mocks (my-mock), single-model delegation (my-agent), or PRs (my-pr).
+compatibility: >-
+  `debate` requires `python3` and the `codex` and `claude` CLIs; its optional Gemini judge requires
+  `agy`. The default command needs none of them.
 ---
 
 > Adapted from joshp123's `/better` skill
@@ -22,6 +25,32 @@ description: >-
 # Better
 
 Ask for a deeper version of the task, not a bigger one.
+
+## Choose the command
+
+| Command | Use when | What happens |
+|---|---|---|
+| (default) | The goal, premises, or facts are unsettled, or the work is shallow | One model rethinks them and rebuilds the options |
+| `debate` | Options or a plan already exist and need a challenge | Astra and Opus propose separately, then argue against each other |
+
+Go from premises to `debate`, and only when it is needed. `debate` does not question premises.
+Start it in these cases only:
+
+- **Asked**: The user asks for a debate or names `debate`. Run it right away.
+- **Automatic**: For machine learning experiments, run it once without asking, in either case:
+  - **Heavy plan**: The plan needs several GPU hours or more in total, local or cloud. Run it after
+    drafting the plan and before showing it, without questioning the premises first.
+  - **Plateau**: The score has stopped improving and no next idea is left. Question the premises
+    first, including the cheap test, then run it unless that already resolved the plateau.
+- **Proposed**: For any other decision that is costly to reverse and still contested after
+  questioning the premises, propose it and run it only after approval.
+
+Small experiments, reruns of a fixed procedure, and plans already debated need no debate unless the
+user asks. A plan that comes out of a plateau debate, or a debated plan revised without changing its
+goal or main approach, counts as already debated.
+
+To propose or run a debate, read `references/debate.md` and follow it. The rest of this file is the
+default command.
 
 ## Choose the mode
 
@@ -73,11 +102,10 @@ and, when premises were questioned, by the goal and the chosen option.
 In Redo and Automatic modes, show the brief and wait for the user's go-ahead when it changes the
 goal, adds deliverables or affected systems, picks between options the user must own, or needs a
 decision, money, or access only the user can give. Better sources, methods, checks, and cheap
-premise tests for the same deliverable do not need approval; continue without asking. When options
-remain contested after questioning premises and the wrong choice is costly to reverse, propose
-`my-debate` (Astra `xhigh` × Opus `xhigh`) before committing to one direction, and wait for approval
-before running it. Put the go-ahead and the debate proposal in one question, and do not ask about
-anything the request or an earlier approval already covers.
+premise tests for the same deliverable do not need approval; continue without asking. Put a proposed
+debate in the same question as the go-ahead. Run an automatic debate before asking, then ask once
+with the revised plan. Prompt rewrite mode never starts a debate. Do not ask about anything the
+request or an earlier approval already covers.
 
 ## Do the work
 
