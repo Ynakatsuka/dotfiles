@@ -173,6 +173,65 @@ def validate_openai_policy(skill_path, frontmatter, profile):
         )
 
 
+def strip_fenced_code_blocks(text):
+    lines = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    for line in text.splitlines():
+        # CommonMark fenced code blocks allow at most 3 leading spaces;
+        # 4+ spaces is an indented code block and must not toggle fence state.
+        fence_match = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if fence_match:
+            marker = fence_match.group(1)
+            rest = line[fence_match.end() :]
+            if not in_fence:
+                if marker[0] == "`" and "`" in rest:
+                    lines.append(line)
+                    continue
+                in_fence = True
+                fence_char = marker[0]
+                fence_len = len(marker)
+                continue
+            if marker[0] == fence_char and len(marker) >= fence_len and rest.strip() == "":
+                in_fence = False
+                continue
+        if not in_fence:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def validate_portable_body(skill_path, profile):
+    if profile == "claude":
+        return
+
+    md_files = [skill_path / "SKILL.md"]
+    refs_dir = skill_path / "references"
+    if refs_dir.is_dir():
+        md_files.extend(sorted(refs_dir.rglob("*.md")))
+
+    patterns = (
+        (re.compile(r"\$ARGUMENTS\b"), "$ARGUMENTS variable"),
+        (re.compile(r"\$\{?CLAUDE_SKILL_DIR\}?"), "CLAUDE_SKILL_DIR variable"),
+        (re.compile(r"!`[^`\n]+`"), "Claude Code dynamic command injection (!`...`)"),
+    )
+
+    findings = []
+    for md_file in md_files:
+        text = md_file.read_text(encoding="utf-8")
+        if md_file.name == "SKILL.md":
+            text = re.sub(r"^---\r?\n.*?\r?\n---(?:\r?\n|$)", "", text, count=1, flags=re.DOTALL)
+        unquoted = strip_fenced_code_blocks(text)
+        rel = md_file.relative_to(skill_path)
+        for pattern, label in patterns:
+            if pattern.search(unquoted):
+                findings.append(f"{rel}: {label}")
+    if findings:
+        raise ValueError(
+            f"Claude Code-only body syntax for profile '{profile}': " + "; ".join(findings)
+        )
+
+
 def validate_skill(skill_path, profile="portable"):
     """Return a validation status and human-readable message."""
     skill_path = Path(skill_path)
@@ -184,6 +243,7 @@ def validate_skill(skill_path, profile="portable"):
         frontmatter = parse_frontmatter(skill_md)
         validate_frontmatter(skill_path, frontmatter, profile)
         validate_openai_policy(skill_path, frontmatter, profile)
+        validate_portable_body(skill_path, profile)
     except (OSError, TypeError, ValueError) as exc:
         return False, str(exc)
 

@@ -56,6 +56,7 @@ register test-orca-hook-settings bash tests/test-orca-hook-settings.sh 'bash che
 register test-orca-workspace-done bash tests/test-orca-workspace-done.sh 'bash'
 register test-prune-merged-worktrees bash tests/test-prune-merged-worktrees.sh 'bash git python3'
 register test-prune-old-worktrees bash tests/test-prune-old-worktrees.sh 'bash git python3' Linux
+register test-repo-guardrails bash tests/test-repo-guardrails.sh 'bash chezmoi jq node python3 zsh'
 register test-reply-language-hook bash tests/test-reply-language-hook.sh 'bash python3'
 register test-rtk-rewrite-hook bash tests/test-rtk-rewrite-hook.sh 'bash jq'
 register test-runner bash tests/test-runner.sh 'bash'
