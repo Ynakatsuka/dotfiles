@@ -75,10 +75,10 @@ Run every repository test from one command, or list and select cases by name:
 ```bash
 bash tests/test.sh
 bash tests/test.sh --list
-bash tests/test.sh test-delegation my-handoff
+bash tests/test.sh test-delegation my-japanese-editor
 ```
 
-The runner covers `tests/test-*.sh`, `tests/test-*.zsh`, the Japanese editor's Python unit tests, and the handoff Node tests. It checks required tools before running selected cases and reports all failures at the end. `test-prune-old-worktrees` uses GNU `date` and `touch`, so the full suite reports it as skipped on macOS; selecting it there is an error. CI runs the full suite on Linux.
+The runner covers `tests/test-*.sh`, `tests/test-*.zsh`, and the Python unit tests of the `my-better` and Japanese editor skills. It checks required tools before running selected cases and reports all failures at the end. `test-prune-old-worktrees` uses GNU `date` and `touch`, so the full suite reports it as skipped on macOS; selecting it there is an error. CI runs the full suite on Linux.
 
 ### Shell Startup Time
 
@@ -199,16 +199,14 @@ Run `bash tests/test-rtk-rewrite-hook.sh` after changing RTK, either script, or 
 Reading a whole large file loads it into the agent's context. Following the
 model-routing pattern from Spotify's Portal write-up, `~/.local/bin/bulk-read`
 sends files with a question to a cheaper Codex reader (model set at the top of
-the script) and prints only its answer, `~/.local/bin/code-write`
-has the same model write a predictable file (tests, scaffolding, pattern
-copies) in place and returns only a path and summary, and
+the script) and prints only its answer, and
 `~/.local/bin/bulk-read-guard` is a `PreToolUse` hook that denies unbounded
 `Read` and `cat` of text files over 350 lines. The guard catches accidental
 whole-file reads; it is not a security boundary. It is registered for
 Claude Code in `home/.chezmoitemplates/claude-settings.json` and for Codex by
-`home/dot_codex/hooks.json.tmpl`; the shared `my-bulk-read` and
-`my-code-write` skills under `~/.claude/skills/` are linked into
-`~/.agents/skills/` and tell both agents when to delegate.
+`home/dot_codex/hooks.json.tmpl`; the shared `my-bulk-read` skill under
+`~/.claude/skills/` is linked into `~/.agents/skills/` and tells both agents
+when to delegate.
 
 Codex treats the guard as an unmanaged hook. After `chezmoi apply`, review and
 trust it with `/hooks` in an interactive Codex session; until then Codex skips

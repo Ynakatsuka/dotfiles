@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Contract tests for the bulk-read, code-write, and codex-task delegation
-# scripts and the shared bulk-read-guard PreToolUse hook. Uses a fake `codex` so no model is
+# Contract tests for the bulk-read and codex-task delegation scripts and the
+# shared bulk-read-guard PreToolUse hook. Uses a fake `codex` so no model is
 # called.
 
 set -euo pipefail
@@ -13,13 +13,11 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 mkdir -p "$TMP_DIR/bin" "$TMP_DIR/work" "$TMP_DIR/deployed/.local/bin" "$TMP_DIR/deployed/.local/libexec/delegation" \
   "$TMP_DIR/deployed/.local/share/codex-task"
 cp "$REPO_ROOT/home/dot_local/bin/executable_bulk-read" "$TMP_DIR/deployed/.local/bin/bulk-read"
-cp "$REPO_ROOT/home/dot_local/bin/executable_code-write" "$TMP_DIR/deployed/.local/bin/code-write"
 cp "$REPO_ROOT/home/dot_local/bin/executable_codex-task" "$TMP_DIR/deployed/.local/bin/codex-task"
 cp -R "$REPO_ROOT/home/dot_local/share/codex-task/playbooks" "$TMP_DIR/deployed/.local/share/codex-task/playbooks"
 cp "$REPO_ROOT/home/dot_local/libexec/delegation/codex-exec.bash" \
   "$TMP_DIR/deployed/.local/libexec/delegation/codex-exec.bash"
 BULK_READ="$TMP_DIR/deployed/.local/bin/bulk-read"
-CODE_WRITE="$TMP_DIR/deployed/.local/bin/code-write"
 CODEX_TASK="$TMP_DIR/deployed/.local/bin/codex-task"
 cat >"$TMP_DIR/bin/codex" <<'EOF'
 #!/usr/bin/env bash
@@ -61,22 +59,9 @@ if grep -q 'FAIL_THE_READER' "$CODEX_TEST_PROMPT"; then
   echo "ERROR: You've hit your usage limit." >&2
   exit 3
 fi
-if grep -q 'FAIL_THE_WRITER' "$CODEX_TEST_PROMPT"; then
-  echo "ERROR: writer failed." >&2
-  exit 5
-fi
 if grep -q 'FAIL_WITHOUT_ERROR_LINE' "$CODEX_TEST_PROMPT"; then
   echo "diagnostic without an ERROR prefix" >&2
   exit 4
-fi
-if grep -q '^<spec>$' "$CODEX_TEST_PROMPT"; then
-  target="$(sed -n 's/^<target path="\([^"]*\)".*/\1/p' "$CODEX_TEST_PROMPT")"
-  if ! grep -q 'SKIP_THE_WRITE' "$CODEX_TEST_PROMPT"; then
-    spec_line="$(sed -n '/^<spec>$/{n;p;q;}' "$CODEX_TEST_PROMPT")"
-    printf 'def test_generated():\n    assert True  # %s\n' "$spec_line" >"$target"
-  fi
-  echo "Wrote one generated test." >"$out"
-  exit 0
 fi
 echo "Service.java defines the entry point." >"$out"
 echo "progress noise that must not reach stdout"
@@ -153,69 +138,6 @@ set -e
 [ "$failure_status" -eq 4 ] || fail "bulk-read did not propagate the unprefixed failure: $failure_status"
 grep -q 'diagnostic without an ERROR prefix' <<<"$failure_output" ||
   fail "bulk-read hid the unprefixed diagnostic: $failure_output"
-
-# --- code-write -----------------------------------------------------------------
-
-: >"$CODEX_TEST_ARGS"
-if bash "$CODE_WRITE" --target out.py 2>/dev/null; then
-  fail "code-write accepted a call without --spec"
-fi
-if bash "$CODE_WRITE" --spec "s" 2>/dev/null; then
-  fail "code-write accepted a call without --target"
-fi
-if bash "$CODE_WRITE" --spec "s" --target missing-dir/out.py 2>/dev/null; then
-  fail "code-write accepted a target in a missing directory"
-fi
-if bash "$CODE_WRITE" --spec "s" --target out.py --reference nope.py 2>/dev/null; then
-  fail "code-write accepted a missing reference file"
-fi
-if bash "$CODE_WRITE" --spec "s" --target ../outside.py 2>/dev/null; then
-  fail "code-write accepted a target outside the working directory"
-fi
-[ ! -s "$CODEX_TEST_ARGS" ] || fail "code-write called codex for invalid arguments"
-
-printf 'def test_existing():\n    assert 1 == 1\n' >ref_test.py
-write_output="$(bash "$CODE_WRITE" --spec "Write a test for the greeter." --target out_test.py --reference ref_test.py 2>/dev/null)"
-grep -q '^code-write: wrote out_test.py (2 lines)$' <<<"$write_output" ||
-  fail "code-write did not report the written target: $write_output"
-grep -q 'Wrote one generated test.' <<<"$write_output" || fail "code-write stdout lacks the writer summary: $write_output"
-grep -q 'def test_generated' out_test.py || fail "code-write target was not written"
-grep -q -- '--model gpt-6-luna' "$CODEX_TEST_ARGS" || fail "code-write did not select gpt-6-luna"
-grep -q -- '--sandbox workspace-write' "$CODEX_TEST_ARGS" || fail "code-write did not allow workspace writes"
-grep -q -- '--disable hooks' "$CODEX_TEST_ARGS" || fail "code-write did not disable hooks in the writer"
-grep -q -- '--disable multi_agent_v2' "$CODEX_TEST_ARGS" || fail "code-write did not disable multi-agent v2 in the writer"
-grep -q 'Write a test for the greeter.' "$CODEX_TEST_PROMPT" || fail "prompt lacks the spec"
-grep -q '<target path="out_test.py" exists="false" />' "$CODEX_TEST_PROMPT" || fail "prompt lacks the target marker"
-grep -q '<reference path="ref_test.py" lines="2">' "$CODEX_TEST_PROMPT" || fail "prompt lacks the reference wrapper"
-grep -q 'def test_existing' "$CODEX_TEST_PROMPT" || fail "prompt lacks the reference content"
-
-write_output="$(bash "$CODE_WRITE" --spec "Extend it." --target out_test.py 2>/dev/null)"
-grep -q '<target path="out_test.py" exists="true" lines="2">' "$CODEX_TEST_PROMPT" || fail "prompt lacks the existing target content"
-
-set +e
-failure_output="$(bash "$CODE_WRITE" --spec "SKIP_THE_WRITE" --target never.py 2>&1)"
-failure_status=$?
-set -e
-[ "$failure_status" -eq 1 ] || fail "code-write did not fail when nothing was written: $failure_status"
-grep -q 'did not write never.py' <<<"$failure_output" || fail "code-write did not report the missing write: $failure_output"
-
-set +e
-failure_output="$(bash "$CODE_WRITE" --spec "SKIP_THE_WRITE" --target ref_test.py 2>&1)"
-failure_status=$?
-set -e
-[ "$failure_status" -eq 1 ] || fail "code-write reported success for an untouched existing target: $failure_status"
-grep -q 'did not change ref_test.py' <<<"$failure_output" || fail "code-write did not report the unchanged target: $failure_output"
-
-set +e
-failure_output="$(bash "$CODE_WRITE" --spec "FAIL_THE_WRITER" --target failed.py 2>&1)"
-failure_status=$?
-set -e
-[ "$failure_status" -eq 5 ] || fail "code-write did not propagate the writer's exit code: $failure_status"
-grep -q 'codex exec failed with exit code 5' <<<"$failure_output" ||
-  fail "code-write did not report the writer failure: $failure_output"
-grep -q 'ERROR: writer failed.' <<<"$failure_output" ||
-  fail "code-write hid the writer's error: $failure_output"
-[ ! -e failed.py ] || fail "code-write changed the target after a writer failure"
 
 # --- codex-task -----------------------------------------------------------------
 
