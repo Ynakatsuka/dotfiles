@@ -10,11 +10,11 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import datetime
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 from urllib.request import urlopen
-
 
 SECONDS_PER_DAY = 24 * 60 * 60
 
@@ -87,7 +87,7 @@ def fetch_json(url: str) -> Any:
     try:
         with urlopen(url, timeout=30) as response:
             return json.load(response)
-    except Exception as error:
+    except (OSError, HTTPException, json.JSONDecodeError) as error:
         fail(f"failed to fetch {url}: {error}")
 
 
@@ -168,8 +168,9 @@ def read_project_refs(origin: str, ghq_root: Path) -> dict[Path, ProjectRef]:
 def parse_timestamp(value: Any, label: str) -> float:
     if not isinstance(value, str) or not value:
         fail(f"{label} must be a non-empty ISO 8601 string")
+    normalized = f"{value[:-1]}+00:00" if value.endswith("Z") else value
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(normalized)
     except ValueError as error:
         fail(f"invalid {label}: {value}: {error}")
     if parsed.tzinfo is None:
@@ -312,6 +313,7 @@ def branch_and_oid(worktree_path: Path) -> tuple[str | None, str]:
     result = subprocess.run(
         ["git", "-C", str(worktree_path), "symbolic-ref", "--quiet", "--short", "HEAD"],
         capture_output=True,
+        check=False,
         text=True,
     )
     if result.returncode == 1:
@@ -348,7 +350,8 @@ def branch_merge_targets(main_repo_path: Path, branch: str) -> tuple[str, ...]:
     for remote_branch in ("origin/staging", "origin/main", "origin/master"):
         ref = f"refs/remotes/{remote_branch}"
         result = subprocess.run(
-            ["git", "-C", str(main_repo_path), "show-ref", "--verify", "--quiet", ref]
+            ["git", "-C", str(main_repo_path), "show-ref", "--verify", "--quiet", ref],
+            check=False,
         )
         if result.returncode == 0:
             if ref not in targets:
@@ -361,7 +364,8 @@ def branch_merge_targets(main_repo_path: Path, branch: str) -> tuple[str, ...]:
 
 def is_ancestor(main_repo_path: Path, oid: str, target: str) -> bool:
     result = subprocess.run(
-        ["git", "-C", str(main_repo_path), "merge-base", "--is-ancestor", oid, target]
+        ["git", "-C", str(main_repo_path), "merge-base", "--is-ancestor", oid, target],
+        check=False,
     )
     if result.returncode == 0:
         return True

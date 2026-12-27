@@ -27,7 +27,7 @@ jobs:
       - name: Install test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y age jq ripgrep zsh
+          sudo apt-get install -y age jq ripgrep shellcheck zsh
           mkdir -p "$HOME/.local/bin"
           curl -fsLS https://get.chezmoi.io -o "$RUNNER_TEMP/chezmoi-install.sh"
           sh "$RUNNER_TEMP/chezmoi-install.sh" -b "$HOME/.local/bin"
@@ -35,6 +35,38 @@ jobs:
       - name: Detect stale repo content
         run: bash scripts/check-stale.sh
       - name: Run repository tests
+        run: bash tests/test.sh
+
+  tests-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: jdx/mise-action@v5
+        with:
+          install: false
+      - name: Install test tools
+        run: |
+          brew install age chezmoi jq ripgrep shellcheck
+      - name: Pin macOS /bin/bash 3.2 on PATH
+        run: |
+          mkdir -p "$RUNNER_TEMP/bash32"
+          ln -sf /bin/bash "$RUNNER_TEMP/bash32/bash"
+          echo "$RUNNER_TEMP/bash32" >> "$GITHUB_PATH"
+      - name: Verify macOS Bash 3.2 runtime
+        run: |
+          command -v bash
+          bash --version | head -n 1
+          bash -c '[[ "${BASH_VERSINFO[0]}" -eq 3 && "${BASH_VERSINFO[1]}" -eq 2 ]]'
+      - name: Detect stale repo content
+        run: bash scripts/check-stale.sh
+      - name: Run repository tests on macOS Bash 3.2
         run: bash tests/test.sh
 
   pre-commit:
