@@ -75,10 +75,10 @@ Run every repository test from one command, or list and select cases by name:
 ```bash
 bash tests/test.sh
 bash tests/test.sh --list
-bash tests/test.sh test-delegation my-handoff
+bash tests/test.sh test-delegation my-japanese-editor
 ```
 
-The runner covers `tests/test-*.sh`, `tests/test-*.zsh`, the Japanese editor's Python unit tests, and the handoff Node tests. It checks required tools before running selected cases and reports all failures at the end. `test-prune-old-worktrees` uses GNU `date` and `touch`, so the full suite reports it as skipped on macOS; selecting it there is an error. CI runs the full suite on Linux.
+The runner covers `tests/test-*.sh`, `tests/test-*.zsh`, and the Python unit tests of the `my-better` and Japanese editor skills. It checks required tools before running selected cases and reports all failures at the end. `test-prune-old-worktrees` uses GNU `date` and `touch`, so the full suite reports it as skipped on macOS; selecting it there is an error. CI runs the full suite on Linux.
 
 ### Shell Startup Time
 

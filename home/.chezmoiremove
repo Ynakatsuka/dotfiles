@@ -84,6 +84,7 @@ Library/Application Support/com.mitchellh.ghostty/config
 .claude/skills/my-epic
 .claude/skills/my-code-write
 .local/bin/code-write
+.claude/skills/my-handoff
 .claude/skills/my-debate
 
 {{- if ne .chezmoi.os "darwin" }}
@@ -94,13 +95,6 @@ Library/Application Support/com.mitchellh.ghostty/config
 .hammerspoon/**
 .raycast/**
 Library/Application Support/com.mitchellh.ghostty
-{{- end }}
-
-{{- if ne .chezmoi.os "darwin" }}
-
-# macOS-only skills deployed before they were limited to macOS. As above,
-# contents are matched with /**; the empty directory remains.
-.claude/skills/my-handoff/**
 {{- end }}
 
 {{- if ne .chezmoi.os "linux" }}
