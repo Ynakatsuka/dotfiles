@@ -1,14 +1,9 @@
 ---
 name: my-diagram
 description: >-
-  Explain a mechanism, specification, flow, or structure with a diagram: answer the point in a
-  few lines, draw the fitting diagram (architecture, flow, sequence, state transition, or
-  annotated screen) as a phone-readable PNG, and walk through it by its numbers. Use when the
-  user asks to explain or walk through how something works or is built, such as "〜を解説して",
-  "〜を説明して", "仕組みを教えて", "仕様を教えて", "流れを教えて", "構成を教えて", "図解して",
-  "図で", or "explain". Do NOT use for short factual questions that one or two lines answer
-  (such as "このコマンドの意味は？"), proposing or comparing designs and UI (use my-mock),
-  Inbox decision notes (use my-decision-note), or charts of real data (use dataviz).
+  Explains how something works with a diagram readable on a phone. Use when asked to explain a
+  mechanism, flow, specification, or structure (「解説して」「説明して」「仕組みを教えて」「図で」). Not for one-line
+  factual answers, design proposals (my-mock), or charts of data.
 compatibility: >-
   Needs agent-browser on PATH (playwright-cli as fallback) and a local Chromium. Long HTML
   explanations also use the my-decision-note and my-japanese-editor skills and Antigravity CLI

@@ -1,17 +1,9 @@
 ---
 name: my-japanese-editor
 description: >-
-  Write or edit Japanese articles, reports, guides, and public-facing drafts so the argument is
-  clear and the prose reads naturally. Preserve the author's meaning, evidence, and voice when
-  revising. Use for requests to write from a topic or notes, make existing text 読みやすく or
-  自然な日本語 (natural japanese), remove AI臭 / AIっぽさ, improve awkward wording or structure,
-  or format notes as 箇条書き, チーム共有, 社内共有, Slack post, or Teams post.
-  For existing prose, ask Gemini through Antigravity CLI to rewrite naturally by default, then
-  audit against the source; use the current model if unavailable. Do NOT use for Homeport
-  Inbox decision notes (use my-decision-note), handing work to another session, ordinary
-  Japanese answers, the agent's own progress updates, technical
-  explanations, code review, English-only prose that is not a bullet-formatting request, or an
-  explicitly incompatible format.
+  Writes or edits Japanese articles, reports, guides, and team posts so they read naturally,
+  keeping the author's meaning. Use when asked to make text 読みやすく or 自然な日本語に, remove AIっぽさ, or
+  turn notes into 箇条書き or 社内共有. Not for ordinary answers, code review, or Homeport Inbox notes.
 license: Complete terms in LICENSE.txt
 metadata:
   language: ja

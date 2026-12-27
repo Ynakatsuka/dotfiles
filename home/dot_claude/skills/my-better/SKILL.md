@@ -1,17 +1,12 @@
 ---
 name: my-better
 description: >-
-  Rethink a task from first principles: restate the goal, separate facts from assumptions, rebuild
-  options, cheaply test the riskiest assumption, and set methods and an independent check. Use
-  without being asked when stuck or a metric has plateaued with no next idea (「頭打ち」「次の手が浮かばない」
-  「行き詰まった」「打つ手がない」), torn between hard-to-reverse options (「AとBで迷っている」), asked why a convention
-  exists (「なんでこうなってるんだっけ」「いつもこうしている」), a result is shallow (「浅い」「もっと深く」「物足りない」), or before
-  open-ended research, analysis, design, or writing that needs expertise or evidence the request
-  omits. Subcommand `debate`: Astra and Opus propose separately and cross-examine. Use it when
-  asked (「astraとopusで議論」「codexとclaudeで議論」「2モデルで議論」「debateして」「クロス検証」) or before showing a machine
-  learning plan that needs several GPU hours or more (「重い実験の計画」). Do NOT use for small choices,
-  small experiments, routine edits, obvious fixes, lookups, fully specified tasks, bug causes
-  (my-diagnose), UI mocks (my-mock), single-model delegation (my-agent), or PRs (my-pr).
+  Rebuilds a hard decision from its goal, verified facts, and cheap tests. Use for large designs,
+  implementation plans, and technology choices that are costly to reverse, and when the same task
+  stays stuck (「頭打ち」「次の手がない」「迷っている」). `debate` has two models argue: use it when asked
+  (「2モデルで議論」), and without being asked before showing a machine learning plan that needs several
+  GPU hours or when a score has plateaued with no next idea. Not for small experiments, ordinary
+  design or implementation, plain research, or finding a bug's cause (my-diagnose).
 compatibility: >-
   `debate` requires `python3` and the `codex` and `claude` CLIs; its optional Gemini judge requires
   `agy`. The default command needs none of them.

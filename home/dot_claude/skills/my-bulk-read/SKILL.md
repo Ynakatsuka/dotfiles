@@ -1,12 +1,10 @@
 ---
 name: my-bulk-read
 description: >-
-  Delegate reading large or multiple files to the `bulk-read` command, which sends the files to a
-  cheaper reader model and returns only its answer. Use when a question needs the content of a file
-  over about 350 lines or of several files at once, when a PreToolUse guard denied an unbounded
-  read, or when the user says "bulk read", "一括読み込み", or "まとめて読んで". Do NOT use for
-  files you are about to edit, for subtle correctness reasoning such as concurrency bugs, or for
-  short files that fit a bounded read.
+  Has a cheaper model read large files with the `bulk-read` command and return only the answer.
+  Use when a question needs a file over about 350 lines or several files at once (「まとめて読んで」), or
+  when a guard refused an unbounded read. Not for files you will edit or for subtle correctness
+  checks.
 ---
 
 # Bulk Read Delegation

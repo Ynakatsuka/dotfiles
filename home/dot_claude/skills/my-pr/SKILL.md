@@ -1,16 +1,10 @@
 ---
 name: my-pr
 description: >-
-  Unified pull request workflow: prepare a safe branch, run read-only review,
-  fix Required findings, create/update a GitHub draft PR, and verify CI plus
-  automated review comments.
-  Subcommands: `create` (simplify + PR, skip code review), `review`
-  (read-only findings only), `fix` (Required fixes + commit, no push),
-  `simplify` (simplification only), `verify` (existing PR checks/reviews only).
-  Use when creating or reviewing PRs, self-reviewing changes, simplifying PR
-  changes, or requesting "PR作成", "レビュー", "簡素化". Do NOT use for responding
-  to review comments or a lightweight review of the current working diff
-  without the PR workflow (use the built-in /code-review instead).
+  Prepares, reviews, fixes, and checks a GitHub pull request. Use whenever the work ends in
+  creating or updating a PR, and for reviewing one (「PR作成」「レビュー」「簡素化」). Subcommands: create,
+  review (findings only), fix, simplify, verify. Not for replying to review comments or a quick
+  look at an uncommitted diff.
 ---
 
 # PR — Pull Request Workflow

@@ -1,16 +1,10 @@
 ---
 name: my-agent
 description: >-
-  Delegate tasks to an external CLI agent (OpenAI Codex, Google Gemini, or
-  Claude Code) for second opinions or parallel execution. Use when the user
-  asks to run work on one of them or to get its opinion (e.g., "codexで実行",
-  "codexに聞いて", "geminiで実行", "Geminiに聞いて", "claudeで実行",
-  "Claudeに聞いて", "run with codex", "ask gemini", "ask claude"). Also use when the user mentions Claude's "fable" model alias
-  for delegation or consultation (e.g., "fableで実行", "fableに相談",
-  "Fableに聞いて", "ask fable").
-  Do NOT use when a request only names one of them, such as work on its settings,
-  models, skills, or CLI updates, or for multi-round debates or cross-examination between
-  two models such as Astra/Codex and Opus/Claude (use my-better debate).
+  Runs a task on, or asks a second opinion from, another CLI agent (Codex, Gemini, or Claude). Use
+  when the request says to have one of them do or judge something, such as 「Codex に聞いて」「Gemini
+  で実行」「fable に相談」. Not for work on their settings, models, or updates, nor for two models arguing
+  with each other (my-better).
 ---
 
 # CLI Agent Runner

@@ -102,7 +102,8 @@ assert_jq "missing config defaults" \
     and .web_search == "live"
     and .agents.default_subagent_model == "gpt-6.2-sol"
     and .agents.default_subagent_reasoning_effort == "high"
-    and .features.multi_agent_v2.enabled == true' \
+    and .features.multi_agent_v2.enabled == true
+    and .features.omit_skill_descriptions == false' \
   "$missing_json"
 assert_obsolete_settings_absent "missing config preserved obsolete settings" "$missing_json"
 assert_project_trust "missing config home trust" "$FIXTURE_HOME" trusted "$missing_json"
