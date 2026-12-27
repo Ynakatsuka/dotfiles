@@ -45,7 +45,6 @@ register test-gwai-zsh zsh tests/test-gwai-zsh.zsh 'zsh'
 register test-gwai-orca bash tests/test-gwai-orca.sh 'bash git jq'
 register test-gwai-worktree-name bash tests/test-gwai-worktree-name.sh 'bash jq'
 register test-gwc-worktree-list zsh tests/test-gwc-worktree-list.zsh 'zsh git'
-register test-handoff-context bash tests/test-handoff-context.sh 'bash git'
 register test-my-pr-review-input bash tests/test-my-pr-review-input.sh 'bash git jq'
 register test-my-pr-worktree-move bash tests/test-my-pr-worktree-move.sh 'bash git'
 register test-my-skill-creator bash tests/test-my-skill-creator.sh 'bash python3 uv'
@@ -65,7 +64,6 @@ register test-update-bootstrap bash tests/test-update-bootstrap.sh 'bash awk mis
 register test-url-boundary-hook bash tests/test-url-boundary-hook.sh 'bash python3'
 register my-better unittest home/dot_claude/skills/my-better/tests 'python3'
 register my-japanese-editor unittest home/dot_claude/skills/my-japanese-editor/tests 'python3'
-register my-handoff node-handoff home/dot_claude/skills/my-handoff/scripts/launch-orca-handoff.test.mjs 'node bash git jq'
 
 find_name() {
   local wanted=$1 index
@@ -86,7 +84,7 @@ validate_registry() {
       return 1
     fi
     case "${runners[$index]}" in
-      bash | zsh | unittest | node-handoff) ;;
+      bash | zsh | unittest) ;;
       *)
         printf 'test.sh: unknown runner for %s: %s\n' "${names[$index]}" "${runners[$index]}" >&2
         return 1
@@ -110,13 +108,6 @@ run_case() {
     bash) bash "$path" ;;
     zsh) zsh "$path" ;;
     unittest) python3 -B -m unittest discover -s "$path" -p 'test_*.py' ;;
-    node-handoff)
-      mkdir "$log_dir/handoff" || return
-      cp "$path" "$log_dir/handoff/launch-orca-handoff.test.mjs" || return
-      cp "$repo_root/home/dot_claude/skills/my-handoff/scripts/executable_launch-orca-handoff.sh" \
-        "$log_dir/handoff/launch-orca-handoff.sh" || return
-      node --test "$log_dir/handoff/launch-orca-handoff.test.mjs"
-      ;;
   esac
 }
 

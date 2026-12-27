@@ -1,4 +1,4 @@
-# Shared Codex invocation for the bulk reader and code writer. Source this
+# Shared Codex invocation for the bulk reader. Source this
 # file from the deployed ~/.local/bin commands.
 
 delegation_codex_exec() {
