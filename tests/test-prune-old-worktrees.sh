@@ -4,6 +4,7 @@ set -euo pipefail
 
 repo_root=$(git rev-parse --show-toplevel)
 prune_script="$repo_root/home/dot_local/bin/executable_prune-old-worktrees"
+python_bin=$(python3 -c 'import sys; print(sys.executable)')
 tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/prune-old-worktrees-test.XXXXXX")
 server_pid=""
 process_pid=""
@@ -38,8 +39,9 @@ git -C "$main_repo" commit -qm initial
 git -C "$main_repo" update-ref refs/remotes/origin/main HEAD
 git -C "$main_repo" update-ref refs/remotes/origin/staging HEAD
 
-for name in old old-unmerged old-upstream old-base-fallback race recent-file \
-  recent-session invalid missing claude mixed dirty untracked unreadable running process locked; do
+for name in old old-unmerged old-upstream old-base-fallback old-gone old-gone-unmerged \
+  compare-failure race recent-file recent-session invalid missing claude claude-old \
+  claude-recent claude-broken mixed mixed-agy mixed-missing dirty untracked unreadable running process locked; do
   git -C "$main_repo" worktree add -qb "$name" "$worktree_base/$name"
 done
 git -C "$main_repo" worktree add -qb release/old "$worktree_base/protected"
@@ -50,7 +52,7 @@ git -C "$worktree_base/detached-unique" commit --allow-empty -qm unique
 git -C "$worktree_base/detached-tagged" commit --allow-empty -qm tagged
 git -C "$worktree_base/detached-tagged" tag keep-commit
 
-for name in old-unmerged old-upstream old-base-fallback; do
+for name in old-unmerged old-upstream old-base-fallback old-gone old-gone-unmerged; do
   git -C "$worktree_base/$name" commit --allow-empty -qm "$name"
 done
 git -C "$main_repo" branch upstream-target old-upstream
@@ -59,8 +61,14 @@ git -C "$main_repo" config branch.old-upstream.merge refs/heads/upstream-target
 git -C "$main_repo" config branch.old-base-fallback.remote .
 git -C "$main_repo" config branch.old-base-fallback.merge refs/heads/old-unmerged
 git -C "$main_repo" update-ref refs/remotes/origin/staging refs/heads/old-base-fallback
-# staging has priority over main as a fallback target.
-git -C "$main_repo" update-ref refs/remotes/origin/main refs/heads/old-unmerged
+git -C "$main_repo" update-ref refs/remotes/origin/main refs/heads/old-gone
+git -C "$main_repo" remote add origin "$main_repo"
+for name in old-gone old-gone-unmerged compare-failure; do
+  git -C "$main_repo" config "branch.$name.remote" origin
+  git -C "$main_repo" config "branch.$name.merge" "refs/heads/remote-$name"
+done
+blob=$(git -C "$main_repo" rev-parse HEAD:README.md)
+git -C "$main_repo" update-ref refs/remotes/origin/remote-compare-failure "$blob"
 
 printf 'edited\n' >"$worktree_base/dirty/README.md"
 printf 'untracked\n' >"$worktree_base/untracked/local.txt"
@@ -78,27 +86,78 @@ for _ in {1..50}; do
 done
 [[ $(readlink "/proc/$process_pid/cwd") == "$worktree_base/process" ]]
 
+test_home="$tmp_dir/home"
+mkdir -p "$test_home"
 printf 'disabled\n' >"$tmp_dir/mode"
 printf '0\n' >"$tmp_dir/requests"
 python3 - "$tmp_dir" "$main_repo" "$old_timestamp" "$recent_timestamp" <<'PY' &
 import http.server
 import json
+import os
+import sqlite3
 import sys
+from datetime import datetime
 from pathlib import Path
 
 root = Path(sys.argv[1])
 repo = sys.argv[2]
 old, recent = sys.argv[3:5]
+home = root / "home"
 
 def project(path, name, timestamp=old):
     return {
         "id": name,
         "lastModifiedAt": timestamp,
-        "source": {"kind": "provider-virtual"},
+        "source": {"kind": "provider-virtual", "agent": "codex"},
         "meta": {"isWorktree": True, "projectPath": str(path), "mainRepoPath": repo},
     }
 
 paths = sorted(Path(f"{repo}-worktree").iterdir())
+worktrees = Path(f"{repo}-worktree")
+old_epoch = datetime.fromisoformat(old.replace("Z", "+00:00")).timestamp()
+recent_epoch = datetime.fromisoformat(recent.replace("Z", "+00:00")).timestamp()
+
+for name in ("claude", "claude-old", "claude-recent", "claude-broken", "mixed", "mixed-agy", "mixed-missing"):
+    directory = home / ".claude" / "projects" / name
+    directory.mkdir(parents=True)
+    if name == "claude":
+        continue
+    transcript = directory / "session.jsonl"
+    if name == "claude-broken":
+        transcript.touch()
+        continue
+    epoch = recent_epoch if name == "claude-recent" else old_epoch
+    row = {"type": "user", "cwd": str(worktrees / name)}
+    transcript.write_text(json.dumps(row) + "\n")
+    os.utime(transcript, (epoch, epoch))
+    # Exercise both misleading directions of the directory timestamp.
+    os.utime(directory, (recent_epoch, recent_epoch) if epoch == old_epoch else (old_epoch, old_epoch))
+
+# Neither of these sessions appears as a provider project in the API.
+codex = home / ".codex" / "sessions"
+codex.mkdir(parents=True)
+rollout = codex / "rollout-example.jsonl"
+rollout.write_text(json.dumps({
+    "type": "session_meta", "payload": {"id": "example", "cwd": str(worktrees / "mixed" / "src")},
+}) + "\n")
+os.utime(rollout, (old_epoch, old_epoch))
+(codex.parent / "history.jsonl").write_text(json.dumps({"session_id": "example", "ts": recent_epoch}) + "\n")
+agy = home / ".gemini" / "antigravity-cli" / "conversations"
+agy.mkdir(parents=True)
+database = agy / "example.db"
+uri = (worktrees / "mixed-agy").as_uri().encode()
+tag = bytes([7 << 3 | 2])
+length = bytes([len(uri)]) if len(uri) < 128 else bytes([len(uri) & 127 | 128, len(uri) >> 7])
+with sqlite3.connect(database) as conn:
+    conn.execute("CREATE TABLE trajectory_metadata_blob (id TEXT, data BLOB)")
+    conn.execute("INSERT INTO trajectory_metadata_blob VALUES ('main', ?)", (tag + length + uri,))
+conn.close()
+os.utime(database, (recent_epoch, recent_epoch))
+cache = home / ".claude-code-viewer" / "cache"
+cache.mkdir(parents=True)
+(cache / "agy-session-map.json").write_text(json.dumps({
+    "version": 1, "sessions": [{"sessionId": "agy:missing", "cwd": str(worktrees / "mixed-missing")}],
+}))
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, format, *args):
@@ -129,10 +188,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         item["lastModifiedAt"] = "invalid"
                     if name == "missing":
                         item.pop("lastModifiedAt")
-                    if name == "claude":
+                    if name.startswith(("claude", "mixed")):
                         item.pop("source")
-                    if name == "mixed":
-                        projects.append({**item, "id": "claude-alias", "source": None})
+                        item["claudeProjectPath"] = str(home / ".claude" / "projects" / name)
+                    if name == "compare-failure" and mode != "compare-failure":
+                        continue
                     if name == "race" and mode == "apply" and count == 2:
                         item["lastModifiedAt"] = recent
                     if name == "recent-session":
@@ -160,29 +220,65 @@ for _ in {1..50}; do
 done
 [[ -s "$tmp_dir/port" ]]
 run_prune() {
-  python3 "$prune_script" --ghq-root "$ghq_root" \
+  HOME="$test_home" CODEX_HOME='' XDG_DATA_HOME="$test_home/.local/share" \
+    "$python_bin" "$prune_script" --ghq-root "$ghq_root" \
     --ccv-origin "http://127.0.0.1:$(<"$tmp_dir/port")" --now-epoch "$now_epoch" "$@"
 }
 
-grep -Fxq 'DISABLED worktree cleanup is disabled in CCV' <<<"$(run_prune --apply)"
+grep -Fxq 'DISABLED worktree cleanup is disabled in CCV' <<<"$(run_prune)"
 [[ $(<"$tmp_dir/requests") == 0 ]]
 
 printf 'dry\n' >"$tmp_dir/mode"
 dry_run=$(run_prune)
 [[ $(<"$tmp_dir/requests") == 1 ]]
-for name in old old-unmerged old-upstream old-base-fallback race detached-reachable detached-tagged protected; do
+for name in old old-unmerged old-upstream old-base-fallback old-gone old-gone-unmerged \
+  race detached-reachable detached-tagged protected claude-old; do
   grep -Fxq "CANDIDATE $worktree_base/$name" <<<"$dry_run"
   [[ -d "$worktree_base/$name" ]]
 done
 for check in 'active-session running' 'active-process process' 'uncommitted-changes dirty' \
   'uncommitted-changes untracked' 'unreferenced-detached-head detached-unique' \
   'git-unreadable unreadable' 'invalid-session-time invalid' 'invalid-session-time missing' \
-  'unverified-session-time claude' 'unverified-session-time mixed' 'locked-worktree locked' \
+  'unverified-session-time claude' 'unverified-session-time claude-broken' \
+  'unverified-session-time mixed-missing' \
+  'recent-session claude-recent' 'recent-session mixed' 'recent-session mixed-agy' 'locked-worktree locked' \
   'recent-file recent-file' 'recent-session recent-session'; do
   read -r reason name <<<"$check"
   grep -Fxq "KEEP $reason $worktree_base/$name" <<<"$dry_run"
 done
-grep -Fxq 'DRY-RUN candidates=8 inspected=21' <<<"$dry_run"
+grep -Fxq 'DRY-RUN candidates=11 inspected=28' <<<"$dry_run"
+
+"$python_bin" - "$prune_script" "$main_repo" <<'PY'
+from pathlib import Path
+import runpy
+import sys
+
+prune = runpy.run_path(sys.argv[1])
+repo = Path(sys.argv[2])
+config = prune["CleanupConfig"](True, 30, "merged")
+for branch, expected in (("old-gone", "refs/remotes/origin/main"), ("old-gone-unmerged", None)):
+    path = Path(f"{repo}-worktree") / branch
+    ref, oid = prune["branch_and_oid"](path)
+    assert f"refs/remotes/origin/remote-{branch}" not in list(prune["branch_merge_targets"](repo, branch))
+    state = prune["WorktreeState"](0, ref, oid)
+    assert prune["merged_branch_target"](repo, state, config) == expected
+    assert path.is_dir()
+    assert prune["git_output"](repo, "rev-parse", f"refs/heads/{branch}") == oid
+PY
+
+printf 'compare-failure\n' >"$tmp_dir/mode"
+if run_prune >"$tmp_dir/out" 2>"$tmp_dir/err"; then
+  echo "an existing merge target that cannot be compared should fail" >&2
+  exit 1
+fi
+grep -Fxq "KEEP merge-check-failed $worktree_base/compare-failure" "$tmp_dir/out"
+grep -Fq 'failed to compare' "$tmp_dir/err"
+[[ -d "$worktree_base/compare-failure" ]]
+
+if [[ ${1:-} == --dry-run-only ]]; then
+  printf 'test-prune-old-worktrees: dry-run OK\n'
+  exit 0
+fi
 
 for mode in fail malformed fail-recheck; do
   printf '%s\n' "$mode" >"$tmp_dir/mode"
@@ -201,22 +297,26 @@ printf '0\n' >"$tmp_dir/requests"
 apply_output=$(run_prune --apply)
 [[ $(<"$tmp_dir/requests") == 2 ]]
 grep -Fxq "KEEP-UPDATED session-list-changed $worktree_base/race" <<<"$apply_output"
-grep -Fxq 'APPLIED removed=7 inspected=21' <<<"$apply_output"
-for name in old old-unmerged old-upstream old-base-fallback detached-reachable detached-tagged protected; do
+grep -Fxq 'APPLIED removed=10 inspected=28' <<<"$apply_output"
+for name in old old-unmerged old-upstream old-base-fallback old-gone old-gone-unmerged \
+  detached-reachable detached-tagged protected claude-old; do
   [[ ! -e "$worktree_base/$name" ]]
 done
-for name in race recent-file recent-session invalid missing claude mixed dirty untracked unreadable running process locked detached-unique; do
+for name in race recent-file recent-session invalid missing claude claude-recent claude-broken \
+  mixed mixed-agy mixed-missing dirty untracked unreadable running process locked detached-unique compare-failure; do
   [[ -d "$worktree_base/$name" ]]
 done
-for branch in old old-upstream old-base-fallback; do
+for branch in old old-upstream old-base-fallback old-gone; do
   if git -C "$main_repo" show-ref --verify --quiet "refs/heads/$branch"; then
     echo "merged branch was kept: $branch" >&2
     exit 1
   fi
 done
 git -C "$main_repo" show-ref --verify --quiet refs/heads/old-unmerged
+git -C "$main_repo" show-ref --verify --quiet refs/heads/old-gone-unmerged
 git -C "$main_repo" show-ref --verify --quiet refs/heads/release/old
 git -C "$main_repo" show-ref --verify --quiet refs/tags/keep-commit
+[[ -s "$test_home/.claude/projects/claude-old/session.jsonl" ]]
 
 printf 'keep\n' >"$tmp_dir/mode"
 run_prune --apply >/dev/null

@@ -5,17 +5,26 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
+import sqlite3
+import stat
 import subprocess
 import sys
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime
 from http.client import HTTPException
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlsplit
 from urllib.request import urlopen
 
 SECONDS_PER_DAY = 24 * 60 * 60
+INSPECTION_WORKERS = 8
+SESSION_READ_ERRORS = (OSError, RuntimeError, TypeError, ValueError, OverflowError, sqlite3.Error)
 
 
 @dataclass(frozen=True)
@@ -121,7 +130,9 @@ def read_cleanup_config(origin: str) -> CleanupConfig:
     return CleanupConfig(enabled, retention_days, delete_branch_mode)
 
 
-def read_project_refs(origin: str, ghq_root: Path) -> dict[Path, ProjectRef]:
+def read_project_refs(
+    origin: str, ghq_root: Path, cutoff: float, pool: ThreadPoolExecutor,
+) -> dict[Path, ProjectRef]:
     payload = fetch_json(f"{origin.rstrip('/')}/api/projects")
     if not isinstance(payload, dict) or not isinstance(payload.get("projects"), list):
         fail("CCV /api/projects response must contain a projects array")
@@ -151,20 +162,55 @@ def read_project_refs(origin: str, ghq_root: Path) -> dict[Path, ProjectRef]:
             fail(f"CCV returned conflicting main repositories for {worktree_path}")
         projects_by_path.setdefault(worktree_path, []).append(project)
 
+    home = Path.home()
+    cache = home / ".claude-code-viewer" / "cache"
+    provider_jobs = {
+        "codex": pool.submit(codex_activity, home, cutoff),
+        "agy": pool.submit(agy_activity, home, cache),
+        "cursor": pool.submit(cursor_activity, home, cache),
+        "opencode": pool.submit(opencode_activity, home),
+    }
+    claude_jobs = {
+        path: pool.submit(claude_epoch, projects)
+        for path, projects in projects_by_path.items()
+        if path.is_dir() and any(not is_provider_project(p.get("source")) for p in projects)
+    }
+    provider_activity = {}
+    for agent, job in provider_jobs.items():
+        try:
+            provider_activity[agent] = job.result()
+        except SESSION_READ_ERRORS:
+            print(f"Warning: could not verify {agent} session records", file=sys.stderr)
+    unknown_provider = any(
+        is_provider_project(project.get("source")) and project["source"].get("agent") not in provider_jobs
+        for project in payload["projects"]
+    )
+
     refs = {}
     for path, projects in projects_by_path.items():
         project_ids = frozenset(project["id"] for project in projects)
         try:
-            session_epoch = max(parse_timestamp(project.get("lastModifiedAt")) for project in projects)
+            epochs = [
+                parse_timestamp(project.get("lastModifiedAt"))
+                for project in projects if is_provider_project(project.get("source"))
+            ]
         except (TypeError, ValueError, OverflowError):
             refs[path] = ProjectRef(repos_by_path[path], project_ids, None, "invalid-session-time")
             continue
-        # Claude projects report directory mtime, and the listing can omit other
-        # providers' sessions at the same cwd as a Claude project.
-        if any(not is_provider_project(project.get("source")) for project in projects):
+        try:
+            if unknown_provider or len(provider_activity) != len(provider_jobs):
+                raise ValueError("provider activity is incomplete")
+            if path in claude_jobs:
+                epochs.append(claude_jobs[path].result())
+            for activity in provider_activity.values():
+                if path in activity:
+                    epoch = activity[path]
+                    if epoch is None:
+                        raise ValueError("session time unavailable")
+                    epochs.append(epoch)
+            refs[path] = ProjectRef(repos_by_path[path], project_ids, max(epochs), None)
+        except SESSION_READ_ERRORS:
             refs[path] = ProjectRef(repos_by_path[path], project_ids, None, "unverified-session-time")
-            continue
-        refs[path] = ProjectRef(repos_by_path[path], project_ids, session_epoch, None)
     return refs
 
 
@@ -180,6 +226,256 @@ def parse_timestamp(value: Any) -> float:
     if parsed.tzinfo is None:
         raise ValueError("lastModifiedAt must include a timezone")
     return parsed.timestamp()
+
+
+def optional_stat(path: Path) -> os.stat_result | None:
+    try:
+        return path.stat()
+    except FileNotFoundError:
+        return None
+
+
+def directory_entries(path: Path) -> list[Path]:
+    try:
+        return list(path.iterdir())
+    except FileNotFoundError:
+        return []
+
+
+def raise_walk_error(error: OSError) -> None:
+    raise error
+
+
+def record_files(root: Path, suffix: str) -> list[Path]:
+    info = optional_stat(root)
+    if info is None:
+        return []
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError("session store is not a directory")
+    records = []
+    for path, dirs, files in os.walk(root, onerror=raise_walk_error):
+        directory = Path(path)
+        if any((directory / name).is_symlink() for name in dirs):
+            raise ValueError("cannot check a linked session directory")
+        records.extend(directory / name for name in files if name.endswith(suffix))
+    return records
+
+
+def record_epoch(path: Path) -> float:
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or not info.st_size:
+            raise ValueError("session record is empty or is not a regular file")
+        return info.st_mtime
+    finally:
+        os.close(fd)
+
+
+def claude_epoch(projects: list[dict[str, Any]]) -> float:
+    # Use transcript file mtimes. The project directory's mtime also changes
+    # for bookkeeping and does not move when an existing transcript is appended.
+    epochs = []
+    for project in projects:
+        if is_provider_project(project.get("source")):
+            continue
+        directory = absolute_session_path(project.get("claudeProjectPath"))
+        epochs.append(max(record_epoch(path) for path in record_files(directory, ".jsonl")))
+    return max(epochs)
+
+
+def absolute_session_path(value: Any) -> Path:
+    if not isinstance(value, str) or not Path(value).is_absolute():
+        raise ValueError("session working directory is unavailable")
+    return Path(value).resolve()
+
+
+def session_header(path: Path) -> dict[str, Any]:
+    with path.open("rb") as record:
+        header = json.loads(record.readline())
+    if not isinstance(header, dict):
+        raise TypeError("session header must be an object")
+    return header
+
+
+SessionActivity = dict[Path, float | None]
+
+
+def add_activity(activity: SessionActivity, cwd: Path, epoch: float | None) -> None:
+    for path in (cwd, *cwd.parents):
+        previous = activity.get(path, epoch)
+        activity[path] = None if previous is None or epoch is None else max(previous, epoch)
+
+
+def codex_activity(home: Path, cutoff: float) -> SessionActivity:
+    activity: SessionActivity = {}
+    profiles = directory_entries(home / ".claude-code-viewer" / "codex-profiles")
+    homes = {home / ".codex", *(path for path in profiles if path.is_dir())}
+    if os.environ.get("CODEX_HOME"):
+        homes.add(absolute_session_path(os.environ["CODEX_HOME"]))
+    for codex_home in homes:
+        history: dict[str, float] = {}
+        located_ids: set[str] = set()
+        history_path = codex_home / "history.jsonl"
+        if optional_stat(history_path) is not None:
+            with history_path.open("rb") as lines:
+                for line in lines:
+                    row = json.loads(line)
+                    if not isinstance(row, dict):
+                        raise TypeError("invalid Codex history entry")
+                    session_id, timestamp = row.get("session_id"), row.get("ts")
+                    if not isinstance(session_id, str) or type(timestamp) not in (int, float) or not math.isfinite(timestamp):
+                        raise ValueError("invalid Codex history timestamp")
+                    history[session_id] = max(history.get(session_id, timestamp), timestamp)
+        for name in ("sessions", "archived_sessions"):
+            for file in record_files(codex_home / name, ".jsonl"):
+                epoch = record_epoch(file)
+                header = session_header(file)
+                if header.get("type") == "session_meta" and isinstance(header.get("payload"), dict):
+                    header = header["payload"]
+                session_id = header.get("id")
+                if not isinstance(session_id, str):
+                    raise TypeError("invalid Codex session id")
+                epoch = max(epoch, history.get(session_id, epoch))
+                # Some old rollouts have an id but no cwd. If they are recent,
+                # we cannot rule them out for any worktree.
+                if header.get("cwd") is None and epoch <= cutoff:
+                    continue
+                cwd = absolute_session_path(header.get("cwd"))
+                located_ids.add(session_id)
+                add_activity(activity, cwd, epoch)
+        if any(epoch > cutoff and session not in located_ids for session, epoch in history.items()):
+            raise ValueError("recent Codex history entry has no rollout")
+    return activity
+
+
+def read_sqlite(path: Path, query: str) -> list[tuple]:
+    with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as database:
+        return database.execute(query).fetchall()
+
+
+def protobuf_bytes(data: bytes) -> Iterator[tuple[int, bytes]]:
+    """Yield length-delimited fields from the Antigravity workspace metadata."""
+    offset = 0
+
+    def varint() -> int:
+        nonlocal offset
+        value = 0
+        for shift in range(0, 64, 7):
+            if offset == len(data):
+                break
+            byte = data[offset]
+            offset += 1
+            value |= (byte & 127) << shift
+            if byte < 128:
+                return value
+        raise ValueError("invalid Antigravity metadata varint")
+
+    while offset < len(data):
+        tag = varint()
+        wire_type = tag & 7
+        if wire_type == 0:
+            varint()
+            continue
+        if wire_type == 2:
+            size = varint()
+        elif wire_type in (1, 5):
+            size = 8 if wire_type == 1 else 4
+        else:
+            raise ValueError("invalid Antigravity metadata field")
+        end = offset + size
+        if end > len(data):
+            raise ValueError("incomplete Antigravity metadata")
+        if wire_type == 2:
+            yield tag >> 3, data[offset:end]
+        offset = end
+
+
+def agy_workspaces(database: Path) -> set[Path]:
+    # Native CLI sessions may never appear in Homeport's registration map.
+    # The trajectory's workspace URIs are field 7 in the metadata protobuf.
+    [(metadata,)] = read_sqlite(database, "SELECT data FROM trajectory_metadata_blob WHERE id = 'main'")
+    if not isinstance(metadata, bytes):
+        raise TypeError("invalid Antigravity workspace metadata")
+    workspaces = set()
+    for tag, value in protobuf_bytes(metadata):
+        if tag != 7:
+            continue
+        uri = urlsplit(value.decode())
+        if uri.scheme != "file" or uri.netloc not in ("", "localhost"):
+            raise ValueError("invalid Antigravity workspace URI")
+        workspaces.add(absolute_session_path(unquote(uri.path, errors="strict")))
+    if not workspaces:
+        raise ValueError("Antigravity workspace is unavailable")
+    return workspaces
+
+
+def agy_activity(home: Path, cache: Path) -> SessionActivity:
+    activity: SessionActivity = {}
+    epochs = {}
+    root = home / ".gemini" / "antigravity-cli"
+    databases = {path.stem: path for path in directory_entries(root / "conversations") if path.suffix == ".db"}
+    for session_id, database in databases.items():
+        paths = agy_workspaces(database)
+        epoch = record_epoch(database)
+        wal = optional_stat(database.with_suffix(".db-wal"))
+        if wal is not None and wal.st_size:
+            epoch = max(epoch, wal.st_mtime)
+        logs = root / "brain" / session_id / ".system_generated" / "logs"
+        for name in ("transcript.jsonl", "transcript_full.jsonl"):
+            transcript = logs / name
+            if optional_stat(transcript) is not None:
+                epoch = max(epoch, record_epoch(transcript))
+        for cwd in paths:
+            add_activity(activity, cwd, epoch)
+        epochs[session_id] = epoch
+    session_map = cache / "agy-session-map.json"
+    if optional_stat(session_map) is not None:
+        data = json.loads(session_map.read_bytes())
+        if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("sessions"), list):
+            raise ValueError("invalid Antigravity session map")
+        for row in data["sessions"]:
+            if not isinstance(row, dict) or not isinstance(row.get("sessionId"), str) or not row["sessionId"].startswith("agy:"):
+                raise ValueError("invalid Antigravity session registration")
+            session_id = row["sessionId"].removeprefix("agy:")
+            cwd = absolute_session_path(row.get("cwd"))
+            add_activity(activity, cwd, epochs.get(session_id))
+    return activity
+
+
+def cursor_activity(home: Path, cache: Path) -> SessionActivity:
+    activity: SessionActivity = {}
+    for file in record_files(cache / "cursor" / "sessions", ".jsonl"):
+        epoch = record_epoch(file)
+        header = session_header(file)
+        add_activity(activity, absolute_session_path(header.get("cwd")), epoch)
+    for project in directory_entries(home / ".cursor" / "projects"):
+        files = record_files(project / "agent-transcripts", ".jsonl")
+        if files:
+            workspace = json.loads((project / ".workspace-trusted").read_bytes())
+            cwd = absolute_session_path(workspace.get("workspacePath") if isinstance(workspace, dict) else None)
+            add_activity(activity, cwd, max(record_epoch(path) for path in files))
+    return activity
+
+
+def opencode_activity(home: Path) -> SessionActivity:
+    activity: SessionActivity = {}
+    root = Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share") / "opencode"
+    database = root / "opencode.db"
+    if optional_stat(database) is not None:
+        for directory, timestamp in read_sqlite(database, "SELECT directory, time_updated FROM session"):
+            if type(timestamp) not in (int, float) or not math.isfinite(timestamp):
+                raise ValueError("invalid OpenCode session timestamp")
+            add_activity(activity, absolute_session_path(directory), timestamp / 1000)
+    for path in record_files(root / "storage" / "session", ".json"):
+        session = json.loads(path.read_bytes())
+        if not isinstance(session, dict) or not isinstance(session.get("time"), dict):
+            raise TypeError("invalid OpenCode session")
+        timestamp = session["time"].get("updated")
+        if type(timestamp) not in (int, float) or not math.isfinite(timestamp):
+            raise ValueError("invalid OpenCode session timestamp")
+        add_activity(activity, absolute_session_path(session.get("directory")), timestamp / 1000)
+    return activity
 
 
 def read_active_sessions(origin: str) -> tuple[set[str], set[Path]]:
@@ -307,30 +603,26 @@ def is_protected_branch(branch: str) -> bool:
     } or branch.startswith("release/")
 
 
-def branch_merge_targets(main_repo_path: Path, branch: str) -> tuple[str, ...]:
-    targets: list[str] = []
+def branch_merge_targets(main_repo_path: Path, branch: str) -> Iterator[str]:
+    branch_ref = f"refs/heads/{branch}"
     upstream = git_output(
         main_repo_path,
         "for-each-ref",
         "--format=%(upstream)",
-        f"refs/heads/{branch}",
+        branch_ref,
     )
-    if upstream:
-        targets.append(upstream)
-
-    for remote_branch in ("origin/staging", "origin/main", "origin/master"):
-        ref = f"refs/remotes/{remote_branch}"
+    for ref in dict.fromkeys((upstream, "refs/remotes/origin/staging",
+                              "refs/remotes/origin/main", "refs/remotes/origin/master")):
+        if not ref or ref == branch_ref:
+            continue
         result = subprocess.run(
             ["git", "-C", str(main_repo_path), "show-ref", "--verify", "--quiet", ref],
             check=False,
         )
         if result.returncode == 0:
-            if ref not in targets:
-                targets.append(ref)
-            break
-        if result.returncode != 1:
+            yield ref
+        elif result.returncode != 1:
             fail(f"failed to inspect merge target {ref} in {main_repo_path}")
-    return tuple(targets)
 
 
 def is_ancestor(main_repo_path: Path, oid: str, target: str) -> bool:
@@ -376,14 +668,18 @@ def active_reason(
     return None
 
 
-def remove_worktree(path: Path, repo: Path, current: WorktreeState, config: CleanupConfig) -> bool:
+def merged_branch_target(repo: Path, current: WorktreeState, config: CleanupConfig) -> str | None:
     branch = current.branch
-    merge_target = None
     if config.delete_branch_mode == "merged" and branch is not None and not is_protected_branch(branch):
         for target in branch_merge_targets(repo, branch):
             if is_ancestor(repo, current.oid, target):
-                merge_target = target
-                break
+                return target
+    return None
+
+
+def remove_worktree(path: Path, repo: Path, current: WorktreeState, config: CleanupConfig) -> bool:
+    branch = current.branch
+    merge_target = merged_branch_target(repo, current, config)
     subprocess.run(["git", "-C", str(repo), "worktree", "remove", str(path)], check=True)
     print(f"REMOVED {path}")
     if merge_target is not None:
@@ -398,7 +694,21 @@ def remove_worktree(path: Path, repo: Path, current: WorktreeState, config: Clea
     return True
 
 
-def main() -> int:
+def inspect_candidate(
+    path: Path, project: ProjectRef, cutoff: float, config: CleanupConfig, dry_run: bool,
+) -> tuple[str | None, WorktreeState | None]:
+    reason, current = inspect_worktree(path)
+    if current is None:
+        return reason, None
+    if current.file_epoch > cutoff:
+        return "recent-file", None
+    if dry_run:
+        # Check the same refs as the removal path without making any changes.
+        merged_branch_target(project.main_repo_path, current, config)
+    return None, current
+
+
+def main(pool: ThreadPoolExecutor) -> int:
     args = parse_args()
     config = read_cleanup_config(args.ccv_origin)
     if args.days is not None and not 1 <= args.days <= 365:
@@ -414,10 +724,11 @@ def main() -> int:
     now_epoch = args.now_epoch if args.now_epoch is not None else datetime.now().timestamp()
     retention_days = args.days if args.days is not None else config.retention_days
     cutoff = now_epoch - retention_days * SECONDS_PER_DAY
-    refs = read_project_refs(args.ccv_origin, ghq_root)
+    refs = read_project_refs(args.ccv_origin, ghq_root, cutoff, pool)
     active_ids, active_paths = read_active_sessions(args.ccv_origin)
     process_cwds = local_process_cwds()
     registrations: dict[Path, dict[Path, bool]] = {}
+    inspections = {}
     candidates: dict[Path, WorktreeState] = {}
 
     for path, project in sorted(refs.items()):
@@ -445,11 +756,19 @@ def main() -> int:
         if registrations[repo][path]:
             print(f"KEEP locked-worktree {path}")
             continue
-        reason, current = inspect_worktree(path)
+        inspections[path] = pool.submit(inspect_candidate, path, project, cutoff, config, not args.apply)
+
+    failed = False
+    for path, inspection in inspections.items():
+        try:
+            reason, current = inspection.result()
+        except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+            print(f"Error: cleanup check failed for {path}: {error}", file=sys.stderr)
+            print(f"KEEP merge-check-failed {path}")
+            failed = True
+            continue
         if current is None:
             print(f"KEEP {reason} {path}")
-        elif current.file_epoch > cutoff:
-            print(f"KEEP recent-file {path}")
         else:
             candidates[path] = current
             print(f"CANDIDATE {path}")
@@ -457,13 +776,12 @@ def main() -> int:
     if not args.apply or not candidates:
         mode = "APPLIED removed=0" if args.apply else "DRY-RUN"
         print(f"{mode} candidates={len(candidates)} inspected={len(refs)}")
-        return 0
+        return int(failed)
 
     # Refresh the list once for all candidates before changing any worktree.
-    refreshed = read_project_refs(args.ccv_origin, ghq_root)
+    refreshed = read_project_refs(args.ccv_origin, ghq_root, cutoff, pool)
     active_ids, active_paths = read_active_sessions(args.ccv_origin)
     removed_count = 0
-    failed = False
     for path, original in candidates.items():
         project = refreshed.get(path)
         if project != refs[path]:
@@ -492,7 +810,8 @@ def main() -> int:
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        with ThreadPoolExecutor(max_workers=INSPECTION_WORKERS) as pool:
+            sys.exit(main(pool))
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"Error: {error}", file=sys.stderr)
         sys.exit(1)
