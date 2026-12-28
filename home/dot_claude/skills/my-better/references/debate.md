@@ -1,80 +1,46 @@
-# Astra × Opus Structured Debate
+# Debate a decision
 
-Procedure for `my-better debate`. `SKILL.md` decides when to start one.
+Follow the start conditions in `SKILL.md`. Resolve missing constraints that would invalidate the
+discussion. Before proposing a discretionary run, give the decision,
+competing options, expected several-minute runtime, and planned mode, repository access, and judge.
+Wait for approval if it is still needed. For an automatic run, announce it in one line and use default
+options except for `--no-repo` when needed. Facilitate the read-only exchange between Astra and Opus
+without acting as either participant.
 
-Orchestrate an independent, read-only debate between **OpenAI Astra (`xhigh`)** and **Claude Opus (`xhigh`)**. The current session acts strictly as facilitator (brief author and synthesizer) — never play one of the debaters yourself.
+## Run
 
-It requires `python3`, the `codex` CLI (with `gpt-6.3-astra` and `xhigh` effort), and the `claude` CLI (with the `opus` alias and `xhigh` effort). Optional `--judge gemini` requires the `agy` CLI with `gemini-4-neon-high`.
+Create a fresh private directory outside the repository. Write a neutral `brief.md` with the
+decision, hard constraints and non-goals, candidate options, evaluation criteria, and relevant file
+paths or symbols. For automatic runs include the draft or past results, scores, GPU hours, and
+validation method. Use schema, counts, or aggregate metrics in place of sensitive rows or values.
+When the repository contains secrets, personal information, or customer data, use `--no-repo` and
+include the safe facts in the brief itself.
 
-Read `references/protocol.md` when configuring `--mode redteam`, `--judge gemini`, or inspecting convergence and sandbox rules.
-
-## 1. Start
-
-- **Asked**: Proceed to Step 2 and run the debate unless a missing hard constraint would invalidate the run.
-- **Automatic**: Tell the user in one line that the debate has started. Use the default `debate` mode and options, adding only `--no-repo` when Step 2 requires it. This covers only the debate, not starting the experiment.
-- **Proposed**: **Do not run `scripts/debate_runner.py` yet.** Both models run at `xhigh` effort and take several minutes. Present a concise proposal (3–5 lines) and ask whether to proceed:
-  - Topic and the main competing options or tensions
-  - Planned setup: Astra (`xhigh`) × Opus (`xhigh`), 2 rounds (Round 3 only if unresolved), read-only repo access (or `--no-repo`), optional `redteam` mode or `--judge gemini`
-  - Run only after the user approves. An approval already given in this task counts; do not ask again.
-
-## 2. Write a Self-Contained Brief
-
-Write `brief.md` inside a fresh temp directory (e.g., `mktemp -d "${TMPDIR:-/tmp}/my-better-debate.XXXXXX"`). Both models receive this exact file in Round 1.
-
-Include only concrete, neutral facts — do not bias either model toward your preferred answer:
-
-- **Question / Decision**: What must be decided and why it is hard.
-- **Context and Constraints**: Hard requirements, non-goals, performance/cost/compatibility bounds.
-- **Candidate Options (if any)**: List known options neutrally, or state that the field is open.
-- **Evaluation Criteria**: What makes one choice better than another.
-- **Relevant Files / Symbols** (when inside a Git repo): Paths the debaters should inspect first.
-- **Draft plan and past results** (automatic runs): The plan or the experiments tried so far, with
-  scores, GPU hours, and the validation method.
-
-Never put secrets, personal information, or rows of customer data in the brief; describe such data
-by schema, counts, and aggregate metrics. Debaters can also read files in the repository, so pass
-`--no-repo` when it holds any of these, and put the facts they need in the brief.
-
-## 3. Run the Orchestrator
-
-Invoke `scripts/debate_runner.py` with `python3 -B` so no bytecode is written under the skill directory. Replace `<skill-root>` with the `my-better` directory, which contains `SKILL.md`.
+From the project working directory, substitute the actual skill directory for `<skill-root>` and
+the fresh directory holding the brief for `<run-dir>`:
 
 ```bash
 python3 -B "<skill-root>/scripts/debate_runner.py" \
-  --brief "/tmp/my-better-debate.XXXXXX/brief.md" \
-  --out-dir "/tmp/my-better-debate.XXXXXX"
+  --brief "<run-dir>/brief.md" --out-dir "<run-dir>"
 ```
 
-Common options:
+For default execution, including `--no-repo`, the command and instructions here are sufficient.
+Read [protocol.md](protocol.md) when configuring an optional mode or investigating a tool or
+convergence problem. Wait for the runner's completion, allowing at least 20 minutes per round.
+If it runs in the background, wait on the process itself and leave intermediate files alone.
+On failure, report the exact error and stderr log path. For a
+model or effort rejection, check the CLI version and supported models. Keep the failure visible
+instead of substituting a model. On automatic failure, report the plan with the blocker and
+skip retries.
 
-- `--mode redteam [--proposer opus|astra]`: Stress-test an existing proposal instead of open symmetric debate.
-- `--judge gemini`: Run a blind third-family synthesis via Antigravity (`gemini-4-neon-high`) on anonymized outputs.
-- `--no-repo`: Force tool-less isolated execution even inside a Git repository.
-- `--max-rounds 2`: Cap strictly at 2 rounds (default is `3`, which auto-stops at Round 2 on convergence).
-- `--effort high`: Lower effort only when the user explicitly asks for a faster run (default is `xhigh`).
+## Deliver
 
-### Execution Rules
+Use `report_path` from stdout. Read Final Stances, Remaining Tensions, Flip Conditions and Minority
+Reports first. Read only the specific passages needed to substantiate a material claim. Read
+`elapsed_seconds` from `manifest_path` and use the round count from stdout. Summarize agreement,
+disagreements, primary evidence, decision conditions and unresolved risks. Include the Gemini
+verdict if it ran, plus elapsed minutes, rounds, and the report and run directory paths.
 
-- `xhigh` rounds can take several minutes each. Run the command in the background (or with a timeout of at least 20 minutes per round) and wait for completion instead of polling in a tight loop.
-- Do not silently fall back if either `codex` or `claude` fails, times out, lacks auth/quota, or rejects `gpt-6.3-astra` / `xhigh`. Report the exact error and stderr log path from `out_dir` (if `codex` rejects `gpt-6.3-astra` or `xhigh`, suggest checking the installed Codex CLI version and its supported models).
-- If an automatic run fails, do not retry it. Show the plan with a note that the debate did not complete and why.
-
-## 4. Present the Decision Packet
-
-`scripts/debate_runner.py` prints a compact JSON summary on stdout containing `report_path` and `manifest_path`. Read `report.md` (bounded read if large) and present a concise, self-contained decision packet to the user:
-
-1. **Conclusion Summary**: Where Astra and Opus converged, and what remains genuinely contested.
-2. **Comparison by Topic**: Key claims and primary evidence (`file:line`, failure scenarios, trade-offs) from Astra vs. Opus.
-3. **Flip Conditions**: Concrete decision rules ("Choose Astra's approach if X; choose Opus's approach if Y").
-4. **Minority Report & Residual Risks**: Unresolved objections or edge cases that survive even under the leading option.
-5. **Blind Gemini Verdict** (only when `--judge gemini` ran): Unblinded summary of Gemini's independent evaluation.
-6. **Time Taken**: `elapsed_seconds` from the manifest, in minutes, and the number of rounds.
-7. **Artifacts**: Link or path to `report.md` and `out_dir` for full round-by-round inspection.
-
-For an automatic run, revise the plan with the result, then show the plan with these items in addition to the packet above:
-
-- What the debate changed, as before → after with the reason, or that nothing changed.
-- Objections that remain, and what result would prove them right.
-- Time the debate took, next to the plan's own GPU hours.
-
-Do not implement code changes, modify repository files, or start the experiment as part of the debate; stop after delivering the decision packet, with the revised plan for an automatic run, so the user can decide the next step.
+For an automatic run, revise the plan and show what changed and why, what would confirm the
+remaining objections, and the discussion time alongside the plan's GPU hours. Debate produces a
+decision or plan. Keep implementation and experiment execution outside the debate run.
