@@ -12,99 +12,42 @@ compatibility: >-
   `agy`. The default command needs none of them.
 ---
 
-> Adapted from joshp123's `/better` skill
-> (https://gist.github.com/joshp123/a1443d30fa1b7c577e74882895cea61b).
-> The premise steps follow BookNote's first-principles diagram
-> (https://x.com/booknoteapp/status/2132830542512943392).
-
 # Better
 
-Ask for a deeper version of the task, not a bigger one.
+## Choose the workflow
 
-## Choose the command
+- Explicit skill invocation with an unstarted prompt: return a revised brief and stop. If invoked
+  alone or with feedback on completed work, use that work and the feedback as the task.
+- When assigned a hard or stalled task, sharpen the brief and carry out the authorized work.
+- When the user asks for `debate`, run it. Otherwise, use it automatically once for a machine learning
+  plan that needs several GPU hours or more, local or cloud. Run it on the draft before showing the
+  plan, without a separate premises review or approval for the debate. Also run it once when
+  performance has plateaued and no next idea remains after checking the premises and testing a
+  promising assumption. Skip automatic debate for small experiments, fixed reruns, and plans already
+  debated, including revisions that keep the goal and main approach or a plan from a plateau debate.
+- For other costly-to-reverse decisions still contested after checking the premises, propose a debate
+  and run it only with consent. For any debate, read [debate.md](references/debate.md). Keep secrets,
+  personal information, and customer data out of the brief and the material the participants can read.
 
-| Command | Use when | What happens |
-|---|---|---|
-| (default) | The goal, premises, or facts are unsettled, or the work is shallow | One model rethinks them and rebuilds the options |
-| `debate` | Options or a plan already exist and need a challenge | Astra and Opus propose separately, then argue against each other |
+## Sharpen the brief and finish
 
-Go from premises to `debate`, and only when it is needed. `debate` does not question premises.
-Start it in these cases only:
+For a stalled or hard-to-reverse decision, or a convention with no clear reason, state the goal
+without naming a solution. Separate facts checked in primary material from assumptions and habits.
+Build at least two viable options from the facts. Test the assumption that most affects the choice
+with the cheapest discriminating check before committing.
 
-- **Asked**: The user asks for a debate or names `debate`. Run it right away.
-- **Automatic**: For machine learning experiments, run it once without asking, in either case:
-  - **Heavy plan**: The plan needs several GPU hours or more in total, local or cloud. Run it after
-    drafting the plan and before showing it, without questioning the premises first.
-  - **Plateau**: The score has stopped improving and no next idea is left. Question the premises
-    first, including the cheap test, then run it unless that already resolved the plateau.
-- **Proposed**: For any other decision that is costly to reverse and still contested after
-  questioning the premises, propose it and run it only after approval.
+Keep the brief to a few lines with the original goal and feedback, what an expert would add within
+scope, the primary material and methods to use, and the independent check that will verify the work.
+Run that check before reporting. If it is blocked, say why and what would verify the result.
 
-Small experiments, reruns of a fixed procedure, and plans already debated need no debate unless the
-user asks. A plan that comes out of a plateau debate, or a debated plan revised without changing its
-goal or main approach, counts as already debated.
+Continue within the authorized scope. Ask once for any scope expansion, irreversible action, missing
+permission, or decision that belongs to the user. Include a proposed debate in that question. Run an
+automatic debate before presenting the revised plan. Include what changed, remaining objections,
+and elapsed time. Debate approval covers the discussion itself. Start an experiment only when its
+execution is authorized.
 
-To propose or run a debate, read `references/debate.md` and follow it. The rest of this file is the
-default command.
+For comparisons, follow
+`$HOME/.local/share/homeport-writing/references/fair-comparison.md`.
 
-## Choose the mode
-
-- **Prompt rewrite**: The user explicitly invoked this skill with a prompt or task that has not
-  started. Answer the questions, give the rewritten prompt, and stop. Do not carry it out.
-- **Redo**: The user explicitly invoked this skill alone or with feedback on work already done in
-  this conversation. The task is that work, and the feedback is part of it.
-- **Automatic**: The skill was selected without explicit invocation because the task is hard,
-  stuck, at a hard-to-reverse fork, or follows a habit nobody can explain. Keep the answers and
-  the brief to a few lines so the user can redirect early.
-
-## Question the premises
-
-Do this when progress is stuck, a decision is hard to reverse, or a convention has no stated
-reason. Skip it for small everyday decisions and for hard tasks that are merely unstarted.
-
-1. **Goal**: State the problem in one sentence, then restate the real goal in words that name no
-   solution. The user wants a hole, not a drill.
-2. **Beliefs**: List what is believed about the problem, one line each, including constraints
-   and "we always do it this way".
-3. **Facts or assumptions**: For each belief, ask how it is known to be true, where it came from,
-   who benefits if it is believed, what would show it wrong, and what to do if it were false.
-   Count as fact only what was checked directly in code, data, a run, or a primary source.
-4. **Habit**: Compare the current approach with the smallest one that reaches the goal. Mark the
-   parts kept only out of habit.
-5. **Rebuild**: From the facts alone, rebuild at least two options toward the goal.
-6. **Test**: Before committing, test the assumption the chosen option relies on most, in the
-   smallest and cheapest way available.
-
-## Answer the questions
-
-Answer each for this specific task, in a few lines:
-
-1. **Practice**: What would a top practitioner in this field do here that the request does not ask
-   for?
-2. **Raw material**: What raw source would they start from instead of material already digested
-   for the user, such as code, logs, data, primary documents, or the running system? Include the
-   facts verified above.
-3. **Methods**: Which specific methods and tools would they use?
-4. **Independent check**: What, other than the agent's or the user's judgment, would show the
-   result is right, such as a test, measurement, reproduction, or primary source? Include the
-   premise test above.
-
-Then write the deepened brief: the original request and any feedback, sharpened by these answers
-and, when premises were questioned, by the goal and the chosen option.
-
-## Decide whether to pause
-
-In Redo and Automatic modes, show the brief and wait for the user's go-ahead when it changes the
-goal, adds deliverables or affected systems, picks between options the user must own, or needs a
-decision, money, or access only the user can give. Better sources, methods, checks, and cheap
-premise tests for the same deliverable do not need approval; continue without asking. Put a proposed
-debate in the same question as the go-ahead. Run an automatic debate before asking, then ask once
-with the revised plan. Prompt rewrite mode never starts a debate. Do not ask about anything the
-request or an earlier approval already covers.
-
-## Do the work
-
-Start from the raw material in answer 2 and use the methods in answer 3. Before reporting, run the
-check in answer 4 and state what it showed. If the check cannot be run, name what blocked it and
-what would run it; do not report the result as verified. When the report compares options or
-results, follow `$HOME/.local/share/homeport-writing/references/fair-comparison.md`.
+Adapted from [joshp123's Better skill](https://gist.github.com/joshp123/a1443d30fa1b7c577e74882895cea61b)
+and [BookNote's first-principles diagram](https://x.com/booknoteapp/status/2132830542512943392).

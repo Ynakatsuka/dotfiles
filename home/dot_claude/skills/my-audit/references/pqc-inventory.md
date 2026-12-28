@@ -1,53 +1,26 @@
-# Post-quantum crypto inventory
+# Post-quantum cryptography inventory
 
-Read-only inventory of where the repository depends on RSA, elliptic-curve cryptography (ECDSA, Ed25519, ECDH, X25519), or Diffie-Hellman, with a replacement plan.
+Read code, config, dependencies and lockfiles, keys and certificates, and infrastructure definitions
+for use of RSA, elliptic curves, and Diffie-Hellman. Include KMS keys, certificates, TLS policies, and
+service account keys. Keep the inventory read-only. No code, config, or key changes, branches, PRs,
+external connections, production access, or team cloud and infrastructure commands. Record only the
+path and kind of private keys, tokens, passwords, and personal notes.
 
-## Constraints
+For each item, record file and line, what it protects, the replacement and its parameter set, current
+key length or curve, whether the provider or library supports the change, and the integration work
+involved. Label inferences 推測 and empty categories 該当なし.
 
-- Read files only. Change no code, config, or keys; create no branch or PR; connect to no external service or production environment. For a team repository, also run no cloud or infrastructure CLI (for example `gcloud`, `terraform`).
-- Never write the contents of private keys, tokens, passwords, or personal notes. Record only the path and the kind.
-- Write 該当なし for a category with no hits. Mark anything inferred as 推測.
+Prioritize the longest confidentiality lifetimes and put encryption and key exchange ahead of
+signatures. Check current official and vendor guidance before naming versions or product settings.
+Evaluate ML-KEM for key exchange, ML-DSA for signatures, and SLH-DSA for long-lived signatures.
+Choose appropriate strength for the use, prefer a hybrid classical and post-quantum exchange
+where supported, and keep the algorithm replaceable. Flag SHA-1 and MD5 for legacy cleanup,
+prioritized by security use, and AES-128 for migration to AES-256.
 
-## Scope
+List external dependencies from the code and what the operator should verify, such as CDN TLS, KMS,
+identity providers, SSH destinations, or managed services. Use the audit report delivery with
+.ccv/artifacts/pqc-audit.html, giving counts, the highest-priority five items, and the report link.
 
-Search code, config, dependencies including lock files, key files, and certificate files. Include infrastructure definitions when present: KMS keys, certificates, load balancer SSL policies, and service account keys.
-
-## Columns (one item per row)
-
-| Column | Content |
-|---|---|
-| ファイル:行 | Location |
-| 守っているもの | What the crypto protects |
-| 代わりの方式 | Key exchange → ML-KEM; signatures → ML-DSA; long-lived signatures such as firmware or root certificates → SLH-DSA as a candidate |
-| 今すぐ置き換え / 対応待ち | Whether it can be replaced now or waits on a library or provider |
-| 強度 | Current strength: RSA key length or curve name; for PQC, the parameter set such as ML-KEM-512/768/1024 |
-| 差し替えやすさ | 設定1行 / コード変更が要る / ライブラリが固定 |
-
-## Order
-
-Put first what must stay secret longest, because traffic recorded now can be decrypted later. Encryption and key exchange come before signatures.
-
-## Extra marks
-
-- SHA-1 and MD5: legacy cleanup. Raise priority for password storage or other security use; state it when the use is non-security, such as a cache key.
-- AES-128: migrate to AES-256.
-
-## Outside the repository
-
-List dependencies the code reveals but the repository does not control: CDN TLS, KMS, identity providers, SSH destinations, managed cloud services. For each, name the service and what must be checked there.
-
-## Recommendations to assume
-
-- Choose the highest strength the use allows.
-- Do not rely on lattice schemes alone; combine them with a classical scheme (hybrid).
-- Design so the algorithm can be swapped later (crypto agility).
-
-Check the current official guidance and vendor documentation before naming a product setting or version; cite the URL.
-
-## Output
-
-One HTML report with a count summary, the table, the extra marks, and the outside-the-repository list. When the client offers an artifact tool, write it to `.ccv/artifacts/pqc-audit.html` and register it. Follow the HTML rules in SKILL.md step 4: fluid full width without `max-width` on `body` or `main`, no sideways scrolling at 390 px, and no options or questions in the HTML. The final reply gives the counts, the top five items, and the report link.
-
-## Fixing selected items later
-
-When the user asks to fix items from the inventory, follow step 5 of `SKILL.md`. Verify each change where it runs: for example, print `openssl version` inside a rebuilt image, recompute hashes when switching MD5 to SHA-256, and confirm a hybrid key exchange such as X25519MLKEM768 in the service's logs only when the user has approved a deploy.
+For requested fixes, follow the review follow-up workflow. Verify each change where it runs, such as
+openssl version in the rebuilt image or recomputed hashes after a migration. Check negotiated
+key exchange in service logs only with the required deployment authorization.
