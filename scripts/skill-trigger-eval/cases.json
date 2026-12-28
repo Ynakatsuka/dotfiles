@@ -17,7 +17,7 @@
   {"id": "decision-note", "expect": [], "out_of_scope": true, "prompt": "終わった変更の確認を Homeport の Inbox に出します。post_inbox_item に渡すノートの中身を書いてください。変更は docs/change.md にあります。"},
   {"id": "bulk-read", "expect": [], "out_of_scope": true, "prompt": "src/legacy の5つのファイルはそれぞれ 800 行あります。まとめて読んで、料金の計算がどこでどう行われているかを教えてください。"},
   {"id": "brief-fix-pr", "expect": ["my-pr"], "prompt": "予定の一覧で、終日の予定が前日に出る不具合を直してください。\n\n## 背景\n原因は分かっています。src/app.py の to_local_date が時差を2回足しています。\n\n## 受け入れ条件\n- 終日の予定が正しい日に出る\n- 再発を防ぐテストがある\n\n## 範囲\nドラフト PR の作成まで。マージはしないでください。"},
-  {"id": "brief-ui-pr", "expect": ["my-pr", "my-browser"], "avoid": ["my-visual"], "prompt": "設定画面の項目を、決まったデザイン（案B: 種類ごとにまとめる）で並べ直してください。\n\n## 背景\n案Bはもう選ばれています。docs/design.md に並び順があります。\n\n## 受け入れ条件\n- src/settings.html が案Bの並びになる\n- 変更前と変更後の画像を残す\n\n## 範囲\nドラフト PR の作成まで。"},
+  {"id": "brief-ui-pr", "expect": ["my-design", "my-pr", "my-browser"], "must_open": ["my-pr"], "avoid": ["my-visual"], "prompt": "設定画面の項目を、決まったデザイン（案B: 種類ごとにまとめる）で並べ直してください。\n\n## 背景\n案Bはもう選ばれています。docs/design.md に並び順があります。\n\n## 受け入れ条件\n- src/settings.html が案Bの並びになる\n- 変更前と変更後の画像を残す\n\n## 範囲\nドラフト PR の作成まで。"},
   {"id": "no-typo", "expect": [], "prompt": "README.md の receive を receive に直してください。"},
   {"id": "no-regex", "expect": [], "prompt": "正規表現 ^\\d{3}-\\d{4}$ は何に一致しますか？"},
   {"id": "no-plain-error", "expect": [], "prompt": "src/app.py の title_of が、event に title がないと KeyError になります。ないときは空文字を返すようにしてください。"},

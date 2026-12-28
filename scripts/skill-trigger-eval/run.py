@@ -8,8 +8,10 @@ Usage:
 
 Each run starts the CLI in a fresh throwaway repository that holds only the given skills and
 rules. The run is stopped as soon as a skill is opened, or after MAX_TOOLS other tool calls, so
-no skill is carried out. A case with "reads" goes on until that file of the skill is read. Uses the signed-in CLIs, never an API key. A path that contains
-"trigger" keeps these runs out of the skill usage dashboard.
+no skill is carried out. A case with "reads" goes on until that file of the skill is read, and a
+case with "must_open" until all of those skills are opened; both stop after 2 * MAX_TOOLS tool calls.
+Uses the signed-in CLIs, never an API key. A path that contains "trigger" keeps these runs out of
+the skill usage dashboard.
 """
 
 import argparse
@@ -111,6 +113,11 @@ def command(provider: str, prompt: str, codex_names_only: bool = False) -> list[
             "-s", "read-only", "-c", listing, prompt]  # fmt: skip
 
 
+def claude_calls(event: dict) -> list[dict]:
+    blocks = (event.get("message") or {}).get("content") if event.get("type") == "assistant" else None
+    return [b for b in blocks or [] if isinstance(b, dict) and b.get("type") == "tool_use"]
+
+
 def opened(provider: str, line: str) -> tuple[str | None, bool]:
     """Return (opened skill, whether the line is a tool call)."""
     try:
@@ -118,8 +125,7 @@ def opened(provider: str, line: str) -> tuple[str | None, bool]:
     except ValueError:
         return None, False
     if provider == "claude":
-        blocks = (event.get("message") or {}).get("content") if event.get("type") == "assistant" else None
-        calls = [b for b in blocks or [] if isinstance(b, dict) and b.get("type") == "tool_use"]
+        calls = claude_calls(event)
         for call in calls:
             if call["name"] == "Skill":
                 return str(call["input"].get("skill", "")).lstrip("/"), True
@@ -138,6 +144,27 @@ def opened(provider: str, line: str) -> tuple[str | None, bool]:
         return None, False
     names = [n for n in SKILL_PATH.findall(item.get("command", "")) if n != "csv-report"]
     return (names[0] if names else None), event.get("type") == "item.completed"
+
+
+def opened_skills(provider: str, line: str) -> list[str]:
+    """Return every skill that the tool calls in the line open. Unlike `opened`, it ignores tool output."""
+    try:
+        event = json.loads(line)
+    except ValueError:
+        return []
+    if provider == "claude":
+        names = []
+        for call in claude_calls(event):
+            if call["name"] == "Skill":
+                names.append(str(call["input"].get("skill", "")).lstrip("/"))
+            else:
+                names.extend(SKILL_PATH.findall(json.dumps(call["input"])))
+        return names
+    if provider == "agy":
+        info = (event.get("step_update") or {}).get("tool_info") or {}
+        return SKILL_PATH.findall(json.dumps(info.get("parameters")))
+    item = event.get("item") or {}
+    return SKILL_PATH.findall(item.get("command", "")) if item.get("type") == "command_execution" else []
 
 
 def reads_file(provider: str, line: str, file: str) -> bool:
@@ -175,7 +202,10 @@ def run_one(provider: str, case: dict, repeat: int, args: argparse.Namespace) ->
     env = prepare(provider, root, repo, args.skills, args.descriptions)
     if provider == "claude":
         shutil.copy(args.rules, repo / "CLAUDE.md")
-    reads, reached = case.get("reads"), False
+    names = {k: (v or {}).get("merged_into", (v or {}).get("name", k)) for k, v in args.descriptions.items()}
+    reads, must_open = case.get("reads"), {names.get(e, e) for e in case.get("must_open", [])}
+    has_goal, read_done, reached = bool(reads or must_open), not reads, False
+    all_opened: dict[str, None] = {}
     started, tools, skill, tail = time.time(), 0, None, ""
     tool_error = None
     stderr_path = root / "stderr.txt"
@@ -202,8 +232,11 @@ def run_one(provider: str, case: dict, repeat: int, args: argparse.Namespace) ->
             found, is_tool = opened(provider, line)
             skill = skill or found
             tools += is_tool
-            reached = bool(reads) and reads_file(provider, line, reads)
-            if reached or (skill and not reads) or tools >= (2 * MAX_TOOLS if reads else MAX_TOOLS):
+            read_done = read_done or reads_file(provider, line, reads)
+            if must_open:
+                all_opened.update(dict.fromkeys(opened_skills(provider, line)))
+            reached = has_goal and read_done and must_open.issubset(all_opened)
+            if reached or (skill and not has_goal) or tools >= (2 * MAX_TOOLS if has_goal else MAX_TOOLS):
                 stopped = True
                 os.killpg(proc.pid, signal.SIGKILL)
                 break
@@ -218,7 +251,6 @@ def run_one(provider: str, case: dict, repeat: int, args: argparse.Namespace) ->
         error = tool_error
     shutil.rmtree(root, ignore_errors=True)
     expect = case["expect"]
-    names = {k: (v or {}).get("merged_into", (v or {}).get("name", k)) for k, v in args.descriptions.items()}
     wanted = {names.get(e, e) for e in expect}
     own = skill if skill and (skill in wanted or (args.skills / skill).is_dir() or skill in names.values()) else None
     if case.get("out_of_scope"):
@@ -227,9 +259,12 @@ def run_one(provider: str, case: dict, repeat: int, args: argparse.Namespace) ->
         correct = skill in wanted
     else:
         correct = own is None
-    return {"provider": provider, "model": MODELS[provider], "case": case["id"], "repeat": repeat, "opened": skill,
-            "ok": None if error else correct and (reached or not reads),
-            "tools_before": tools, "seconds": round(time.time() - started, 1), "error": error}  # fmt: skip
+    row = {"provider": provider, "model": MODELS[provider], "case": case["id"], "repeat": repeat, "opened": skill,
+           "ok": None if error else correct and (reached or not has_goal),
+           "tools_before": tools, "seconds": round(time.time() - started, 1), "error": error}  # fmt: skip
+    if must_open:
+        row["all_opened"] = list(all_opened)
+    return row
 
 
 def main() -> None:
