@@ -1,21 +1,34 @@
 ---
 name: my-visual
 description: >-
-  Draws images readable on a phone: diagrams that explain a mechanism, flow, specification, or
-  structure (「解説して」「説明して」「仕組みを教えて」「図で」), and mock screens that compare design proposals
-  (「デザイン案」「モック」「画面設計」「レイアウト案」). Use for explanations of how something works and UI
-  proposals. Not for finding where code lives, short factual answers, implementing a chosen design,
-  screenshots of a finished change on their own, writing Homeport Inbox notes, or charts of data.
+  Draws phone-readable diagrams (「解説して」「説明して」「仕組みを教えて」「図で」) and UI mock proposals
+  (「デザイン案」「モック」「画面設計」「レイアウト案」), and applies 10 UI quality principles when building or
+  refining screens (「画面を直して」「UIを直して」「見た目を整えて」「UI改善」). Use for mechanism explanations,
+  UI proposals, and UI implementation or polish. Not for finding where code lives, short factual
+  answers, non-UI or API bug fixes, screenshots of a finished change on their own, writing Homeport
+  Inbox notes, or charts of data.
 compatibility: >-
-  Needs agent-browser on PATH (playwright-cli as fallback) and a local Chromium. Rendering works
-  offline. Long HTML explanations also use my-japanese-editor and Antigravity CLI (agy).
+  Rendering diagrams, mockups, or visual checks needs agent-browser on PATH (playwright-cli as
+  fallback) and a local Chromium; rendering works offline. Long HTML explanations also use
+  my-japanese-editor and Antigravity CLI (agy).
 ---
 
-# Diagrams and UI Mock Images
+# Diagrams, UI Mocks, and UI Polish
 
-Use the requested workflow for both assigned work and requests naming this skill. Finish the images,
-inspect them, and deliver them before asking for a design choice. Answer short factual questions in
-prose when a diagram would add no information.
+Use only the workflow that matches the request, for both assigned work and requests naming this
+skill. For screen implementation or polish, follow **Build or refine a screen** and skip the
+diagram and mock-sheet steps below. Answer short factual questions in prose when a diagram would
+add no information.
+
+## Build or refine a screen
+
+1. Read [the 10 UI principles](references/ui-principles.md) before editing the UI.
+2. Check the target screen or component against all 10 items and fix violations directly in the
+   source files. Do not create `compare.html` mock sheets or diagram images unless the request also
+   asks for proposals or diagrams.
+3. When the app or page can run, inspect the rendered screen in a browser to verify all 10 items.
+   Capture before-and-after screenshots at the same viewport width when the request or workspace
+   rules call for visual verification.
 
 ## Explain how something works
 
@@ -34,8 +47,9 @@ prose when a diagram would add no information.
 
 ## Show screen proposals
 
-1. Use the requested viewport and differences between proposals. If no count is given, make two
-   or three meaningfully different proposals. Copy [compare.html](assets/compare.html) as
+1. Read [the 10 UI principles](references/ui-principles.md) and apply all 10 items to every
+   proposal. Use the requested viewport and differences between proposals. If no count is given,
+   make two or three meaningfully different proposals. Copy [compare.html](assets/compare.html) as
    `mock.html` and keep one section per proposal. Use realistic labels, controls, and sample data
    in the reader's language.
 2. Use a 640 × 960 CSS px frame by default, including when the image will be read on a phone.
@@ -47,11 +61,14 @@ prose when a diagram would add no information.
    options. In an assigned work session without those tools, return the files and the decision
    needed to the caller so it can show the images and ask. If the brief already specifies the
    choice, finish the work it authorizes without asking again.
-4. Implement a chosen proposal only when implementation is in the request. Capture the real
-   before and after states with dummy data in separate images. Use 600 to 700 CSS px at 2× scale
-   for each changed region, or pair full screens with zoomed crops.
+4. Implement a chosen proposal only when implementation is in the request, following **Build or
+   refine a screen** above. Capture the real before and after states with dummy data in separate
+   images at the same viewport width (600 to 700 CSS px at 2× scale for each changed region, or
+   full screens paired with zoomed crops).
 
 ## Render, inspect, and deliver
+
+Use this section for diagrams, mock proposals, and before-and-after captures.
 
 - Work in a temporary folder unless a path is requested. Use local HTML and CSS, embedded
   assets, and inline SVG where a shape needs it. Use a vertical frame 600 to 700 CSS px wide by
