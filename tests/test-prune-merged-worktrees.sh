@@ -6,7 +6,7 @@ set -euo pipefail
 repo_root=$(git rev-parse --show-toplevel)
 prune_script="$repo_root/home/dot_local/bin/executable_prune-merged-worktrees"
 tmp_dir=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/prune-merged-worktrees-test.XXXXXX")" && pwd -P)
-trap 'rm -rf "$tmp_dir"' EXIT
+trap 'chmod -R u+rwx "$tmp_dir"; rm -rf "$tmp_dir"' EXIT
 
 remote="$tmp_dir/remote.git"
 main_repo="$tmp_dir/ghq/github.com/example/app"
@@ -78,6 +78,15 @@ printf 'scratch\n' >"$worktrees/outer/.tmp/inner/scratch.txt"
 git -C "$main_repo" worktree add -qb broken-checkout "$worktrees/broken-checkout" staging
 printf 'gitdir: %s\n' "$tmp_dir/missing" >"$worktrees/broken-checkout/.git"
 
+# A directory without write permission blocks the deletion of what it holds, but
+# is itself deletable while empty. This matches another user's directories.
+for name in undeletable empty-read-only; do
+  git -C "$main_repo" worktree add -q --detach "$worktrees/$name" staging
+  mkdir -p "$worktrees/$name/.tmp/owned"
+done
+mkdir "$worktrees/undeletable/.tmp/owned/entry"
+chmod 555 "$worktrees"/{undeletable,empty-read-only}/.tmp/owned
+
 cat >"$fake_bin/gh" <<SH
 #!/usr/bin/env bash
 [[ -z "\${FAKE_GH_FAIL:-}" ]] || { echo 'gh: network down' >&2; exit 1; }
@@ -130,8 +139,8 @@ run_prune() {
     --verbose "$@"
 }
 
-removed=(merged-into-default squash-merged detached-landed)
-kept=(pr-open ahead-of-pr untracked-file process-cwd excluded-bench outer outer/.tmp/inner broken-checkout)
+removed=(merged-into-default squash-merged detached-landed empty-read-only)
+kept=(pr-open ahead-of-pr untracked-file process-cwd excluded-bench outer outer/.tmp/inner broken-checkout undeletable)
 
 # A failed lookup must stop the run before anything is removed.
 if FAKE_GH_FAIL=1 run_prune --apply >"$tmp_dir/failed.out" 2>&1; then
@@ -157,7 +166,7 @@ for name in "${removed[@]}" "${kept[@]}"; do
     exit 1
   }
 done
-grep -qx 'DRY-RUN candidates=3 inspected=11' "$tmp_dir/dry-run.out" || {
+grep -qx 'DRY-RUN candidates=4 inspected=13' "$tmp_dir/dry-run.out" || {
   cat "$tmp_dir/dry-run.out" >&2
   exit 1
 }
@@ -197,6 +206,11 @@ expect_reason 'KEEP process-cwd' process-cwd
 expect_reason 'KEEP excluded' excluded-bench
 expect_reason 'KEEP contains-kept-worktree' outer
 expect_reason 'KEEP broken-checkout' broken-checkout
+expect_reason 'KEEP undeletable-content' undeletable
+[[ -d "$worktrees/undeletable/.tmp/owned/entry" && -z $(git -C "$worktrees/undeletable" status --porcelain) ]] || {
+  echo 'partly removed a worktree with undeletable content' >&2
+  exit 1
+}
 # Regression tests for pre-delete re-checks and registration safety:
 # 1) A child kept at apply time must keep its parent candidate too.
 # 2) A candidate whose HEAD changes after initial scan must not be removed.

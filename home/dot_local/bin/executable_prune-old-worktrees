@@ -6,13 +6,14 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import multiprocessing
 import os
 import sqlite3
 import stat
 import subprocess
 import sys
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime
@@ -21,6 +22,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 from urllib.request import urlopen
+
+# The same relative location holds in this repository and once deployed. Leave no
+# bytecode cache there, because chezmoi would treat it as a source file.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libexec" / "worktree-prune"))
+from worktree_removal import has_undeletable_content
 
 SECONDS_PER_DAY = 24 * 60 * 60
 INSPECTION_WORKERS = 8
@@ -696,19 +703,22 @@ def remove_worktree(path: Path, repo: Path, current: WorktreeState, config: Clea
 
 def inspect_candidate(
     path: Path, project: ProjectRef, cutoff: float, config: CleanupConfig, dry_run: bool,
+    walkers: ProcessPoolExecutor,
 ) -> tuple[str | None, WorktreeState | None]:
     reason, current = inspect_worktree(path)
     if current is None:
         return reason, None
     if current.file_epoch > cutoff:
         return "recent-file", None
+    if walkers.submit(has_undeletable_content, path).result():
+        return "undeletable-content", None
     if dry_run:
         # Check the same refs as the removal path without making any changes.
         merged_branch_target(project.main_repo_path, current, config)
     return None, current
 
 
-def main(pool: ThreadPoolExecutor) -> int:
+def main(pool: ThreadPoolExecutor, walkers: ProcessPoolExecutor) -> int:
     args = parse_args()
     config = read_cleanup_config(args.ccv_origin)
     if args.days is not None and not 1 <= args.days <= 365:
@@ -756,7 +766,7 @@ def main(pool: ThreadPoolExecutor) -> int:
         if registrations[repo][path]:
             print(f"KEEP locked-worktree {path}")
             continue
-        inspections[path] = pool.submit(inspect_candidate, path, project, cutoff, config, not args.apply)
+        inspections[path] = pool.submit(inspect_candidate, path, project, cutoff, config, not args.apply, walkers)
 
     failed = False
     for path, inspection in inspections.items():
@@ -797,6 +807,9 @@ def main(pool: ThreadPoolExecutor) -> int:
             print(f"KEEP-UPDATED {reason or 'git-or-files-changed'} {path}")
             continue
         try:
+            if has_undeletable_content(path):
+                print(f"KEEP-UPDATED undeletable-content {path}")
+                continue
             branch_cleanup_ok = remove_worktree(path, project.main_repo_path, current, config)
             removed_count += 1
             failed |= not branch_cleanup_ok
@@ -810,8 +823,14 @@ def main(pool: ThreadPoolExecutor) -> int:
 
 if __name__ == "__main__":
     try:
-        with ThreadPoolExecutor(max_workers=INSPECTION_WORKERS) as pool:
-            sys.exit(main(pool))
+        # Walking large trees in the threads is slower than one at a time, because
+        # they compete for the interpreter lock. Forking a threaded process can
+        # deadlock, so start the walkers from a clean one.
+        with (
+            ProcessPoolExecutor(INSPECTION_WORKERS, multiprocessing.get_context("forkserver")) as walkers,
+            ThreadPoolExecutor(max_workers=INSPECTION_WORKERS) as pool,
+        ):
+            sys.exit(main(pool, walkers))
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"Error: {error}", file=sys.stderr)
         sys.exit(1)
