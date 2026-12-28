@@ -6,7 +6,7 @@
 | --- | --- |
 | 小さいファイルが数個 | 手元から `colab upload -s "$session" ./data.csv /content/data.csv` で送る。 |
 | 小さいファイルが多数 | tar または zip でまとめて送る。アーカイブが大きければ Drive やオブジェクトストレージに置き、VM から取得する。 |
-| 大きいデータが Drive にある | `colab drivemount -s "$session" /content/drive` でマウントし。本人の認可後にアーカイブを `/content` にコピーして展開する。 |
+| 大きいデータが Drive にある | `colab drivemount -s "$session" /content/drive` でマウントし、本人の認可後にアーカイブを `/content` にコピーして展開する。 |
 | 大きいデータが GCS・Kaggle・HF Hub にある | VM から取得元に直接接続し、`/content` に保存する。手元を経由する転送を省ける。 |
 
 Drive が必要なら、確保前にユーザーが認可操作できることを確かめる。確保後はユーザーが

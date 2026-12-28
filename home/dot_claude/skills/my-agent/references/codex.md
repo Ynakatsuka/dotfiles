@@ -22,7 +22,8 @@ codex exec --sandbox read-only - < prompt.md
 git diff main... | codex exec --sandbox read-only "Review this diff."
 codex exec --sandbox read-only -i path/to/image.png "<PROMPT>" </dev/null
 codex exec --sandbox read-only --model <MODEL> "<PROMPT>" </dev/null
-codex exec resume --sandbox read-only <SESSION_ID> "<PROMPT>" </dev/null
+codex exec --sandbox read-only resume "<SESSION_ID>" "<PROMPT>" </dev/null
 ```
 
-Use `--last` in place of the session ID only when the latest recorded session is the intended one.
+Put `--sandbox` before `resume`. Use `--last` in place of the session ID only when the latest
+recorded session is the intended one.

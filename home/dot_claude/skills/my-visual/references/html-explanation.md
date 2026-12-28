@@ -12,9 +12,10 @@
    callouts in `ol.steps`. Omit before-and-after images and checks unless reporting verified
    behavior. Put inferences and unknowns under 「残っていること」. Use HTTPS links and mark
    source files as `<code>` in prose.
-4. Follow `$HOME/.local/share/homeport-writing/references/gemini-polish.md` when external
-   processing is authorized. Compare facts, numbers, and identifiers with the original. Polish
-   locally and report it if agy could not be used.
+4. Polish the draft with Gemini following
+   `$HOME/.local/share/homeport-writing/references/gemini-polish.md`. Apply the same sending limits
+   and exceptions as `my-japanese-editor`. Polish locally and report the reason when Gemini cannot
+   be used under those rules. Compare facts, numbers, and identifiers with the original.
 5. Render at 900 px and 390 px and check `document.documentElement.scrollWidth` equals the
    viewport width at both sizes. Keep the HTML out of Git. In CCV, use `register_artifact`
    and return its link and a short summary. Without that tool, return the HTML path to the

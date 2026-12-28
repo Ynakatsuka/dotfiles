@@ -35,8 +35,9 @@ prose when a diagram would add no information.
 ## Show screen proposals
 
 1. Use the requested viewport and differences between proposals. If no count is given, make two
-   or three meaningfully different proposals. Copy [compare.html](assets/compare.html) and keep one
-   section per proposal. Use realistic labels, controls, and sample data in the reader's language.
+   or three meaningfully different proposals. Copy [compare.html](assets/compare.html) as
+   `mock.html` and keep one section per proposal. Use realistic labels, controls, and sample data
+   in the reader's language.
 2. Use a 640 × 960 CSS px frame by default, including when the image will be read on a phone.
    Use an actual mobile viewport only if the brief asks to show the product at that viewport.
    For a desktop product show the changed region, or give the full screen with a zoomed crop.
