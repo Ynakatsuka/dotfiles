@@ -23,19 +23,23 @@ For measured claims or comparisons, follow
 in the same table. Highlight review risks such as contracts, security, migration or recommendations
 left for later when relevant.
 
-Save the actual Japanese body as `$MY_PR_ARTIFACT_DIR/pr-body.md`. Source the current run's
-absolute state file in every independent shell call. Validate locally and pass
-[push safety](branching.md#upstream-base-and-push) before pushing. If authorized, run the applicable
-command, using the confirmed base and head. Verify the returned PR is on the expected branches.
+Save the Japanese body as `$MY_PR_ARTIFACT_DIR/pr-body.md`. From the repository root, write
+the exact task-owned paths to `$MY_PR_ARTIFACT_DIR/task-paths.txt`, one repo-relative path per
+line, including new files. For a body-only update, list the PR's changed paths. Keep unrelated
+changes out of the list and commit. Validate locally and pass
+[push safety](branching.md#upstream-base-and-push). When a commit and push are needed, chain them
+with `&&` and submit only after both succeed.
+
+Use the confirmed PR head branch and run one command. The helper checks the body, the task paths
+and the live branch on `origin` before calling GitHub.
 
 ```bash
-source "/absolute/path/to/artifact.env"
-PR_BODY_FILE="$MY_PR_ARTIFACT_DIR/pr-body.md"
-gh pr create --draft --base "$BASE_BRANCH" --head "$CURRENT_BRANCH" \
-  --title "TITLE" --body-file "$PR_BODY_FILE" --assignee @me
+source "/absolute/path/to/artifact.env" &&
+bash "$HOME/.claude/skills/my-pr/scripts/submit-pr.sh" \
+  "$MY_PR_ARTIFACT_DIR/pr-body.md" "$MY_PR_ARTIFACT_DIR/task-paths.txt" \
+  create "$BASE_BRANCH" "TITLE"
 ```
 
-For an existing PR, run `gh pr edit "$PR_NUMBER" --body-file "$PR_BODY_FILE"`.
-Append `--attach <file>` for each referenced image or video, with the same path in the body
-(`![修正後](./after.png)` for an attached `./after.png`). Verify attachment results before
-reporting completion. If submission failed ambiguously, look up the PR before retrying.
+For an existing PR, replace the last line with `edit "$PR_NUMBER"`. Append `--attach <file>` for
+each referenced image or video, using the same path in the body. Verify the returned PR's branches
+and attachments. If submission failed ambiguously, look up the PR before retrying.
