@@ -32,8 +32,13 @@ scripts/skill-trigger-eval/listing_tokens.py --skills home/dot_claude/skills --p
   counts as an error, not as a wrong choice.
 
 Each run starts the CLI in a new temporary repository and stops it when a skill is opened, or after
-8 other tool calls. A case with `reads` goes on until that file of the skill is read, or after 16
-tool calls. Codex and `agy` still read their own configuration in `~/.codex` and `~/.gemini`, so the
+8 other tool calls. Two optional fields make a case go on past the first skill, up to 16 tool calls:
+
+- `reads`: until that file of the skill is read.
+- `must_open`: until every listed skill is opened. The case passes only when all of them are opened
+  and the first opened skill is in `expect`. Use it when another skill may properly come first.
+
+Codex and `agy` still read their own configuration in `~/.codex` and `~/.gemini`, so the
 results can differ between machines.
 
 ## Files
@@ -43,11 +48,18 @@ results can differ between machines.
 | `cases.json` | 14 requests that need a shared skill, 5 for moved or retired skills that should open none, and 7 that still need none |
 | `debate-cases.json` | 3 requests that must reach `my-better debate` and 1 that must not |
 | `drafts/` | Historical descriptions keyed to the original names. Use with the matching revision of the skills and cases. |
-| `results/` | One row per run: opened skill, `ok`, tool calls before it, seconds, error |
+| `results/` | One row per run: first opened skill, `ok`, tool calls before the run stopped, seconds, error. Cases with `must_open` add `all_opened`, the skills in the order they were opened. |
+| `tests/` | Checks of when a run stops and how it is scored, with fake CLIs: `bash tests/test.sh skill-trigger-eval` |
 
 The 26 request texts are unchanged. The two visual requests now expect `my-visual`.
 The five `out_of_scope` requests are scored separately in the shared-only setup.
-Compare the 14 current positive cases with the same 14 cases in the historical results.
+Compare the current positive cases with the same cases in the historical results, except `brief-ui-pr`.
+
+`brief-ui-pr` is not comparable with results before 2026-12-28, such as its 9/9 in `by-place`. Those
+runs passed when the first opened skill was `my-pr` or `my-browser` and stopped there. The case now
+lets `my-design` come first and requires `my-pr` within 16 tool calls, so its `tools_before` and
+`seconds` also cover a longer run.
+
 A failed CLI session stays in the denominator and is also counted as an error.
 
 ## Results of 2026-12-27

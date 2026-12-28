@@ -59,6 +59,7 @@ register test-update-bootstrap bash tests/test-update-bootstrap.sh 'bash awk mis
 register test-url-boundary-hook bash tests/test-url-boundary-hook.sh 'bash python3'
 register my-better unittest home/dot_claude/skills/my-better/tests 'python3'
 register my-japanese-editor unittest home/dot_claude/skills/my-japanese-editor/tests 'python3'
+register skill-trigger-eval unittest scripts/skill-trigger-eval/tests 'git python3'
 
 find_name() {
   local wanted=$1 index
