@@ -10,6 +10,7 @@ A linked worktree is removed only when every check passes:
 - no pull request for its branch is open
 - its HEAD is contained in origin's default branch, or in the head commit of
   a merged or closed pull request for its branch
+- file permissions allow deleting everything inside it
 
 Any failed git, gh, or lsof lookup aborts the run before anything is removed.
 Broken checkouts, including leftover directories that ghq still lists, are
@@ -30,6 +31,12 @@ import unicodedata
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
+
+# The same relative location holds in this repository and once deployed. Leave no
+# bytecode cache there, because chezmoi would treat it as a source file.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libexec" / "worktree-prune"))
+from worktree_removal import has_undeletable_content
 
 SECONDS_PER_DAY = 24 * 60 * 60
 COMMAND_TIMEOUT_SECONDS = 300
@@ -421,6 +428,8 @@ def decide(
     reason = landed_reason(worktree, context)
     if reason is None:
         return keep("not-landed")
+    if has_undeletable_content(worktree.path):
+        return keep("undeletable-content")
     return Decision(worktree, True, reason)
 
 
@@ -430,7 +439,7 @@ def remove(worktree: Worktree) -> None:
 
 
 def changed_since_scan_reason(worktree: Worktree, cutoff_epoch: float) -> str | None:
-    """Re-verify the checkout's git identity and activity right before deletion."""
+    """Re-verify the checkout's git identity, activity, and permissions right before deletion."""
     resolved_git_dir = resolve_linked_worktree_git_dir(worktree.path, worktree.main_repo)
     if resolved_git_dir != worktree.git_dir:
         return "changed-since-scan"
@@ -451,6 +460,8 @@ def changed_since_scan_reason(worktree: Worktree, cutoff_epoch: float) -> str | 
         return "changed-since-scan"
     if last_git_activity_epoch(worktree) > cutoff_epoch:
         return "recently-active"
+    if has_undeletable_content(worktree.path):
+        return "undeletable-content"
     return None
 
 

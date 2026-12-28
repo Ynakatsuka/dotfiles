@@ -302,7 +302,9 @@ provider from an otherwise successful response. Cleanup keeps worktrees with
 active sessions or local processes, Git changes, an unreferenced detached HEAD,
 or unreadable Git state. Candidate checks repeat before removal, and Git
 removes the worktrees without forcing. Ignored files can still be removed with
-an otherwise clean worktree.
+an otherwise clean worktree. A worktree whose files cannot all be deleted, such
+as one with a non-empty directory that a container created as root, is kept
+whole as `undeletable-content` and does not fail the run.
 
 In merged-branch mode, a local branch is deleted only when its captured commit
 is an ancestor of its upstream or the highest-priority existing
@@ -316,8 +318,9 @@ the Mac was asleep, and logs to `~/Library/Logs/prune-merged-worktrees.log`.
 It inspects the linked worktrees of every `ghq list` repository wherever they
 live and removes one only when all of these hold: `git status` shows no changes
 or untracked files, no process works inside it, it has been idle for two days,
-no pull request for its branch is open, and its HEAD is in the fetched default
-branch or in the head of a merged or closed pull request. It uses
+no pull request for its branch is open, its HEAD is in the fetched default
+branch or in the head of a merged or closed pull request, and file permissions
+allow deleting everything inside it. It uses
 `git worktree remove` without `--force` and keeps the branches. A failed `git`,
 `gh`, or `lsof` lookup stops the run before anything is removed. The LaunchAgent
 excludes the Codex review benchmark snapshots under `codex-review-bench/` and

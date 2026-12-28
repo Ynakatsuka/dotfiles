@@ -15,6 +15,7 @@ cleanup() {
       wait "$pid" 2>/dev/null || true
     fi
   done
+  chmod -R u+rwx "$tmp_dir"
   rm -rf "$tmp_dir"
 }
 trap cleanup EXIT
@@ -33,7 +34,7 @@ git -C "$main_repo" init -q -b main
 git -C "$main_repo" config user.email test@example.com
 git -C "$main_repo" config user.name Test
 printf 'base\n' >"$main_repo/README.md"
-printf '.env\n' >"$main_repo/.gitignore"
+printf '.env\ncache/\n' >"$main_repo/.gitignore"
 git -C "$main_repo" add README.md .gitignore
 git -C "$main_repo" commit -qm initial
 git -C "$main_repo" update-ref refs/remotes/origin/main HEAD
@@ -41,7 +42,8 @@ git -C "$main_repo" update-ref refs/remotes/origin/staging HEAD
 
 for name in old old-unmerged old-upstream old-base-fallback old-gone old-gone-unmerged \
   compare-failure race recent-file recent-session invalid missing claude claude-old \
-  claude-recent claude-broken mixed mixed-agy mixed-missing dirty untracked unreadable running process locked; do
+  claude-recent claude-broken mixed mixed-agy mixed-missing dirty untracked unreadable running process locked \
+  undeletable undeletable-late empty-read-only; do
   git -C "$main_repo" worktree add -qb "$name" "$worktree_base/$name"
 done
 git -C "$main_repo" worktree add -qb release/old "$worktree_base/protected"
@@ -75,6 +77,10 @@ printf 'untracked\n' >"$worktree_base/untracked/local.txt"
 printf 'ignored\n' >"$worktree_base/old/.env"
 mv "$worktree_base/unreadable/.git" "$tmp_dir/bad-worktree-gitfile"
 git -C "$main_repo" worktree lock "$worktree_base/locked"
+# A directory without write permission blocks the deletion of what it holds, but
+# is itself deletable while empty. This matches another user's directories.
+mkdir -p "$worktree_base"/{undeletable,undeletable-late}/cache/owned/entry "$worktree_base/empty-read-only/cache/owned"
+chmod 555 "$worktree_base"/{undeletable,empty-read-only}/cache/owned
 touch -d "@$old_epoch" "$worktree_base"/*/{README.md,.gitignore} \
   "$worktree_base/untracked/local.txt" "$worktree_base/old/.env"
 touch -d "@$recent_epoch" "$worktree_base/recent-file/README.md"
@@ -174,6 +180,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             requests = root / "requests"
             count = int(requests.read_text()) + 1
             requests.write_text(str(count))
+            if mode == "apply" and count == 2:
+                (worktrees / "undeletable-late" / "cache" / "owned").chmod(0o555)
             if mode == "fail" or (mode == "fail-recheck" and count == 2):
                 self.send_error(503)
                 return
@@ -232,7 +240,7 @@ printf 'dry\n' >"$tmp_dir/mode"
 dry_run=$(run_prune)
 [[ $(<"$tmp_dir/requests") == 1 ]]
 for name in old old-unmerged old-upstream old-base-fallback old-gone old-gone-unmerged \
-  race detached-reachable detached-tagged protected claude-old; do
+  race detached-reachable detached-tagged protected claude-old undeletable-late empty-read-only; do
   grep -Fxq "CANDIDATE $worktree_base/$name" <<<"$dry_run"
   [[ -d "$worktree_base/$name" ]]
 done
@@ -242,11 +250,11 @@ for check in 'active-session running' 'active-process process' 'uncommitted-chan
   'unverified-session-time claude' 'unverified-session-time claude-broken' \
   'unverified-session-time mixed-missing' \
   'recent-session claude-recent' 'recent-session mixed' 'recent-session mixed-agy' 'locked-worktree locked' \
-  'recent-file recent-file' 'recent-session recent-session'; do
+  'recent-file recent-file' 'recent-session recent-session' 'undeletable-content undeletable'; do
   read -r reason name <<<"$check"
   grep -Fxq "KEEP $reason $worktree_base/$name" <<<"$dry_run"
 done
-grep -Fxq 'DRY-RUN candidates=11 inspected=28' <<<"$dry_run"
+grep -Fxq 'DRY-RUN candidates=13 inspected=31' <<<"$dry_run"
 
 "$python_bin" - "$prune_script" "$main_repo" <<'PY'
 from pathlib import Path
@@ -264,6 +272,14 @@ for branch, expected in (("old-gone", "refs/remotes/origin/main"), ("old-gone-un
     assert prune["merged_branch_target"](repo, state, config) == expected
     assert path.is_dir()
     assert prune["git_output"](repo, "rev-parse", f"refs/heads/{branch}") == oid
+
+base = Path(f"{repo}-worktree")
+assert not prune["has_undeletable_content"](base / "old")
+base.chmod(0o555)
+try:
+    assert prune["has_undeletable_content"](base / "old")
+finally:
+    base.chmod(0o755)
 PY
 
 printf 'compare-failure\n' >"$tmp_dir/mode"
@@ -297,9 +313,16 @@ printf '0\n' >"$tmp_dir/requests"
 apply_output=$(run_prune --apply)
 [[ $(<"$tmp_dir/requests") == 2 ]]
 grep -Fxq "KEEP-UPDATED session-list-changed $worktree_base/race" <<<"$apply_output"
-grep -Fxq 'APPLIED removed=10 inspected=28' <<<"$apply_output"
+grep -Fxq "KEEP undeletable-content $worktree_base/undeletable" <<<"$apply_output"
+grep -Fxq "KEEP-UPDATED undeletable-content $worktree_base/undeletable-late" <<<"$apply_output"
+for name in undeletable undeletable-late; do
+  [[ -d "$worktree_base/$name/cache/owned/entry" ]]
+  [[ $(git -C "$worktree_base/$name" rev-parse --show-toplevel) == "$worktree_base/$name" ]]
+  [[ -z $(git -C "$worktree_base/$name" status --porcelain) ]]
+done
+grep -Fxq 'APPLIED removed=11 inspected=31' <<<"$apply_output"
 for name in old old-unmerged old-upstream old-base-fallback old-gone old-gone-unmerged \
-  detached-reachable detached-tagged protected claude-old; do
+  detached-reachable detached-tagged protected claude-old empty-read-only; do
   [[ ! -e "$worktree_base/$name" ]]
 done
 for name in race recent-file recent-session invalid missing claude claude-recent claude-broken \
@@ -319,6 +342,20 @@ git -C "$main_repo" show-ref --verify --quiet refs/tags/keep-commit
 [[ -s "$test_home/.claude/projects/claude-old/session.jsonl" ]]
 
 printf 'keep\n' >"$tmp_dir/mode"
+# A deletion that fails despite the permission check still fails the run.
+mkdir "$tmp_dir/bin"
+cat >"$tmp_dir/bin/git" <<SH
+#!/usr/bin/env bash
+[[ "\$*" != *"worktree remove"* ]] || { echo 'error: failed to delete' >&2; exit 255; }
+exec "$(command -v git)" "\$@"
+SH
+chmod +x "$tmp_dir/bin/git"
+if PATH="$tmp_dir/bin:$PATH" run_prune --apply >"$tmp_dir/out" 2>"$tmp_dir/err"; then
+  echo "a failed deletion should fail the run" >&2
+  exit 1
+fi
+grep -Fq "Error: cleanup failed for $worktree_base/race" "$tmp_dir/err"
+grep -Fxq 'APPLIED removed=0 inspected=2' "$tmp_dir/out"
 run_prune --apply >/dev/null
 [[ ! -e "$worktree_base/race" ]]
 git -C "$main_repo" show-ref --verify --quiet refs/heads/race
