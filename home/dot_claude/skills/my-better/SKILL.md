@@ -16,9 +16,9 @@ compatibility: >-
 
 ## Choose the workflow
 
-- Explicit skill invocation with an unstarted prompt: return a revised brief and stop. If invoked
-  alone or with feedback on completed work, use that work and the feedback as the task.
-- When assigned a hard or stalled task, sharpen the brief and carry out the authorized work.
+- If the requested deliverable is a rewritten prompt or brief, return it and stop. Otherwise,
+  sharpen the brief and finish the authorized task, including when the task names this skill.
+  If invoked alone or with feedback on completed work, use that work and feedback as the task.
 - When the user asks for `debate`, run it. Otherwise, use it automatically once for a machine learning
   plan that needs several GPU hours or more, local or cloud. Run it on the draft before showing the
   plan, without a separate premises review or approval for the debate. Also run it once when
