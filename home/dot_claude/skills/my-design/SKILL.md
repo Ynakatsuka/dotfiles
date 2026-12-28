@@ -1,6 +1,16 @@
-# UI quality principles
+---
+name: my-design
+description: >-
+  Applies 10 UI quality principles when building, refining, designing, or reviewing screens and
+  HTML/CSS/frontend components (「画面を直して」「UIを直して」「見た目を整えて」「画面実装」「UIレビュー」「デザイン案」).
+  Load passively before editing or reviewing any user-facing screen layout, styling, or UI copy.
+  Not for backend or API bugs, data processing, CLI scripts, tests, prose-only editing, or taking
+  screenshots alone.
+---
 
-Check every mock proposal and every built or refined screen against all 10 items below.
+# UI Quality Principles
+
+Apply all 10 principles below when building, refining, designing, or reviewing a screen. Fix violations directly in the target UI or proposal without switching to separate mockup or diagram workflows.
 
 1. **No fake photos**: Flag any SVG illustration, CSS shape or gradient, emoji, or generic placeholder box standing in for a real photograph. Use a real photograph; when none is available, omit the photo area or use a plain text or initials block instead of drawing a substitute.
 2. **No sparkle icons**: Flag any four-pointed star, `Sparkles` icon, or `✨` next to headings, buttons, badges, or labels. Remove it, or replace it with plain text or a functional icon that directly represents the action.
