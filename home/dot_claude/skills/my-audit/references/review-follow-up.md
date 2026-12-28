@@ -25,5 +25,5 @@ difference from the authorized scope.
 
 Record the PR URLs, item identifiers, files changed, check commands and results, dropped items and
 why, and unresolved decisions. Use the usual audit delivery path with the template's 作った PR
-section in the contents and a new artifact named <repo> 監査の PR YYYY-MM-DD. Use Inbox options or
-the question tool for decisions that still need asking.
+section in the contents and a new artifact named <repo> 監査の PR YYYY-MM-DD. Ask about decisions
+that still need user input separately from the report.

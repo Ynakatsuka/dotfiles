@@ -197,8 +197,8 @@ Ask at most once per run, and never about something already approved.
 - **Already approved.** When the request or an approval (including an approved
   Inbox card) states the scope, carry it out to the end without asking and
   report only the results, with the price table.
-- **Otherwise**, after all investigation, ask one question (a single question-tool
-  call or message) that covers everything not yet approved:
+- **Otherwise**, after all investigation, ask one question (in a single call or
+  message) that covers everything not yet approved:
   - the items, each of which the user can accept or decline on its own: each
     model config edit, each CLI update, the repo-scan candidates, and the
     Homeport user config values;
