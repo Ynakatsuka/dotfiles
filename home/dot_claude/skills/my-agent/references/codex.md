@@ -1,21 +1,28 @@
-# Codex Reference
+# Codex CLI
 
-Usage for the `codex` provider in `my-agent` beyond `codex exec "<PROMPT>" </dev/null`.
-
-## Invocation
-
-Always use `exec`; the Codex TUI cannot be driven from here.
-
-`codex exec` reads stdin whenever stdin is not a terminal and appends it to the prompt, so an agent shell whose stdin never closes hangs at `Reading additional input from stdin...`. Redirect stdin on every call: `</dev/null`, a pipe, or `-` with the prompt file on stdin. When logging to a file, use a new path or `>|`, because zsh `noclobber` refuses `>` over an existing file.
+For Chrome operation, Computer Use, or Slack access, follow the agent instructions for `codex-task`.
+For other tasks, use `codex exec` from the authorized working directory.
 
 ```bash
-codex exec - <prompt.md                                   # long prompt from a file
-git diff main... | codex exec "Review this diff."         # piped context replaces </dev/null
-codex exec -i path/to/image.png "<PROMPT>" </dev/null     # image input
-codex exec resume --last "<PROMPT>" </dev/null            # resume the previous session
-codex exec --model <MODEL> "<PROMPT>" </dev/null          # only when the user names a model
+codex exec --sandbox read-only "<PROMPT>" </dev/null
+codex exec --sandbox workspace-write "<PROMPT>" </dev/null
 ```
 
-## Configuration
+Use the first command for read-only consultation and the second for authorized workspace edits.
+Tell the delegate what it may read or change. A shell sandbox restricts shell file access, so keep
+any connected tools with write capabilities outside the scope of a consultation. Check the effective
+approval and sandbox settings before relying on configuration defaults. Do not print credentials or
+entire configuration files.
 
-Defaults such as the model, approval policy, and sandbox come from `~/.codex/config.toml`, deployed from the dotfiles template `home/dot_codex/private_config.toml.tmpl`. Read `~/.codex/config.toml` instead of assuming values. Check its approval and sandbox settings before relying on either, and state any read-only constraint in the prompt.
+`codex exec` appends piped stdin to a prompt. Close it with `</dev/null` unless passing input from
+a file or pipe. Use a fresh output path or `>|` when redirecting with zsh's `noclobber` enabled.
+
+```bash
+codex exec --sandbox read-only - < prompt.md
+git diff main... | codex exec --sandbox read-only "Review this diff."
+codex exec --sandbox read-only -i path/to/image.png "<PROMPT>" </dev/null
+codex exec --sandbox read-only --model <MODEL> "<PROMPT>" </dev/null
+codex exec resume --sandbox read-only <SESSION_ID> "<PROMPT>" </dev/null
+```
+
+Use `--last` in place of the session ID only when the latest recorded session is the intended one.
