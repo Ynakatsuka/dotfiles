@@ -1,139 +1,56 @@
-# Branching and Push Safety
+# Branch and push safety
 
-Use this reference for the Safety gate and push safety phases.
+Treat `main`, `master`, `staging`, `production`, `develop`, and `release/*` as protected.
+Commit or push directly only with explicit authorization and repository policy permitting it.
+Check the current branch and both staged and unstaged diffs. Keep unrelated changes in place.
+Split commits by purpose.
 
-## Protected branches
+For an existing PR, confirm the number, base, head branch and head commit with
+`gh pr view <number> --json number,baseRefName,headRefName,headRefOid`.
+If the checkout has a different head or unrelated edits, review in a disposable clone of the
+confirmed repository. Run `gh pr checkout "$PR_NUMBER"` there and verify `git rev-parse HEAD`
+against `headRefOid`. Use the actual PR head branch for writes and verify its remote.
 
-Protected branch names and patterns:
+## Move task changes off a protected branch
 
-- `main`
-- `master`
-- `staging`
-- `production`
-- `develop`
-- `release/*`
-
-Never commit or push directly to a protected branch unless the user explicitly asked and the repository policy allows it.
-
-## Initial state
-
-```bash
-CURRENT_BRANCH=$(git branch --show-current)
-git status --short
-git diff --stat
-git diff --cached --stat
-```
-
-## Scope isolation
-
-- Target only files changed in the current conversation.
-- Do not touch unrelated staged, unstaged, or untracked files.
-- Never stage or commit `.tmp/my-pr/` review artifacts.
-- Split commits by purpose: one purpose = one commit.
-
-## Worktree flow for protected branches
-
-If currently on a protected branch, move the target tracked changes to a worktree before committing.
+Run the bundled move before committing on a topic branch:
 
 ```bash
 bash "$HOME/.claude/skills/my-pr/scripts/move-changes-to-worktree.sh" "feat/example"
 ```
 
-Preserve the exact `ORIG_REPO`, `WORKTREE_DIR`, and `BRANCH` values printed by the script. Do not expect shell variables from this invocation to exist during cleanup.
+Pass `MY_PR_PATHSPEC_FILE` (newline-delimited) to isolate task paths among unrelated tracked
+changes. For paths without whitespace, `MY_PR_PATHS` accepts a space-separated list.
+`MY_PR_PATHSPEC_FILE` takes precedence. Pass only task-created untracked paths via
+`MY_PR_UNTRACKED_FILE_LIST` (newline-delimited), or `TASK_CREATED_UNTRACKED_FILES` for simple
+paths. The script refuses untracked symlinks. Preserve its exact `ORIG_REPO`, `WORKTREE_DIR`, and
+`BRANCH` output. If it fails, leave the original untouched and diagnose the failure.
 
-For task-created untracked files, pass only an explicit list. Do not include unrelated untracked files.
-
-```bash
-TASK_CREATED_UNTRACKED_FILES="path/created-by-this-task.txt" \
-  bash "$HOME/.claude/skills/my-pr/scripts/move-changes-to-worktree.sh" "feat/example"
-```
-
-If paths contain spaces or many files are involved, write a newline-delimited list and pass it with `MY_PR_UNTRACKED_FILE_LIST`.
-
-```bash
-MY_PR_UNTRACKED_FILE_LIST=/path/to/task-created-untracked-files.txt \
-  bash "$HOME/.claude/skills/my-pr/scripts/move-changes-to-worktree.sh" "feat/example"
-```
-
-If unrelated tracked changes exist, restrict the transfer with `MY_PR_PATHSPEC_FILE`.
+After confirming the copy matches both staged and unstaged changes, remove only verified
+task-owned changes from the original checkout. In Bash, populate these arrays with exact paths
+before running the corresponding lines. Omit any command whose array is empty.
 
 ```bash
-MY_PR_PATHSPEC_FILE=/path/to/task-pathspecs.txt \
-  bash "$HOME/.claude/skills/my-pr/scripts/move-changes-to-worktree.sh" "feat/example"
-```
-
-For a short pathspec list whose paths contain no whitespace, pass a whitespace-separated list with `MY_PR_PATHS` instead. The value is split on whitespace, so it cannot express paths containing spaces; use `MY_PR_PATHSPEC_FILE` for those. When both are set, `MY_PR_PATHSPEC_FILE` takes precedence and `MY_PR_PATHS` is ignored.
-
-```bash
-MY_PR_PATHS="src/feature.py tests/test_feature.py" \
-  bash "$HOME/.claude/skills/my-pr/scripts/move-changes-to-worktree.sh" "feat/example"
-```
-
-The script transfers changes by binary patches, verifies the worktree diff matches the original staged/unstaged patches, and intentionally does not clean the original repository by itself.
-Explicitly listed untracked symlinks are rejected so the script cannot dereference a link to a file outside the repository.
-
-After a successful transfer, the orchestrator must clean the task-owned changes from the original protected branch before continuing. Do this only after reviewing the script output and confirming the worktree contains the intended changes.
-
-Set `STAGED_FILES`, `CHANGED_FILES`, and `TASK_CREATED_UNTRACKED_FILES` to exact task-owned paths only. Do not run cleanup commands with empty, unverified, or unrelated path lists. If ownership is unclear, stop and report before deleting or restoring anything.
-
-```bash
-ORIG_REPO="/absolute/original/repository/path"
-STAGED_FILES=("path/to/staged-file")
-CHANGED_FILES=("path/to/changed-file")
-TASK_CREATED_UNTRACKED_FILES=("path/to/task-created-file")
-
 git -C "$ORIG_REPO" reset HEAD -- "${STAGED_FILES[@]}"
 git -C "$ORIG_REPO" checkout -- "${CHANGED_FILES[@]}" "${STAGED_FILES[@]}"
-
-# Delete only untracked files that were created during the current task and copied to the worktree.
 for f in "${TASK_CREATED_UNTRACKED_FILES[@]}"; do
   rm -f "$ORIG_REPO/$f"
 done
-
 git -C "$ORIG_REPO" status --short
 ```
 
-Do not continue to base branch resolution, review, simplify, commit, push, or PR creation until the original protected branch has no remaining task-owned staged, unstaged, or untracked changes. If unrelated changes remain, leave them untouched and report them. If task-owned changes remain after cleanup, stop and investigate instead of reconstructing changes from memory.
+Continue only when no task changes remain on the protected branch. Report unrelated changes left
+there. Ask before restoring or deleting paths when ownership is unclear. Keep the new worktree
+after PR creation.
 
-If the move script fails, do not clean or reconstruct changes from memory. Stop and report the exact failure.
+## Upstream, base, and push
 
-Do not include unrelated untracked files in `TASK_CREATED_UNTRACKED_FILES`. If ownership is uncertain, stop and report before deleting.
-
-## Upstream safety
-
-On non-protected branches, ensure the upstream is not protected.
-
-```bash
-ERR_FILE=$(mktemp -t my-pr-upstream.XXXXXX.err)
-trap 'rm -f "$ERR_FILE"' EXIT
-if UPSTREAM=$(git rev-parse --abbrev-ref @{upstream} 2>"$ERR_FILE"); then
-  UPSTREAM_BRANCH="${UPSTREAM#origin/}"
-  case "$UPSTREAM_BRANCH" in
-    main|master|staging|production|develop|release/*)
-      echo "ERROR: upstream branch is protected: $UPSTREAM_BRANCH"
-      exit 1
-      ;;
-  esac
-elif grep -Eqi "no upstream|no such branch|upstream" "$ERR_FILE"; then
-  echo "No upstream branch is configured yet."
-else
-  cat "$ERR_FILE"
-  exit 1
-fi
-```
-
-## Base fetch safety
-
-When resolving the PR base branch, fetch only the remote-tracking ref, as the command in `SKILL.md` step 2 does. Do not update a local protected branch ref as a fetch side effect.
-
-Do not run `git fetch origin "$BASE_BRANCH:$BASE_BRANCH"`. That can advance a checked-out protected branch ref from another worktree without updating its worktree/index, leaving the merged remote changes as staged or unstaged reverse diffs.
-
-## Push destination safety
-
-Before every push, verify the destination branch.
-
-```bash
-bash "$HOME/.claude/skills/my-pr/scripts/check-push-destination.sh"
-```
-
-If the script reports a protected branch mismatch, stop and ask the user before pushing.
+- On a topic branch, inspect `git rev-parse --abbrev-ref '@{upstream}'`. A clearly absent upstream is
+  allowed. Resolve other errors. A protected upstream blocks writes until the destination is corrected.
+- Fetch the base using `git fetch origin "+refs/heads/${BASE_BRANCH}:refs/remotes/origin/${BASE_BRANCH}"`.
+  Updating a local base ref directly can advance a branch checked out elsewhere without updating its
+  index and worktree.
+- Before each push, run `bash "$HOME/.claude/skills/my-pr/scripts/check-push-destination.sh"`.
+  Confirm the repository and destination. On a mismatch with a protected destination, get explicit
+  authorization before pushing there. If no upstream is configured, use
+  `git push -u origin HEAD:"$CURRENT_BRANCH"` after confirming the matching remote branch.

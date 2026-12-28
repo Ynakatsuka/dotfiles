@@ -93,6 +93,12 @@ Library/Application Support/com.mitchellh.ghostty/config
 .local/bin/orca-workspace-done
 .raycast/scripts/gwai-orca.sh
 
+# Instructions consolidated into the PR workflow and simplify overview.
+.claude/skills/my-pr/references/commands.md
+.claude/skills/my-pr/references/simplify/python.md
+.claude/skills/my-pr/references/simplify/shell.md
+.claude/skills/my-pr/references/simplify/typescript.md
+
 # Former global skills. Remove only distributed files so local additions in
 # these directories survive. The relocated skills have different target paths.
 .claude/skills/my-bulk-read/SKILL.md
