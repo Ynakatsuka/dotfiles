@@ -76,4 +76,4 @@ PY
   長い学習は完了を待たず、[チェックポイントの保存手順](data-transfer.md#学習中に成果物を保存する)
   に従って Drive や GCS に書き出す。
 - 停止前に `colab download -s "$session" /content/training/train.log ./train.log` でログを回収する。
-  成果物も同様に回収し、`colab stop -s "$session"` と `colab sessions` で解放を確認する。
+  成果物も同様に回収し、[停止と完了](../SKILL.md#停止と完了) に進む。

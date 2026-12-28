@@ -38,8 +38,8 @@ For an explicitly requested implementation task, use accept-edits inside the san
 agy --mode accept-edits --sandbox --disable-slash-commands -p "<PROMPT>"
 ```
 
-Do not use `--dangerously-skip-permissions`. If a required operation is denied, report it rather
-than weakening the permission boundary.
+Do not use `--dangerously-skip-permissions`. Check stderr for tool denials even when the CLI exits 0. Verify the requested output. Report any
+required operation that remains denied within the authorized sandbox.
 
 ## Model selection
 
@@ -55,3 +55,6 @@ Use `--output-format json` or `stream-json` when the caller must validate the re
 event and verify its status instead of reconstructing the answer from text deltas, and inspect
 tool events when the workflow forbids tool use. Treat invalid or incomplete structured output as
 a failed delegation.
+
+See the [Antigravity headless reference](https://antigravity.google/docs/cli/headless/) for the
+current permission behavior and output format.

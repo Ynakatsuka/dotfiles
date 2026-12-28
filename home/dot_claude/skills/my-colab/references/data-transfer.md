@@ -6,8 +6,13 @@
 | --- | --- |
 | 小さいファイルが数個 | 手元から `colab upload -s "$session" ./data.csv /content/data.csv` で送る。 |
 | 小さいファイルが多数 | tar または zip でまとめて送る。アーカイブが大きければ Drive やオブジェクトストレージに置き、VM から取得する。 |
-| 大きいデータが Drive にある | `colab drivemount -s "$session" /content/drive` でマウントし、アーカイブを `/content` にコピーして展開する。 |
+| 大きいデータが Drive にある | `colab drivemount -s "$session" /content/drive` でマウントし、本人の認可後にアーカイブを `/content` にコピーして展開する。 |
 | 大きいデータが GCS・Kaggle・HF Hub にある | VM から取得元に直接接続し、`/content` に保存する。手元を経由する転送を省ける。 |
+
+Drive が必要なら、確保前にユーザーが認可操作できることを確かめる。確保後はユーザーが
+自分の端末で `colab drivemount -s "実際のセッション名" /content/drive` を実行し、Google の認可を
+完了する。`colab ls -s "$session" /content/drive/MyDrive` で必要なパスを確認する。
+認可を待つ間も利用枠を使い得るため、その場で認可できなければ今回のランタイムを停止する。
 
 大きなデータが分割されていれば、シャード単位で取得・処理し、同時に展開する量を抑える。
 Drive 上の多数の小さいファイルを学習ループから直接開くと I/O が詰まりやすい。
@@ -65,7 +70,8 @@ PY
   SHA-256 を記録し、未完了の分だけ再取得する。
 - **GCS** は VM で `command -v gcloud` を確認する。非公開バケットでは、ユーザーの端末から
   `colab auth -s "$session"` で VM の Google 認証を済ませる。このコマンドのヘルプは
-  `colab help auth` で確認できる。必要なバケットの権限を持つアカウントで
+  `colab auth --help` で確認する。導入済み版にこのサブコマンドがない場合は、その版で使える
+  認証方法を公式資料で確認する。必要なバケットの権限を持つアカウントで
   `gcloud storage cp gs://BUCKET/path/dataset.tar.gz /content/dataset.tar.gz` を実行する。
   同じ VM でダウンロードが中断したら、途中ファイルを残して同じ `cp` コマンドを再実行する。
   [認証](https://cloud.google.com/storage/docs/authentication) ·

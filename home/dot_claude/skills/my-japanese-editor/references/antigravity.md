@@ -1,7 +1,8 @@
 # Antigravityによる書き直し
 
 文章推敲ではAntigravity CLI経由のGeminiを既定の書き直し担当にする。意味とトーンの判定は、
-呼び出し元のモデルが原文と候補を直接比較して行う。
+呼び出し元のモデルが原文と候補を直接比較して行う。通常の推敲依頼は追加確認なしで進める。
+本文の送信範囲と例外を適用し、Gemini を使わなかった場合は理由を報告する。
 
 ## 初回の書き直し
 
@@ -9,7 +10,7 @@
 120秒の制限内に応答が終わらなくなる。超える原稿は見出しや段落の切れ目で分け、塊ごとに別の
 呼び出しとして実行する。並列に実行してよいが、入出力ファイルは塊ごとに分ける。
 
-原稿を次のJSONとして組み立て、標準入力からスクリプトへ渡す。
+原稿全体を一つの `original` に入れる。長い原稿は分けた塊ごとに次の JSON を組み立てる。
 
 ```json
 {
@@ -23,17 +24,19 @@
 }
 ```
 
-実行する。1回の呼び出しに最大で約150秒かかるため、コマンド実行のタイムアウトを180秒
-（180000ミリ秒）以上にする。
+書き込み可能な作業領域に今回専用の一時ディレクトリを作る。以下の `job_dir` にその絶対パス、
+`skill_root` にこのスキルの `SKILL.md` があるディレクトリの絶対パスを設定する。
+JSON エンコーダーかファイル書き込みツールで `rewrite.json` と `repair.json` を作る。
+シェルによってはヒアドキュメントを作る段階で既定の一時領域に書き込むため、JSON はファイルから
+標準入力に渡し、スクリプト自身の一時領域は `TMPDIR` で指定する。
+コマンド実行のタイムアウトは180秒（180000ミリ秒）以上にする。
 
 ```bash
-python3 <skill-root>/scripts/rewrite_with_antigravity.py rewrite < job.json >| result.json
+TMPDIR="$job_dir" python3 "$skill_root/scripts/rewrite_with_antigravity.py" rewrite \
+  < "$job_dir/rewrite.json" >| "$job_dir/rewrite-result.json"
 ```
 
-`<skill-root>`はこのスキルの`SKILL.md`があるディレクトリの絶対パスへ置き換える。実際には一時
-ファイルを使うか、JSONエンコーダーで生成した内容を標準入力へ渡す。原稿をシェル引数や手書きの
-エスケープへ埋め込まない。出力をファイルへ保存するときは、zshの`noclobber`で既存ファイルへの
-書き込みが失敗しないよう`>|`でリダイレクトする。
+原稿は JSON ファイルの中だけに置く。`>|` は zsh の `noclobber` が有効でも同じ試行の出力を更新する。
 
 出力は入力と同じ`id`順の次のJSONで、書き直した本文は`blocks[].text`から読む。`candidate`キーは
 出力に存在しない。
@@ -69,7 +72,8 @@ python3 <skill-root>/scripts/rewrite_with_antigravity.py rewrite < job.json >| r
 ```
 
 ```bash
-python3 <skill-root>/scripts/rewrite_with_antigravity.py repair < job.json >| result.json
+TMPDIR="$job_dir" python3 "$skill_root/scripts/rewrite_with_antigravity.py" repair \
+  < "$job_dir/repair.json" >| "$job_dir/repair-result.json"
 ```
 
 入力の`candidate`は、直前のrewrite出力の`blocks[].text`を入れるキーである。
@@ -101,5 +105,5 @@ python3 <skill-root>/scripts/rewrite_with_antigravity.py repair < job.json >| re
 - 応答がJSONでない、IDが欠落・重複する、本文が空である。
 - 実際に使われたモデルを指定値として確認できない。
 
-失敗理由を短く示し、現在のモデルが同じ原稿を自由に書き直す。原稿を分けた場合は、失敗した塊だけを
-書き直す。別の外部モデルへ切り替えず、同じAntigravity呼び出しを再試行しない。
+本文の手順に従い、現在のモデルで失敗した箇所を仕上げる。原稿を分けた場合は失敗した塊だけを
+扱う。同じ Antigravity 呼び出しの再試行は行わない。
