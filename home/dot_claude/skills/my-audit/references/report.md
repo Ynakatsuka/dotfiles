@@ -4,8 +4,8 @@ Use the report fields from the selected audit mode or the main skill. If an HTML
 available, copy the markup and styles from [the template](../assets/report.html). Escape all quoted
 text, use plain code text for file locations, and use HTTPS for external links. Inline the CSS and
 keep scripts and network resources out. Keep the page fluid and full width without a body or main
-width cap. Summarize decisions waiting for review in the report and put interactive questions in
-Inbox options or the question tool.
+width cap. Summarize decisions waiting for review in the report and ask interactive questions
+outside the HTML.
 
 Save under the project at .ccv/artifacts/audit-<repo>-<YYYYMMDD>.html unless a mode gives another
 name. Run git check-ignore -q on the path. If needed, add .ccv/ to the local exclude file reported by

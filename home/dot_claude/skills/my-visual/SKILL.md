@@ -43,10 +43,10 @@ prose when a diagram would add no information.
    For a desktop product show the changed region, or give the full screen with a zoomed crop.
    Render each proposal to its own PNG. Combine proposals in one image only if explicitly requested.
 3. Deliver the inspected images in recommended order with a benefit and drawback for each.
-   When the task calls for a decision, show the images before using the question tool or Inbox
-   options. In an assigned work session without those tools, return the files and the decision
-   needed to the caller so it can show the images and ask. If the brief already specifies the
-   choice, finish the work it authorizes without asking again.
+   When the task calls for a decision, show the images before asking the user. In a delegated
+   session that cannot show images or ask the user, return the files and the decision needed
+   to the caller so it can show them and ask. If the brief already specifies the choice,
+   finish the work it authorizes without asking again.
 4. Implement a chosen proposal only when implementation is in the request. Capture the real
    before and after states with dummy data in separate images. Use 600 to 700 CSS px at 2× scale
    for each changed region, or pair full screens with zoomed crops.

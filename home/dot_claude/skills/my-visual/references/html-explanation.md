@@ -19,4 +19,5 @@
 5. Render at 900 px and 390 px and check `document.documentElement.scrollWidth` equals the
    viewport width at both sizes. Keep the HTML out of Git. In CCV, use `register_artifact`
    and return its link and a short summary. Without that tool, return the HTML path to the
-   user or caller. Send any decision through the question tool or the caller.
+   user or caller. Keep decisions out of the HTML; ask the user separately or return them
+   to the caller.
