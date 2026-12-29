@@ -1,6 +1,6 @@
 # Gemini で日本語を整える
 
-判断ノートの `note` の文章と、my-visual で作る長い解説の本文を、Antigravity CLI（`agy`）の Gemini で整える。書き直しは my-japanese-editor のスクリプトを使い、照合は共通の `scripts/check_facts.py` で行う。短いノート（`short`）では省いてよい。
+判断ノートの `note` の文章と、手書きの長い解説の本文を、Antigravity CLI（`agy`）の Gemini で整える（`my-explain` は JSON から直接レンダリングするため既定では通さない）。書き直しは my-japanese-editor のスクリプトを使い、照合は共通の `scripts/check_facts.py` で行う。短いノート（`short`）では省いてよい。
 
 ## 送るもの
 

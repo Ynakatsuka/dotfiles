@@ -52,7 +52,8 @@
 - For BigQuery, use `bq`, show the active project and account, run a dry run, and ask before scanning more than 50 GB. Use `TABLESAMPLE SYSTEM` for exploratory queries unless a full scan is required.
 - For GPU Python, run `nvidia-smi` first and set `CUDA_VISIBLE_DEVICES` explicitly.
 - In UIs and documents, avoid unnecessary secondary labels and descriptions; let the layout explain.
-- For UI or layout proposals and explanations of how something works or is built, follow `my-visual` to show mock screens or a diagram.
+- For UI or layout proposals, follow `my-visual` to show mock screens.
+- When explaining an ADR, architecture, design, or how something works, follow `my-explain`.
 - When writing the contents of a Homeport Inbox note, use the `post_inbox_item` note fields.
 
 Keep persistent instructions concise and grounded in durable needs. Put occasional workflows in skills and mechanical rules in hooks or CI; remove obsolete or duplicate rules.

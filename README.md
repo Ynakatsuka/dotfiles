@@ -203,8 +203,7 @@ Run `bash tests/test-rtk-rewrite-hook.sh` after changing RTK, either script, or 
 | Homeport orchestrator | On Linux, chezmoi installs `my-decision-note` in `.agents/skills/` inside the existing `~/.claude-code-viewer/custom-agents/workspaces/orchestrator/` and links it from the workspace's `.claude/skills/`. Homeport owns the workspace settings and hooks. |
 
 Shared writing resources live under `~/.local/share/homeport-writing/` on
-every host. The orchestrator's skill and the shared visual skill use those
-resources.
+every host. The orchestrator's skill uses those resources.
 
 When migrating a host with Homeport, update the chezmoi source and apply the shared
 resources and the two workspace entries before the full apply removes the old global

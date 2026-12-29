@@ -1,36 +1,20 @@
 ---
 name: my-visual
 description: >-
-  Draws images readable on a phone: diagrams that explain a mechanism, flow, specification, or
-  structure (「解説して」「説明して」「仕組みを教えて」「図で」), and mock screens that compare design proposals
-  (「デザイン案」「モック」「画面設計」「レイアウト案」). Use for explanations of how something works and UI
-  proposals. Not for finding where code lives, short factual answers, implementing a chosen design,
-  screenshots of a finished change on their own, writing Homeport Inbox notes, or charts of data.
+  Draws mock screen images readable on a phone to compare UI and layout proposals
+  (「デザイン案」「モック」「画面設計」「レイアウト案」). Use when proposing or comparing screen designs before
+  implementation. Not for explaining ADRs, architectures, or how something works (my-explain),
+  finding where code lives, short factual answers, implementing a chosen design, screenshots of a
+  finished change on their own, writing Homeport Inbox notes, or charts of data.
 compatibility: >-
   Needs agent-browser on PATH (playwright-cli as fallback) and a local Chromium. Rendering works
-  offline. Long HTML explanations also use my-japanese-editor and Antigravity CLI (agy).
+  offline.
 ---
 
-# Diagrams and UI Mock Images
+# UI Mock Images
 
-Use the requested workflow for both assigned work and requests naming this skill. Finish the images,
-inspect them, and deliver them before asking for a design choice. Answer short factual questions in
-prose when a diagram would add no information.
-
-## Explain how something works
-
-1. Trace the behavior in the code, docs, or logs. Tie each box, arrow, and state to a verified
-   source. Label inferences. Use the product or code names and the reader's language.
-2. Copy [diagram.html](assets/diagram.html). Group connected parts by process, machine, or service
-   and label what crosses each connection. Show steps top to bottom, name the actor for each step,
-   and put error, timeout, and cancellation paths beside the branch. For state diagrams, label the
-   events that change state. For a screen explanation, use callouts on a mock or screenshot.
-3. Use one `.figure` section per diagram, at most two nodes side by side, and numbered callouts for
-   the parts the prose will explain. Render one PNG per diagram. For a short explanation, show up to
-   three PNG images, lead with the answer, and explain the callouts in order. Add any conditions and
-   source locations that matter. Mark remaining unknowns.
-4. For more than three diagrams, several tables, or roughly 2,000 characters, use
-   [the HTML explanation workflow](references/html-explanation.md).
+Use this workflow for both assigned work and requests naming this skill. Finish the images,
+inspect them, and deliver them before asking for a design choice.
 
 ## Show screen proposals
 
@@ -62,18 +46,17 @@ prose when a diagram would add no information.
   ```bash
   browser_session="visuals-$$"
   agent-browser --session "$browser_session" set viewport 740 1000 2
-  agent-browser --session "$browser_session" open "file://$PWD/diagram.html"
-  agent-browser --session "$browser_session" screenshot '#fig-1' fig-1.png
+  agent-browser --session "$browser_session" open "file://$PWD/mock.html"
+  agent-browser --session "$browser_session" screenshot '#option-a' option-a.png
   agent-browser --session "$browser_session" close
   ```
 
-  For mockups use `mock.html` and an element selector such as `#option-a`. Close the browser after
-  capture, including on failure. If agent-browser remains unavailable after one retry, use
-  `playwright-cli` with its local help and report the fallback.
+  Close the browser after capture, including on failure. If agent-browser remains unavailable
+  after one retry, use `playwright-cli` with its local help and report the fallback.
 - Inspect the computed font size of visible text in the browser before capturing. Keep body text,
   labels, dates, and captions at 18 CSS px or larger. The 2× capture scale only changes image
-  resolution. Open each PNG at phone preview width and check glyphs, clipping, overlap, frame
-  overflow, and arrow endpoints. Fix and capture again until the result is readable.
+  resolution. Open each PNG at phone preview width and check glyphs, clipping, overlap, and frame
+  overflow. Fix and capture again until the result is readable.
 - In CCV, copy PNG files to `.ccv/artifacts/` and call `preview_image` once per PNG. Keep them out of
   version control. If `git check-ignore -q` shows they are unignored, add `.ccv/` to the local
   exclude file from `git rev-parse --git-path info/exclude`. Without a preview tool, return the

@@ -56,7 +56,9 @@ Read `$HOME/.local/share/homeport-writing/references/style.md` first; it holds t
   argument. Let the figure (`image`, `flow`, or `bars`) carry each chapter and put details in
   its `table`.
 - For an image, call `preview_image` and use the `previewId` it returns; say in `alt` what it
-  shows. Use `flow` for a simple sequence and the diagram workflow in `my-visual` for any other diagram.
+  shows. Use `flow` for a simple sequence; for longer architecture or mechanism explanations, use
+  `my-explain` to register an HTML artifact and attach it (or link its `htmlUrl` in `note.links`)
+  when calling `post_inbox_item`.
 - Name each link after its destination, never 「こちら」 or 「詳細」.
 
 A verification, as passed to `post_inbox_item`:
