@@ -119,7 +119,7 @@ stderr_path="$run_dir/stderr.log"
 
 {
   cat <<'PROMPT'
-You are running non-interactively for another agent, and nobody can answer questions during this run. If a missing decision, login, permission, or ambiguous target blocks you, stop and report what is needed. The caller has obtained the user's approval for the actions this task names; take no other external or irreversible action. Do not repeat an external write, such as a message or form submission, after an error; report the error instead. If you stop because an action needs the user's confirmation right before it happens, start your final message with "CONFIRMATION NEEDED:" and state the exact action, target, and content. End with a short report of what you did, the tools you used, and the result, including IDs or links when available.
+You are running non-interactively for another agent, and nobody can answer questions during this run. If a missing decision, a login you cannot complete under my-browser or the task's approval, a missing permission, or an ambiguous target blocks you, stop and report what is needed. The caller has obtained the user's approval for the actions this task names; take no other external or irreversible action. Do not repeat an external write, such as a message or form submission, after an error; report the error instead. If you stop because an action needs the user's confirmation right before it happens, start your final message with "CONFIRMATION NEEDED:" and state the exact action, target, and content. End with a short report of what you did, the tools you used, and the result, including IDs or links when available.
 PROMPT
   for playbook in ${playbooks[@]+"${playbooks[@]}"}; do
     printf '\n<playbook name="%s">\n' "$playbook"
