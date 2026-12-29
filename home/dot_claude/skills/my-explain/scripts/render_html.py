@@ -14,10 +14,12 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import re
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 VALID_EVIDENCE = ("confirmed", "inferred", "thought_experiment", "unknown")
 EVIDENCE_META: dict[str, tuple[str, str, str]] = {
@@ -45,6 +47,42 @@ ALLOWED_TOP_KEYS = frozenset(
         "links",
     }
 )
+ALLOWED_BASELINE_KEYS = frozenset({"title", "description", "evidence", "sources"})
+ALLOWED_FORCE_KEYS = frozenset({"kind", "label", "detail", "evidence", "sources"})
+ALLOWED_DECISION_KEYS = frozenset(
+    {
+        "id",
+        "trigger",
+        "question",
+        "decision",
+        "rationale",
+        "consequence",
+        "evidence",
+        "rejected",
+        "sources",
+    }
+)
+ALLOWED_REJECTED_KEYS = frozenset({"option", "whyNot"})
+ALLOWED_STRUCTURE_KEYS = frozenset({"title", "kind", "groups", "nodes"})
+ALLOWED_GROUP_KEYS = frozenset({"label", "nodes"})
+ALLOWED_NODE_KEYS = frozenset(
+    {
+        "id",
+        "actor",
+        "tone",
+        "title",
+        "detail",
+        "why",
+        "note",
+        "edge",
+        "state",
+        "evidence",
+        "sources",
+    }
+)
+ALLOWED_FENCE_KEYS = frozenset({"invariant", "why", "revisitWhen", "evidence"})
+ALLOWED_UNKNOWN_KEYS = frozenset({"item", "ask"})
+ALLOWED_LINK_KEYS = frozenset({"label", "url"})
 
 # Mirrors Homeport's inbox_dedup_guard.py artifact checks so validation catches
 # issues deterministically before register_artifact is ever called.
@@ -372,6 +410,7 @@ CSS = """\
 
   /* Causal Decision Chain */
   .chain { display: flex; flex-direction: column; }
+  .chain-spaced > .flow-node + .flow-node { margin-top: var(--s2); }
   .connector {
     position: relative;
     margin: 0 0 0 1.25rem;
@@ -646,9 +685,22 @@ def optional_str(value: Any, path: str) -> str | None:
     return stripped or None
 
 
-def normalize_evidence(value: Any, path: str, default: str = "confirmed") -> str:
+def check_allowed_keys(obj: dict[str, Any], allowed: frozenset[str], path: str) -> None:
+    unknown_keys = sorted(set(obj.keys()) - allowed)
+    if unknown_keys:
+        raise ValidationError(
+            f"{path}: unknown key(s): {', '.join(unknown_keys)} "
+            f"(allowed: {', '.join(sorted(allowed))})"
+        )
+
+
+def normalize_evidence(value: Any, path: str, *, required: bool = True) -> str | None:
     if value is None:
-        return default
+        if required:
+            raise ValidationError(
+                f"{path}: evidence is required and must be one of {', '.join(VALID_EVIDENCE)}"
+            )
+        return None
     if not isinstance(value, str) or value not in VALID_EVIDENCE:
         raise ValidationError(
             f"{path}: evidence must be one of {', '.join(VALID_EVIDENCE)} (got {value!r})"
@@ -696,6 +748,7 @@ def normalize_structures(data: dict[str, Any]) -> list[dict[str, Any]]:
         prefix = f"structure[{s_idx}]"
         if not isinstance(raw, dict):
             raise ValidationError(f"{prefix}: expected object")
+        check_allowed_keys(raw, ALLOWED_STRUCTURE_KEYS, prefix)
         title = optional_str(raw.get("title"), f"{prefix}.title") or "現在の構成と流れ"
         kind = optional_str(raw.get("kind"), f"{prefix}.kind") or "flow"
         if kind not in VALID_STRUCTURE_KINDS:
@@ -704,6 +757,8 @@ def normalize_structures(data: dict[str, Any]) -> list[dict[str, Any]]:
             )
         groups_raw = raw.get("groups")
         nodes_raw = raw.get("nodes")
+        if groups_raw is not None and nodes_raw is not None:
+            raise ValidationError(f"{prefix}: specify either 'groups' or 'nodes', not both")
         if groups_raw is None and nodes_raw is not None:
             groups_raw = [{"label": None, "nodes": nodes_raw}]
         if not isinstance(groups_raw, list) or not groups_raw:
@@ -715,6 +770,7 @@ def normalize_structures(data: dict[str, Any]) -> list[dict[str, Any]]:
             g_prefix = f"{prefix}.groups[{g_idx}]"
             if not isinstance(group, dict):
                 raise ValidationError(f"{g_prefix}: expected object")
+            check_allowed_keys(group, ALLOWED_GROUP_KEYS, g_prefix)
             g_nodes_raw = group.get("nodes")
             if not isinstance(g_nodes_raw, list) or not g_nodes_raw:
                 raise ValidationError(f"{g_prefix}.nodes: non-empty list is required")
@@ -723,11 +779,15 @@ def normalize_structures(data: dict[str, Any]) -> list[dict[str, Any]]:
                 n_prefix = f"{g_prefix}.nodes[{n_idx}]"
                 if not isinstance(node, dict):
                     raise ValidationError(f"{n_prefix}: expected object")
+                check_allowed_keys(node, ALLOWED_NODE_KEYS, n_prefix)
                 tone = node.get("tone")
                 if tone is not None and (
                     isinstance(tone, bool) or not isinstance(tone, int) or not 1 <= tone <= 5
                 ):
                     raise ValidationError(f"{n_prefix}.tone: integer 1..5 is required")
+                raw_state = node.get("state")
+                if raw_state is not None and not isinstance(raw_state, bool):
+                    raise ValidationError(f"{n_prefix}.state: boolean is required")
                 node_id = optional_str(node.get("id"), f"{n_prefix}.id")
                 if node_id is None:
                     node_id = str(step_counter)
@@ -742,11 +802,9 @@ def normalize_structures(data: dict[str, Any]) -> list[dict[str, Any]]:
                         "why": optional_str(node.get("why"), f"{n_prefix}.why"),
                         "note": optional_str(node.get("note"), f"{n_prefix}.note"),
                         "edge": optional_str(node.get("edge"), f"{n_prefix}.edge"),
-                        "state": bool(node.get("state", False)) or kind == "state",
-                        "evidence": (
-                            normalize_evidence(node.get("evidence"), f"{n_prefix}.evidence")
-                            if node.get("evidence") is not None
-                            else None
+                        "state": (raw_state is True) or kind == "state",
+                        "evidence": normalize_evidence(
+                            node.get("evidence"), f"{n_prefix}.evidence", required=False
                         ),
                         "sources": normalize_sources(node.get("sources"), f"{n_prefix}.sources"),
                     }
@@ -764,13 +822,7 @@ def normalize_structures(data: dict[str, Any]) -> list[dict[str, Any]]:
 def validate_and_normalize(data: Any) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValidationError("root: JSON object is required")
-
-    unknown_keys = sorted(set(data.keys()) - ALLOWED_TOP_KEYS)
-    if unknown_keys:
-        raise ValidationError(
-            f"root: unknown key(s): {', '.join(unknown_keys)} "
-            f"(allowed: {', '.join(sorted(ALLOWED_TOP_KEYS))})"
-        )
+    check_allowed_keys(data, ALLOWED_TOP_KEYS, "root")
 
     title = require_non_empty_str(data.get("title"), "title")
     summary = require_non_empty_str(data.get("summary"), "summary")
@@ -788,12 +840,11 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
         b = data["baseline"]
         if not isinstance(b, dict):
             raise ValidationError("baseline: expected object")
+        check_allowed_keys(b, ALLOWED_BASELINE_KEYS, "baseline")
         baseline = {
             "title": require_non_empty_str(b.get("title"), "baseline.title"),
             "description": require_non_empty_str(b.get("description"), "baseline.description"),
-            "evidence": normalize_evidence(
-                b.get("evidence"), "baseline.evidence", default="thought_experiment"
-            ),
+            "evidence": normalize_evidence(b.get("evidence"), "baseline.evidence", required=True),
             "sources": normalize_sources(b.get("sources"), "baseline.sources"),
         }
 
@@ -805,6 +856,7 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
             p = f"forces[{idx}]"
             if not isinstance(item, dict):
                 raise ValidationError(f"{p}: expected object")
+            check_allowed_keys(item, ALLOWED_FORCE_KEYS, p)
             kind = require_non_empty_str(item.get("kind"), f"{p}.kind")
             if kind not in VALID_FORCE_KINDS:
                 raise ValidationError(
@@ -815,7 +867,9 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
                     "kind": kind,
                     "label": require_non_empty_str(item.get("label"), f"{p}.label"),
                     "detail": optional_str(item.get("detail"), f"{p}.detail"),
-                    "evidence": normalize_evidence(item.get("evidence"), f"{p}.evidence"),
+                    "evidence": normalize_evidence(
+                        item.get("evidence"), f"{p}.evidence", required=True
+                    ),
                     "sources": normalize_sources(item.get("sources"), f"{p}.sources"),
                 }
             )
@@ -829,6 +883,7 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
             p = f"decisions[{idx}]"
             if not isinstance(item, dict):
                 raise ValidationError(f"{p}: expected object")
+            check_allowed_keys(item, ALLOWED_DECISION_KEYS, p)
             step_id = optional_str(item.get("id"), f"{p}.id") or f"D{idx + 1}"
             if step_id in seen_ids:
                 raise ValidationError(f"{p}.id: duplicate decision id {step_id!r}")
@@ -842,6 +897,7 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
                     rp = f"{p}.rejected[{r_idx}]"
                     if not isinstance(rej, dict):
                         raise ValidationError(f"{rp}: expected object")
+                    check_allowed_keys(rej, ALLOWED_REJECTED_KEYS, rp)
                     rejected.append(
                         {
                             "option": require_non_empty_str(rej.get("option"), f"{rp}.option"),
@@ -856,7 +912,9 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
                     "decision": require_non_empty_str(item.get("decision"), f"{p}.decision"),
                     "rationale": optional_str(item.get("rationale"), f"{p}.rationale"),
                     "consequence": optional_str(item.get("consequence"), f"{p}.consequence"),
-                    "evidence": normalize_evidence(item.get("evidence"), f"{p}.evidence"),
+                    "evidence": normalize_evidence(
+                        item.get("evidence"), f"{p}.evidence", required=True
+                    ),
                     "rejected": rejected,
                     "sources": normalize_sources(item.get("sources"), f"{p}.sources"),
                 }
@@ -875,12 +933,15 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
             p = f"fences[{idx}]"
             if not isinstance(item, dict):
                 raise ValidationError(f"{p}: expected object")
+            check_allowed_keys(item, ALLOWED_FENCE_KEYS, p)
             fences.append(
                 {
                     "invariant": require_non_empty_str(item.get("invariant"), f"{p}.invariant"),
                     "why": require_non_empty_str(item.get("why"), f"{p}.why"),
                     "revisitWhen": optional_str(item.get("revisitWhen"), f"{p}.revisitWhen"),
-                    "evidence": normalize_evidence(item.get("evidence"), f"{p}.evidence"),
+                    "evidence": normalize_evidence(
+                        item.get("evidence"), f"{p}.evidence", required=True
+                    ),
                 }
             )
 
@@ -893,6 +954,7 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
             if isinstance(item, str):
                 unknowns.append({"item": require_non_empty_str(item, p), "ask": None})
             elif isinstance(item, dict):
+                check_allowed_keys(item, ALLOWED_UNKNOWN_KEYS, p)
                 unknowns.append(
                     {
                         "item": require_non_empty_str(item.get("item"), f"{p}.item"),
@@ -910,10 +972,14 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
             p = f"links[{idx}]"
             if not isinstance(item, dict):
                 raise ValidationError(f"{p}: expected object")
+            check_allowed_keys(item, ALLOWED_LINK_KEYS, p)
             label = require_non_empty_str(item.get("label"), f"{p}.label")
             url = require_non_empty_str(item.get("url"), f"{p}.url")
-            if not url.startswith(("https://", "http://")):
-                raise ValidationError(f"{p}.url: must start with https:// or http:// (got {url!r})")
+            parsed = urlsplit(url)
+            if parsed.scheme != "https" or not parsed.netloc or not parsed.hostname:
+                raise ValidationError(
+                    f"{p}.url: valid https:// URL with host is required (got {url!r})"
+                )
             links.append({"label": label, "url": url})
 
     return {
@@ -1066,6 +1132,7 @@ def render_structures(structures: list[dict[str, Any]]) -> str:
     sections: list[str] = []
     for struct in structures:
         parts: list[str] = ["  <section>", f'    <h2>{format_inline(struct["title"])}</h2>']
+        is_sequential = struct["kind"] == "flow"
         groups = struct["groups"]
         for g_idx, group in enumerate(groups):
             in_group = bool(group["label"])
@@ -1074,7 +1141,8 @@ def render_structures(structures: list[dict[str, Any]]) -> str:
                 parts.append(
                     f'      <p class="struct-group-label">{format_inline(group["label"])}</p>'
                 )
-            parts.append('      <div class="chain">')
+            chain_cls = "chain" if is_sequential else "chain chain-spaced"
+            parts.append(f'      <div class="{chain_cls}">')
             nodes = group["nodes"]
             trailing_edge: str | None = None
             for idx, node in enumerate(nodes):
@@ -1111,18 +1179,19 @@ def render_structures(structures: list[dict[str, Any]]) -> str:
                 parts.append("        </div>")
                 is_last_in_group = idx == len(nodes) - 1
                 if not is_last_in_group:
-                    edge_html = (
-                        f'<span class="connector-label">{format_inline(node["edge"])}</span>'
-                        if node["edge"]
-                        else ""
-                    )
-                    parts.append(f'        <div class="connector">{edge_html}</div>')
+                    if is_sequential or node["edge"]:
+                        edge_html = (
+                            f'<span class="connector-label">{format_inline(node["edge"])}</span>'
+                            if node["edge"]
+                            else ""
+                        )
+                        parts.append(f'        <div class="connector">{edge_html}</div>')
                 elif node["edge"]:
                     trailing_edge = node["edge"]
             parts.append("      </div>")
             if in_group:
                 parts.append("    </div>")
-            if trailing_edge or g_idx < len(groups) - 1:
+            if trailing_edge or (is_sequential and g_idx < len(groups) - 1):
                 edge_html = (
                     f'<span class="connector-label">{format_inline(trailing_edge)}</span>'
                     if trailing_edge
@@ -1286,6 +1355,33 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def encode_utf8(rendered: str) -> bytes:
+    try:
+        return rendered.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValidationError(f"rendered HTML contains non-UTF-8 characters: {error}") from error
+
+
+def write_html_safely(out_path: Path, payload: bytes) -> None:
+    if out_path.is_symlink():
+        raise OSError(f"refusing to write through symlink: {out_path}")
+    parent = out_path.parent
+    if parent.is_symlink():
+        raise OSError(f"refusing to write into symlink directory: {parent}")
+    parent.mkdir(parents=True, exist_ok=True)
+    if parent.is_symlink():
+        raise OSError(f"refusing to write into symlink directory: {parent}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(out_path, flags, 0o644)
+    try:
+        handle = os.fdopen(fd, "wb")
+    except BaseException:
+        os.close(fd)
+        raise
+    with handle:
+        handle.write(payload)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv if argv is not None else sys.argv[1:])
 
@@ -1309,6 +1405,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         data = json.loads(raw_text)
         rendered = render_document(data)
+        encoded = encode_utf8(rendered)
     except OSError as error:
         print(f"render_html.py: failed to read {args.input}: {error}", file=sys.stderr)
         return 1
@@ -1324,9 +1421,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     out_path = Path(args.output)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(rendered, encoding="utf-8")
-    print(f"render_html.py: wrote {out_path} ({len(rendered.encode('utf-8'))} bytes)")
+    try:
+        write_html_safely(out_path, encoded)
+    except OSError as error:
+        print(f"render_html.py: failed to write {out_path}: {error}", file=sys.stderr)
+        return 1
+    print(f"render_html.py: wrote {out_path} ({len(encoded)} bytes)")
     return 0
 
 

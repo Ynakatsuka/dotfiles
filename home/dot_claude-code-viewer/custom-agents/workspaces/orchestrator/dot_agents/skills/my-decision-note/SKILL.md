@@ -57,7 +57,8 @@ Read `$HOME/.local/share/homeport-writing/references/style.md` first; it holds t
   its `table`.
 - For an image, call `preview_image` and use the `previewId` it returns; say in `alt` what it
   shows. Use `flow` for a simple sequence; for longer architecture or mechanism explanations, use
-  `my-explain` to register an HTML artifact.
+  `my-explain` to register an HTML artifact and attach it (or link its `htmlUrl` in `note.links`)
+  when calling `post_inbox_item`.
 - Name each link after its destination, never 「こちら」 or 「詳細」.
 
 A verification, as passed to `post_inbox_item`:

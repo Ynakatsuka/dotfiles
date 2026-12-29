@@ -65,7 +65,12 @@ script (`scripts/render_html.py`).
 
 ### When `register_artifact` is available (Homeport)
 
-1. Write the HTML under `.ccv/artifacts/explain-<slug>.html` in the current project directory by
+1. In a Git repository, check before writing that the target path is not tracked
+   (`git ls-files --error-unmatch .ccv/artifacts/explain-<slug>.html` must fail — pick a different
+   `<slug>` if it is tracked) and ensure `.ccv/` is ignored without modifying tracked files: when
+   `git check-ignore -q .ccv/artifacts/explain-<slug>.html` fails, append `.ccv/` to the file
+   printed by `git rev-parse --git-path info/exclude` and re-run `git check-ignore -q` to confirm.
+2. Write the HTML under `.ccv/artifacts/explain-<slug>.html` in the current project directory by
    piping JSON to the renderer (use `-B` so Python leaves no bytecode cache):
 
    ```bash
@@ -76,9 +81,6 @@ script (`scripts/render_html.py`).
    ```
 
    Never hand-edit the generated HTML; fix the JSON and re-run if validation reports an error.
-2. In a Git repository, ensure `.ccv/` is ignored without modifying tracked files: when
-   `git check-ignore -q .ccv/artifacts/explain-<slug>.html` fails, append `.ccv/` to the file
-   printed by `git rev-parse --git-path info/exclude`.
 3. Call `register_artifact` with the HTML path, a clear Japanese display name, and `kind: "research"`
    (or `"work"` for repository work). Reply in chat with a 3-line summary and the returned Markdown
    link (`[name](htmlUrl)`). Do not repeat the whole explanation in chat.
@@ -91,11 +93,13 @@ the user explicitly asks for one.
 
 ## 4. JSON schema
 
-Required keys: `title`, `summary`, and at least one of `decisions` or `structure`. All other keys
-are optional; omit empty ones instead of padding filler. Backticks (`` `id` ``) inside text render
-as `<code>`. Do not use choice-asking wording (such as `選択肢`, `どちらにしますか`, `選んでください`)
-in the JSON, because Homeport blocks interactive choice text inside HTML artifacts; use `候補`,
-`検討案`, or `却下案` instead.
+Required keys: `title`, `summary`, and at least one of `decisions` or `structure`. Set `evidence`
+explicitly on every entry in `baseline`, `forces`, `decisions`, and `fences` (never omit it;
+`confirmed` claims should include `sources`). Omit unused optional fields instead of padding filler.
+Backticks (`` `id` ``) inside text render as `<code>`. `links[].url` must use `https://`. Do not
+use choice-asking wording (such as `選択肢`, `どちらにしますか`, `選んでください`) in the JSON, because
+Homeport blocks interactive choice text inside HTML artifacts; use `候補`, `検討案`, or `却下案`
+instead.
 
 ```json
 {

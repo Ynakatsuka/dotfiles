@@ -163,6 +163,7 @@ class RenderHtmlTests(unittest.TestCase):
                 {
                     "question": "エスケープ位置をどこに置くか",
                     "decision": "出力直前に `html.escape` を適用する",
+                    "evidence": "confirmed",
                 }
             ],
         }
@@ -187,11 +188,113 @@ class RenderHtmlTests(unittest.TestCase):
         with self.assertRaisesRegex(render_html.ValidationError, "unknown key"):
             render_html.render_document(doc)
 
-    def test_rejects_non_http_links(self) -> None:
+    def test_rejects_non_https_or_hostless_links(self) -> None:
+        for bad_url in ("javascript:alert(1)", "http://example.com/a", "https://"):
+            doc = sample_rationale_doc()
+            doc["links"] = [{"label": "bad", "url": bad_url}]
+            with self.assertRaisesRegex(render_html.ValidationError, "https://"):
+                render_html.render_document(doc)
+
+    def test_rejects_missing_evidence_on_decision(self) -> None:
         doc = sample_rationale_doc()
-        doc["links"] = [{"label": "bad", "url": "javascript:alert(1)"}]
-        with self.assertRaisesRegex(render_html.ValidationError, "https://"):
+        del doc["decisions"][0]["evidence"]
+        with self.assertRaisesRegex(render_html.ValidationError, "evidence is required"):
             render_html.render_document(doc)
+
+    def test_rejects_nested_unknown_keys_non_bool_state_and_both_groups_and_nodes(self) -> None:
+        doc = sample_rationale_doc()
+        doc["decisions"][0]["why_not"] = "typo"
+        with self.assertRaisesRegex(render_html.ValidationError, "unknown key"):
+            render_html.render_document(doc)
+
+        doc2 = {
+            "title": "状態",
+            "summary": "要約",
+            "structure": {"nodes": [{"title": "A", "state": "false"}]},
+        }
+        with self.assertRaisesRegex(render_html.ValidationError, "boolean is required"):
+            render_html.render_document(doc2)
+
+        doc3 = {
+            "title": "重複",
+            "summary": "要約",
+            "structure": {
+                "groups": [{"nodes": [{"title": "A"}]}],
+                "nodes": [{"title": "B"}],
+            },
+        }
+        with self.assertRaisesRegex(render_html.ValidationError, "either 'groups' or 'nodes'"):
+            render_html.render_document(doc3)
+
+    def test_architecture_does_not_add_implicit_connectors(self) -> None:
+        doc = {
+            "title": "独立コンポーネント",
+            "summary": "同期 API とバッチは独立した境界です。",
+            "structure": {
+                "kind": "architecture",
+                "groups": [
+                    {"label": "API", "nodes": [{"title": "A"}, {"title": "B"}]},
+                    {"label": "Batch", "nodes": [{"title": "C"}]},
+                ],
+            },
+        }
+        html_out = render_html.render_document(doc)
+        self.assertNotIn('<div class="connector">', html_out)
+
+    def test_cli_rejects_symlinks_and_lone_surrogates_without_truncation(self) -> None:
+        script = SCRIPTS_DIR / "render_html.py"
+        payload = json.dumps(sample_rationale_doc(), ensure_ascii=False)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            secret = tmp_path / "secret.txt"
+            secret.write_text("KEEP", encoding="utf-8")
+
+            file_link = tmp_path / "out.html"
+            file_link.symlink_to(secret)
+            res = subprocess.run(
+                [sys.executable, "-B", str(script), "-", str(file_link)],
+                input=payload,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertEqual(secret.read_text(encoding="utf-8"), "KEEP")
+
+            real_dir = tmp_path / "real_dir"
+            real_dir.mkdir()
+            dir_link = tmp_path / "dir_link"
+            dir_link.symlink_to(real_dir)
+            res_dir = subprocess.run(
+                [sys.executable, "-B", str(script), "-", str(dir_link / "out.html")],
+                input=payload,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(res_dir.returncode, 0)
+            self.assertFalse((real_dir / "out.html").exists())
+
+            existing = tmp_path / "existing.html"
+            existing.write_text("ORIGINAL", encoding="utf-8")
+            bad_json = '{"title":"\\ud800","summary":"s","decisions":[{"question":"q","decision":"d","evidence":"confirmed"}]}'
+            chk = subprocess.run(
+                [sys.executable, "-B", str(script), "--check", "-"],
+                input=bad_json,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(chk.returncode, 0)
+            wr = subprocess.run(
+                [sys.executable, "-B", str(script), "-", str(existing)],
+                input=bad_json,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(wr.returncode, 0)
+            self.assertEqual(existing.read_text(encoding="utf-8"), "ORIGINAL")
 
     def test_rejects_invalid_evidence_label(self) -> None:
         doc = sample_rationale_doc()
