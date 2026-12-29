@@ -127,6 +127,10 @@ Library/Application Support/com.mitchellh.ghostty/config
 .claude/skills/my-skill-creator/scripts/quick_validate.py
 .claude/skills/my-update-models/SKILL.md
 
+# Retired diagram and long-HTML explanation files from my-visual (replaced by my-explain).
+.claude/skills/my-visual/assets/diagram.html
+.claude/skills/my-visual/references/html-explanation.md
+
 {{- if ne .chezmoi.os "darwin" }}
 
 # macOS-only configs deployed before OS guards existed.

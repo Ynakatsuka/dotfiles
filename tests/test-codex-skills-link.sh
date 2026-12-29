@@ -121,6 +121,7 @@ HOME="$FAKE_HOME" "$RENDERED" >>"$TMP_DIR/rendered-output" 2>&1
 
 [[ -L "$FAKE_HOME/.agents/skills/my-visual" ]] || fail "the new visual skill was not linked"
 [[ -L "$FAKE_HOME/.agents/skills/my-design" ]] || fail "the new design skill was not linked"
+[[ -L "$FAKE_HOME/.agents/skills/my-explain" ]] || fail "the new explain skill was not linked"
 [[ "$(cat "$FAKE_HOME/.claude/skills/my-decision-note/local.txt")" == 'local extra' ]] ||
   fail "migration removed a file outside chezmoi management in an old skill directory"
 [[ "$(cat "$workspace/.claude/settings.json")" == 'local settings' ]] ||
