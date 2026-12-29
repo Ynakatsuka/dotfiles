@@ -19,7 +19,7 @@ connector for public read-only questions they can answer.
 |---|---|
 | Development app, automated check, or isolated screenshot | Fresh headless profile. Use the project's Playwright setup when available. |
 | On Mac, ordinary site work or work needing the user's sign-in, passkey, extensions, tabs, password manager, or live view | The user's Chrome through the signed-in browser integration. Use headless on Mac for scripted work, extraction without user state, or login with 1Password credentials under Stored credentials. |
-| On Linux | Headless; sign in with 1Password credentials under Stored credentials when the task requires or approves it. For steps only the user can perform (a sign-in that cannot use 1Password, SMS/one-time codes, passkeys, or CAPTCHAs), use a session browser tool that hands off that step; without one, report the site and precise blocker. |
+| On Linux | Headless; sign in with 1Password credentials under Stored credentials when the task requires or approves it. For steps only the user can perform (a sign-in that cannot use 1Password, SMS/email/authenticator-app codes, passkeys, or CAPTCHAs), use a session browser tool that hands off that step; without one, report the site and precise blocker. |
 
 Follow the approved scope through the requested outcome. Ask when an action is outside that scope,
 irreversible, or requires the user. On browser failure, report the error and name the browser you
@@ -69,20 +69,23 @@ op item list --categories Login --format json \
   | jq '[.[] | {id, title, vault_id: .vault.id, vault: .vault.name, urls: [.urls[]?.href]}]'
 ```
 
-Match the target login site by HTTPS and exact hostname (stop and ask for non-HTTPS URLs, different
-hosts, or redirects to another origin/IdP unless already confirmed). Never use an item whose
-registered site does not match. Ask the user only when multiple items match, no matching item
-exists, or `op` is signed out. Reference the chosen item by `<vault-id>/<item-id>`, and verify the
-actual login page's origin right before entering credentials (whether a reference was supplied or
-looked up).
+Match the target login site over HTTPS by exact hostname first; if none matches, use a unique item
+sharing the same registrable domain (one label above the Public Suffix List suffix, e.g.,
+`example.co.jp`, excluding shared suffixes like `github.io` where different owners share a suffix).
+Never use a non-matching item. Stop and ask for non-HTTPS URLs, redirects to a different
+domain/IdP (unless already confirmed), multiple or zero matches, or a signed-out `op`. Reference
+the chosen item by `<vault-id>/<item-id>`, and verify the actual login page's origin right before
+entering credentials (whether a reference was supplied or looked up).
 
-Pass credential values directly from `op` to the login input fields (for example via
-`--password-stdin` or in-process execution). Never display, log, print, or save credential values to
-files (except `agent-browser`'s encrypted temporary auth entry, which you delete right after use),
-and never ask for them in chat. Hand off user-only steps—SMS or one-time verification codes,
-passkeys, and CAPTCHAs—to the user. Approval to sign in does not cover finalizing a purchase,
-transfer, contract, send, post, or deletion; confirm those before completing them. If credentials
-are rejected, do not retry repeatedly—delete any temporary entry and report the site and error.
+Pass credential values—including any one-time password stored on the matched 1Password item
+(`op item get <item-id> --vault <vault-id> --otp`)—directly from `op` to the login input fields
+(for example via `--password-stdin` or in-process execution). Never display, log, print, or save
+values to files (except `agent-browser`'s encrypted temporary auth entry, which you delete right
+after use), and never ask for them in chat. Hand off user-only steps—SMS, email, or
+authenticator-app codes, passkeys, and CAPTCHAs—to the user. Approval to sign in does not cover
+finalizing a purchase, transfer, contract, send, post, or deletion; confirm those before completing
+them. If credentials are rejected, do not retry repeatedly—delete any temporary entry and report
+the site and error.
 
 ```bash
 (
