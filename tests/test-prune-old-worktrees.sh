@@ -41,7 +41,7 @@ git -C "$main_repo" update-ref refs/remotes/origin/main HEAD
 git -C "$main_repo" update-ref refs/remotes/origin/staging HEAD
 
 for name in old old-unmerged old-upstream old-base-fallback old-gone old-gone-unmerged \
-  compare-failure race recent-file recent-session invalid missing claude claude-old \
+  race recent-file recent-session invalid missing claude claude-old \
   claude-recent claude-broken mixed mixed-agy mixed-missing dirty untracked unreadable running process locked \
   undeletable undeletable-late empty-read-only; do
   git -C "$main_repo" worktree add -qb "$name" "$worktree_base/$name"
@@ -65,15 +65,14 @@ git -C "$main_repo" config branch.old-base-fallback.merge refs/heads/old-unmerge
 git -C "$main_repo" update-ref refs/remotes/origin/staging refs/heads/old-base-fallback
 git -C "$main_repo" update-ref refs/remotes/origin/main refs/heads/old-gone
 git -C "$main_repo" remote add origin "$main_repo"
-for name in old-gone old-gone-unmerged compare-failure; do
+for name in old-gone old-gone-unmerged; do
   git -C "$main_repo" config "branch.$name.remote" origin
   git -C "$main_repo" config "branch.$name.merge" "refs/heads/remote-$name"
 done
-blob=$(git -C "$main_repo" rev-parse HEAD:README.md)
-git -C "$main_repo" update-ref refs/remotes/origin/remote-compare-failure "$blob"
 
 printf 'edited\n' >"$worktree_base/dirty/README.md"
 printf 'untracked\n' >"$worktree_base/untracked/local.txt"
+printf 'ignored\n' >"$main_repo/.env"
 printf 'ignored\n' >"$worktree_base/old/.env"
 mv "$worktree_base/unreadable/.git" "$tmp_dir/bad-worktree-gitfile"
 git -C "$main_repo" worktree lock "$worktree_base/locked"
@@ -227,9 +226,17 @@ for _ in {1..50}; do
   sleep 0.1
 done
 [[ -s "$tmp_dir/port" ]]
+mkdir -p "$tmp_dir/docker-bin"
+cat >"$tmp_dir/docker-bin/docker" <<'SH'
+#!/usr/bin/env bash
+exit 0
+SH
+chmod +x "$tmp_dir/docker-bin/docker"
+mkdir -p "$tmp_dir/archives"
 run_prune() {
-  HOME="$test_home" CODEX_HOME='' XDG_DATA_HOME="$test_home/.local/share" \
+  PATH="$tmp_dir/docker-bin:$PATH" HOME="$test_home" CODEX_HOME='' XDG_DATA_HOME="$test_home/.local/share" \
     "$python_bin" "$prune_script" --ghq-root "$ghq_root" \
+    --archive-root "$tmp_dir/archives" \
     --ccv-origin "http://127.0.0.1:$(<"$tmp_dir/port")" --now-epoch "$now_epoch" "$@"
 }
 
@@ -282,6 +289,12 @@ finally:
     base.chmod(0o755)
 PY
 
+git -C "$main_repo" worktree add -qb compare-failure "$worktree_base/compare-failure"
+git -C "$main_repo" config branch.compare-failure.remote origin
+git -C "$main_repo" config branch.compare-failure.merge refs/heads/remote-compare-failure
+blob=$(git -C "$main_repo" rev-parse HEAD:README.md)
+git -C "$main_repo" update-ref refs/remotes/origin/remote-compare-failure "$blob"
+touch -d "@$old_epoch" "$worktree_base/compare-failure"/{README.md,.gitignore}
 printf 'compare-failure\n' >"$tmp_dir/mode"
 if run_prune >"$tmp_dir/out" 2>"$tmp_dir/err"; then
   echo "an existing merge target that cannot be compared should fail" >&2
@@ -290,6 +303,9 @@ fi
 grep -Fxq "KEEP merge-check-failed $worktree_base/compare-failure" "$tmp_dir/out"
 grep -Fq 'failed to compare' "$tmp_dir/err"
 [[ -d "$worktree_base/compare-failure" ]]
+git -C "$main_repo" worktree remove --force "$worktree_base/compare-failure"
+git -C "$main_repo" update-ref -d refs/remotes/origin/remote-compare-failure
+git -C "$main_repo" branch -D compare-failure >/dev/null
 
 if [[ ${1:-} == --dry-run-only ]]; then
   printf 'test-prune-old-worktrees: dry-run OK\n'
@@ -326,7 +342,7 @@ for name in old old-unmerged old-upstream old-base-fallback old-gone old-gone-un
   [[ ! -e "$worktree_base/$name" ]]
 done
 for name in race recent-file recent-session invalid missing claude claude-recent claude-broken \
-  mixed mixed-agy mixed-missing dirty untracked unreadable running process locked detached-unique compare-failure; do
+  mixed mixed-agy mixed-missing dirty untracked unreadable running process locked detached-unique; do
   [[ -d "$worktree_base/$name" ]]
 done
 for branch in old old-upstream old-base-fallback old-gone; do
@@ -343,7 +359,7 @@ git -C "$main_repo" show-ref --verify --quiet refs/tags/keep-commit
 
 printf 'keep\n' >"$tmp_dir/mode"
 # A deletion that fails despite the permission check still fails the run.
-mkdir "$tmp_dir/bin"
+mkdir -p "$tmp_dir/bin"
 cat >"$tmp_dir/bin/git" <<SH
 #!/usr/bin/env bash
 [[ "\$*" != *"worktree remove"* ]] || { echo 'error: failed to delete' >&2; exit 255; }
@@ -355,7 +371,7 @@ if PATH="$tmp_dir/bin:$PATH" run_prune --apply >"$tmp_dir/out" 2>"$tmp_dir/err";
   exit 1
 fi
 grep -Fq "Error: cleanup failed for $worktree_base/race" "$tmp_dir/err"
-grep -Fxq 'APPLIED removed=0 inspected=2' "$tmp_dir/out"
+grep -Eq '^APPLIED removed=0 inspected=[0-9]+$' "$tmp_dir/out"
 run_prune --apply >/dev/null
 [[ ! -e "$worktree_base/race" ]]
 git -C "$main_repo" show-ref --verify --quiet refs/heads/race

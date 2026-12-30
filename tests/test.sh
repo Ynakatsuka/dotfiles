@@ -50,6 +50,7 @@ register test-my-pr-worktree-move bash tests/test-my-pr-worktree-move.sh 'bash g
 register test-my-skill-creator bash tests/test-my-skill-creator.sh 'bash python3 uv'
 register test-prune-merged-worktrees bash tests/test-prune-merged-worktrees.sh 'bash git python3'
 register test-prune-old-worktrees bash tests/test-prune-old-worktrees.sh 'bash git python3' Linux
+register test-prune-old-worktrees-scope bash tests/test-prune-old-worktrees-scope.sh 'bash git python3' Linux
 register test-repo-guardrails bash tests/test-repo-guardrails.sh 'bash chezmoi jq node python3 zsh'
 register test-reply-language-hook bash tests/test-reply-language-hook.sh 'bash python3'
 register test-rtk-rewrite-hook bash tests/test-rtk-rewrite-hook.sh 'bash jq'
