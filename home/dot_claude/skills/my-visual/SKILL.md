@@ -3,9 +3,11 @@ name: my-visual
 description: >-
   Draws mock screen images readable on a phone to compare UI and layout proposals
   (「デザイン案」「モック」「画面設計」「レイアウト案」). Use when proposing or comparing screen designs before
-  implementation. Not for explaining ADRs, architectures, or how something works (my-explain),
-  finding where code lives, short factual answers, implementing a chosen design, screenshots of a
-  finished change on their own, writing Homeport Inbox notes, or charts of data.
+  implementation. Not for general report diagrams such as system architecture, process flows,
+  causal chains, or structural comparisons (my-diagram), explaining ADRs, architectures, or how
+  something works (my-explain), finding where code lives, short factual answers, implementing a
+  chosen design, screenshots of a finished change on their own, writing Homeport Inbox notes, or
+  charts of data.
 compatibility: >-
   Needs agent-browser on PATH (playwright-cli as fallback) and a local Chromium. Rendering works
   offline.
@@ -13,8 +15,10 @@ compatibility: >-
 
 # UI Mock Images
 
-Use this workflow for both assigned work and requests naming this skill. Finish the images,
-inspect them, and deliver them before asking for a design choice.
+Use this workflow only for UI and screen layout mockups (both assigned work and requests naming
+this skill). For non-UI diagrams (system architecture, process flows, causal diagrams, or
+before/after structural comparisons), use `my-diagram` instead. Finish the images, inspect them,
+and deliver them before asking for a design choice.
 
 ## Show screen proposals
 

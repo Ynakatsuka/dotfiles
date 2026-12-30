@@ -29,7 +29,7 @@ Every item that waits for the user gets a note.
 | `verify` | Checking a finished change, such as a pull request | `checks`, before and after `images` |
 | `compare` | Choosing between options | `comparison`: an image or flow per option, rows of differences |
 | `result` | Numbers from an experiment or a measurement | `metrics`, `bars`, `caveats` |
-| `story` | A proposal or finding that needs an argument | `chapters`, each with one figure |
+| `story` | A report, investigation, root-cause analysis, design comparison, explanation, or proposal with multiple points | `chapters`, each with a 1-sentence `conclusion` and a key figure (`image`, `table`, `flow`, or `bars`) |
 | `incident` | A failure and its fix | `incident`, `timeline` |
 | `plan` | Work in stages that needs approval or an update | `plan`, `timeline` |
 
@@ -52,13 +52,20 @@ Read `$HOME/.local/share/homeport-writing/references/style.md` first; it holds t
   the difference, so put the ratio in the `label` (「学習時間（2.1倍）」), and list what was not
   measured in `caveats` as 「未測定: …」. When `bars` or `metrics` is full, drop an improvement
   before a worse number.
-- In a `story`, the chapters' `conclusion` lines read from top to bottom must tell the whole
-  argument. Let the figure (`image`, `flow`, or `bars`) carry each chapter and put details in
-  its `table`.
-- For an image, call `preview_image` and use the `previewId` it returns; say in `alt` what it
-  shows. Use `flow` for a simple sequence; for longer architecture or mechanism explanations, use
-  `my-explain` to register an HTML artifact and attach it (or link its `htmlUrl` in `note.links`)
-  when calling `post_inbox_item`.
+- For any report conveying multiple points, background/causes, mechanisms, or structural
+  comparisons (investigations, root-cause analyses, design comparisons, explanations, proposals),
+  default to the `story` template. Write each chapter's `heading` and 1-sentence `conclusion` so
+  reading the top outline from top to bottom tells one coherent story from problem to conclusion.
+  Put a key diagram (`image`), `table`, `flow`, or `bars` in each chapter instead of long prose.
+- For diagrams and visuals, pick the right tool:
+  - Use `my-diagram` for general report diagrams (system architecture, process flows, causal
+    chains, and before/after or option structural comparisons) as phone-readable 2× PNG images, inspect
+    them, call `preview_image`, and pass the returned `previewId` with a concise `alt`.
+  - Use `my-visual` only for UI/screen layout mockups.
+  - Use `flow` only for a very short inline sequence.
+  - For detailed architecture or ADR rationale (evidence, rejected alternatives, invariants), use
+    `my-explain` to produce both the HTML artifact (`htmlUrl` in `note.links`) and the matching
+    `story` chapters + key `my-diagram` PNG images (`previewId` in `chapters[].image`).
 - Name each link after its destination, never 「こちら」 or 「詳細」.
 
 A verification, as passed to `post_inbox_item`:

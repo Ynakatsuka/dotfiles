@@ -3,14 +3,17 @@ name: my-explain
 description: >-
   Explains an ADR, architecture, design, or mechanism by reconstructing the problem, constraints,
   sequential decisions, rejected alternatives, and resulting structure, rendered as a Homeport
-  HTML artifact (or structured Markdown without Homeport). Use when asked to explain an ADR,
-  architecture, design rationale, or how something works (「解説して」「説明して」「仕組みを教えて」
-  「なぜこうなっている」「思考の経緯」「ADR を読んで」). Not for one-line factual answers,
-  making new hard decisions (my-better), UI layout proposals (my-visual), or Homeport Inbox
-  decision notes (my-decision-note).
+  HTML artifact paired with a `story`-ready chapter outline and key `my-diagram` PNG images (or
+  structured Markdown without Homeport). Use when asked to explain an ADR, architecture, design
+  rationale, or how something works (「解説して」「説明して」「仕組みを教えて」「なぜこうなっている」
+  「思考の経緯」「ADR を読んで」). Not for one-line factual answers, standalone diagrams without
+  rationale (my-diagram), making new hard decisions (my-better), UI layout proposals (my-visual),
+  or Homeport Inbox decision notes (my-decision-note).
 compatibility: >-
   Needs python3 (standard library only). Registers HTML via `register_artifact` from the
-  ccv-user-question MCP server when available; otherwise replies in structured Markdown.
+  ccv-user-question MCP server when available; generates companion `my-diagram` PNG images via
+  `preview_image` when both `preview_image` and a local browser (`agent-browser` or
+  `playwright-cli`) are available; otherwise replies in structured Markdown.
 ---
 
 # Architecture & Mechanism Explanations
@@ -82,8 +85,19 @@ script (`scripts/render_html.py`).
 
    Never hand-edit the generated HTML; fix the JSON and re-run if validation reports an error.
 3. Call `register_artifact` with the HTML path, a clear Japanese display name, and `kind: "research"`
-   (or `"work"` for repository work). Reply in chat with a 3-line summary and the returned Markdown
-   link (`[name](htmlUrl)`). Do not repeat the whole explanation in chat.
+   (or `"work"` for repository work).
+4. Prepare the companion deliverables for the Homeport confirmation screen (`story` note):
+   - When `preview_image` and a local browser (`agent-browser` or `playwright-cli`) are available,
+     generate 1 to 2 key phone-readable diagram PNG images with `my-diagram` (for example, the
+     overall architecture/flow or the causal chain of decisions) under `.ccv/artifacts/`, inspect
+     them at phone width, and register each with `preview_image`. If `preview_image` or the browser
+     is unavailable, skip PNG generation and note the reason in your reply while still delivering
+     the registered HTML and `story` outline.
+   - Reply with a concise `story`-ready chapter outline (3 to 5 chapters where each heading +
+     1-sentence conclusion reads as one coherent narrative from top to bottom), noting which
+     `previewId` belongs to each chapter (when generated), plus the detailed HTML link
+     (`[name](htmlUrl)`) for rejected alternatives, evidence, and invariants. Do not repeat the
+     whole HTML body in chat.
 
 ### When `register_artifact` is unavailable
 
