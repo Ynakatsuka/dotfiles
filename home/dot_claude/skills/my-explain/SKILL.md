@@ -178,7 +178,8 @@ instead.
       "invariant": "壊してはいけない前提・不変条件",
       "why": "守る理由（対応する D 番号など）",
       "revisitWhen": "この条件が満たされたら見直せる",
-      "evidence": "confirmed"
+      "evidence": "confirmed",
+      "sources": ["docs/adr/0001.md"]
     }
   ],
   "unknowns": [

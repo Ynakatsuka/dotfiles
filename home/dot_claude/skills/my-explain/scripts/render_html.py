@@ -80,7 +80,7 @@ ALLOWED_NODE_KEYS = frozenset(
         "sources",
     }
 )
-ALLOWED_FENCE_KEYS = frozenset({"invariant", "why", "revisitWhen", "evidence"})
+ALLOWED_FENCE_KEYS = frozenset({"invariant", "why", "revisitWhen", "evidence", "sources"})
 ALLOWED_UNKNOWN_KEYS = frozenset({"item", "ask"})
 ALLOWED_LINK_KEYS = frozenset({"label", "url"})
 
@@ -162,6 +162,7 @@ SCHEMA_EXAMPLE: dict[str, Any] = {
             "why": "守る理由（D1）",
             "revisitWhen": "見直せる条件",
             "evidence": "confirmed",
+            "sources": ["docs/adr/0001.md"],
         }
     ],
     "unknowns": [{"item": "記録がなく未確認の前提", "ask": "確認先と確認事項"}],
@@ -942,6 +943,7 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
                     "evidence": normalize_evidence(
                         item.get("evidence"), f"{p}.evidence", required=True
                     ),
+                    "sources": normalize_sources(item.get("sources"), f"{p}.sources"),
                 }
             )
 
@@ -1222,6 +1224,9 @@ def render_fences(fences: list[dict[str, Any]]) -> str:
             parts.append(
                 f'        <p class="revisit"><strong>見直せる条件:</strong> {format_inline(fence["revisitWhen"])}</p>'
             )
+        src = sources_html(fence["sources"])
+        if src:
+            parts.append(f"        {src}")
         parts.append("      </div>")
     parts.append("    </div>")
     parts.append("  </section>")

@@ -200,7 +200,7 @@ Run `bash tests/test-rtk-rewrite-hook.sh` after changing RTK, either script, or 
 |---|---|
 | Shared | `home/dot_claude/skills/` deploys to `~/.claude/skills/`. A chezmoi script links those skills into `~/.agents/skills/` for Codex and Antigravity CLI. |
 | This repository | `my-update-models` and `my-skill-creator` live in `.agents/skills/`. The entries in `.claude/skills/` point to the same files. Both directories are outside the chezmoi source root. |
-| Homeport orchestrator | On Linux, chezmoi installs `my-decision-note` in `.agents/skills/` inside the existing `~/.claude-code-viewer/custom-agents/workspaces/orchestrator/` and links it from the workspace's `.claude/skills/`. Homeport owns the workspace settings and hooks. |
+| Homeport orchestrator | When `~/.claude-code-viewer/custom-agents/workspaces/orchestrator/` already exists, chezmoi installs `my-decision-note` in `.agents/skills/` inside that workspace and links it from the workspace's `.claude/skills/`. Homeport owns the workspace settings and hooks. |
 
 Shared writing resources live under `~/.local/share/homeport-writing/` on
 every host. The orchestrator's skill uses those resources.

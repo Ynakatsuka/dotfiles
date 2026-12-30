@@ -29,8 +29,13 @@ Choose the kind that matches the claim the diagram must carry:
 | `cause` | Root cause, trigger, propagation, symptom, and fix | `factors`, `factorsEdge`, `chain` (`stage`, `title`, `detail`, `impact`, `edge`), `countermeasure` |
 | `compare` | Structural before/after or option comparison (vertical cards) | `items` (2–4 cards with `label`, `badge`, `steps`, `points`), `verdict` |
 
-One diagram carries one point. Split into separate PNG files instead of cramming unrelated topics or
-more than two columns side by side.
+- **Parallel branches from one origin**: Do not stack independent routes as sequential `flow`
+  steps — vertical arrows make Route A look like it transitions into Route B. Use `architecture`
+  (an origin group connected via `edge` to a parallel group with `layout: "grid"` or separate
+  non-chained cards), use a single `flow` step's `branches` (max 2) only for a compact 2-way
+  conditional split, or split multi-step routes into separate diagrams.
+- **One point per diagram**: Split into separate PNG files instead of cramming unrelated topics or
+  more than two columns side by side.
 
 ## 2. Generate the 2× PNG
 
