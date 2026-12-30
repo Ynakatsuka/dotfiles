@@ -25,7 +25,7 @@ Every item that waits for the user gets a note.
 
 | Template | Use it for | Give, besides `conclusion` |
 |---|---|---|
-| `short` | One question with a few reasons | `points`, `steps` |
+| `short` | One question with a few reasons | `points`, `steps`, `draft` |
 | `verify` | Checking a finished change, such as a pull request | `checks`, before and after `images` |
 | `compare` | Choosing between options | `comparison`: an image or flow per option, rows of differences |
 | `result` | Numbers from an experiment or a measurement | `metrics`, `bars`, `caveats` |
@@ -33,9 +33,13 @@ Every item that waits for the user gets a note.
 | `incident` | A failure and its fix | `incident`, `timeline` |
 | `plan` | Work in stages that needs approval or an update | `plan`, `timeline` |
 
-Homeport picks the template from the parts you give. Set `template` only when the parts fit
-several and the pick would be wrong. Any template but `short` takes the other parts too, and all
-take `remaining` and `links`. The tool definition has the fields and their limits.
+**Omit `note.template` by default**; Homeport picks the template from the parts you give.
+Passing `chapters` selects `story` automatically, so never pass `"template": "result"`,
+`"compare"`, or `"short"` alongside `chapters`. Use `short` only when the note uses `points`,
+`steps`, or `draft` (plus optional `remaining`, `links`, or `checks`). Set `template` only when
+the parts fit several templates and the automatic pick would be wrong. Any template but `short`
+takes the other parts too, and all take `remaining` and `links`. The tool definition has the
+fields and their limits.
 
 ## 2. Write the content
 
@@ -62,7 +66,10 @@ Read `$HOME/.local/share/homeport-writing/references/style.md` first; it holds t
     chains, and before/after or option structural comparisons) as phone-readable 2× PNG images, inspect
     them, call `preview_image`, and pass the returned `previewId` with a concise `alt`.
   - Use `my-visual` only for UI/screen layout mockups.
-  - Use `flow` only for a very short inline sequence.
+  - Use `flow` only for a very short inline sequence (2–6 steps). Always set
+    `"mark": "ok" | "warn" | "ng"` on at least one focus step in every `flow` (`chapters[].flow`,
+    `comparison.options[].flow`, and `incident.cause`); `mark` is optional per step in the schema,
+    but a `flow` with no marked step is rejected.
   - For detailed architecture or ADR rationale (evidence, rejected alternatives, invariants), use
     `my-explain` to produce both the HTML artifact (`htmlUrl` in `note.links`) and the matching
     `story` chapters + key `my-diagram` PNG images (`previewId` in `chapters[].image`).
@@ -93,7 +100,7 @@ A verification, as passed to `post_inbox_item`:
 }
 ```
 
-The `note` of a story:
+The `note` of a story (note that `template` is omitted and `flow` marks the focus step):
 
 ```json
 {
@@ -103,6 +110,14 @@ The `note` of a story:
       "heading": "費用の中身",
       "conclusion": "費用の8割は、1年以上開かれていない写真です。",
       "table": { "columns": ["写真の時期", "1か月の費用"], "rows": [["1年以内", "10 ドル"], ["1年より前", "40 ドル"]] }
+    },
+    {
+      "heading": "移行の流れ",
+      "conclusion": "1年を過ぎた写真だけを自動で安い保存先に移します。",
+      "flow": [
+        { "text": "1年経過を検知" },
+        { "text": "安い保存先へ移動", "mark": "ok" }
+      ]
     },
     {
       "heading": "効果",
