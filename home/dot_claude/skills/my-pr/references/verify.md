@@ -1,98 +1,38 @@
-# PR Verify
+# Verify an existing PR
 
-Use this reference for the default, `create`, and `verify` command verification phase.
-
-## Scope
-
-`verify` operates on an existing PR. It may edit, commit, and push fixes for that PR branch. It must not create/update a PR or mark a PR ready.
-
-## PR identity
+Confirm the number, branch, exact head commit and draft state:
 
 ```bash
-PR_NUMBER=$(gh pr view --json number -q .number)
-HEAD_BRANCH=$(gh pr view --json headRefName -q .headRefName)
-```
-
-## Completion conditions
-
-All conditions must be true before reporting verification complete:
-
-1. GitHub checks state is one of:
-   - `pass`: all target PR checks are `pass` or `skipping`
-   - `none configured`: no checks exist, with evidence recorded
-2. No check is `fail`, `cancel`, or timed out.
-3. Automated review comments have no actionable findings left.
-4. Fixes are committed and pushed to the remote PR branch.
-
-Do not describe `none configured` as CI passing. Report it separately.
-
-## Checks polling
-
-Use the polling script instead of `gh pr checks --watch`.
-
-```bash
-PR_NUMBER=$(gh pr view --json number -q .number)
+gh pr view "$PR_NUMBER" --json number,headRefName,headRefOid,isDraft,state,url
 bash "$HOME/.claude/skills/my-pr/scripts/poll-pr-checks.sh" "$PR_NUMBER"
 ```
 
-If the script reports failed checks, inspect logs, fix root cause, test, commit, run push destination safety, push, then poll again.
+Use the polling script instead of `gh pr checks --watch`. Verify the returned checks match the
+current head. A successful script exit alone is insufficient. Inspect the check states and
+conclusions with `gh pr checks "$PR_NUMBER"` and
+`gh pr view "$PR_NUMBER" --json headRefOid,statusCheckRollup`.
+
+- Report pass only when every target check succeeded. Cancelled, skipped, failed and timed-out
+  checks do not count. Pending or missing target checks leave verification incomplete.
+- If there are genuinely no checks configured, record the rollup, applicable workflow triggers and
+  branch run history (`gh run list --branch "$HEAD_BRANCH" --limit 10`). Report
+  `GitHub checks: none configured` separately. Checks suppressed while draft are reported as such.
+- Inspect a failed run with `gh run view "$RUN_ID" --log-failed`. Diagnose cancellations and retry
+  recoverable failures within scope. Fix a confirmed code cause, run the relevant local checks,
+  commit, push and repeat for the new head. Report a persistent blocker for the affected check.
+
+Fetch automated review bodies, top-level comments, inline comments and threads:
 
 ```bash
-PR_NUMBER=$(gh pr view --json number -q .number)
-HEAD_BRANCH=$(gh pr view --json headRefName -q .headRefName)
-gh pr checks "$PR_NUMBER"
-gh run list --branch "$HEAD_BRANCH" --limit 10
-gh run view <RUN_ID> --log-failed
-```
-
-If the script reports no checks, record evidence before proceeding:
-
-```bash
-PR_NUMBER=$(gh pr view --json number -q .number)
-HEAD_BRANCH=$(gh pr view --json headRefName -q .headRefName)
-gh pr view "$PR_NUMBER" --json statusCheckRollup,mergeable,state,isDraft
-gh run list --branch "$HEAD_BRANCH" --limit 10
-gh api "repos/{owner}/{repo}/actions/runs?branch=$HEAD_BRANCH&per_page=5"
-```
-
-Final wording must use `GitHub checks: none configured`, not `CI passed`.
-
-## Automated review data
-
-Fetch review bodies, top-level comments, and review threads.
-
-```bash
-PR_NUMBER=$(gh pr view --json number -q .number)
 bash "$HOME/.claude/skills/my-pr/scripts/fetch-review-threads.sh" "$PR_NUMBER"
 ```
 
-Classify findings:
+Fix critical/high findings and medium warnings that improve correctness, maintainability or
+stability. Leave low-severity style and preference findings alone. Resolve addressed threads in
+accordance with repository rules. Report actionable findings that are still open.
 
-| Finding | Action |
-|---|---|
-| HIGH / critical / 🔴 | Fix |
-| MEDIUM / warning / 🟡 | Fix when it improves correctness, maintainability, or operational stability |
-| LOW / nit / style | Do not fix |
-| Preference | Do not fix |
-
-If actionable findings exist, fix them, test, commit, run push destination safety, push, and return to checks polling.
-
-## Push destination safety
-
-Before every push, verify that the push destination is safe and that the current branch matches the PR head branch.
-
-```bash
-CURRENT_BRANCH=$(git branch --show-current)
-HEAD_BRANCH=$(gh pr view --json headRefName -q .headRefName)
-test "$CURRENT_BRANCH" = "$HEAD_BRANCH"
-bash "$HOME/.claude/skills/my-pr/scripts/check-push-destination.sh"
-```
-
-If no push destination is configured, push only to the matching remote branch after the current branch check succeeds.
-
-```bash
-CURRENT_BRANCH=$(git branch --show-current)
-git push -u origin HEAD:"$CURRENT_BRANCH"
-```
-
-If the push destination is a protected branch mismatch, stop and ask the user before pushing.
+Before every corrective push, verify `git branch --show-current` matches the PR head, then use
+[push safety](branching.md#upstream-base-and-push). Repeat checks and automated review inspection on
+the new head. Verification ends when the authorized fixes are pushed, the final head's target
+checks have succeeded (or none are configured), and automated reviews have no actionable findings
+left. Keep the PR draft when the request ends at draft.

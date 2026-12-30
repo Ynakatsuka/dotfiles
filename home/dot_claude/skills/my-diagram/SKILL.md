@@ -1,118 +1,140 @@
 ---
 name: my-diagram
 description: >-
-  Explain a mechanism, specification, flow, or structure with a diagram: answer the point in a
-  few lines, draw the fitting diagram (architecture, flow, sequence, state transition, or
-  annotated screen) as a phone-readable PNG, and walk through it by its numbers. Use when the
-  user asks to explain or walk through how something works or is built, such as "〜を解説して",
-  "〜を説明して", "仕組みを教えて", "仕様を教えて", "流れを教えて", "構成を教えて", "図解して",
-  "図で", or "explain". Do NOT use for short factual questions that one or two lines answer
-  (such as "このコマンドの意味は？"), proposing or comparing designs and UI (use my-mock),
-  Inbox decision notes (use my-decision-note), or charts of real data (use dataviz).
+  Generates phone-readable 2x PNG diagrams (system architecture, process flow, causal chain, and
+  before/after or option structural comparisons) for reports, investigations, root-cause analyses,
+  design comparisons, explanations, and proposals (「図解」「構成図」「フロー図」「因果図」「比較図」).
+  Works for both user requests and orchestrator-delegated report tasks. Not for UI screen mockups
+  (my-visual), standalone long-form ADR rationale HTML (my-explain), Homeport Inbox note writing
+  (my-decision-note), or simple metric bar charts when Homeport `note.bars` suffices.
 compatibility: >-
-  Needs agent-browser on PATH (playwright-cli as fallback) and a local Chromium. Long HTML
-  explanations also use the my-decision-note and my-japanese-editor skills and Antigravity CLI
-  (agy).
+  Needs python3 (standard library only) and agent-browser on PATH (playwright-cli as fallback)
+  with local Chromium for 2x PNG capture. Works offline.
 ---
 
-# Diagram Explanations
+# Phone-Readable Report Diagrams
 
-Draw the diagram without waiting for the user to ask for images. When the question turns out
-to need only one or two lines, answer in prose and skip the rest of this skill.
+Create crisp, vertical-first diagrams readable on a phone without zooming, for any report that
+needs visual structure: investigations, root-cause analyses, design comparisons, proposals, or
+architecture explanations.
 
-## 1. Collect the facts
+## 1. Pick the diagram kind
 
-- Read the code, docs, or logs that define the behavior before drawing. Every box, arrow, and
-  state must match something you confirmed: a file, function, route, table, or state name.
-- Mark anything you inferred rather than confirmed, in the diagram and in the prose.
+Choose the kind that matches the claim the diagram must carry:
 
-## 2. Choose the diagram
+| `kind` | Use it for | Core fields |
+|---|---|---|
+| `architecture` | System structure, boundaries, and component relations | `groups` (`label`, `layout`, `nodes`, `edge`), `relations` |
+| `flow` | Ordered process, sequence, or state transitions | `steps` or `groups` (`actor`, `title`, `detail`, `note`, `edge`, `dashed`, `state`, `branches` max 2) |
+| `cause` | Root cause, trigger, propagation, symptom, and fix | `factors`, `factorsEdge`, `chain` (`stage`, `title`, `detail`, `impact`, `edge`), `countermeasure` |
+| `compare` | Structural before/after or option comparison (vertical cards) | `items` (2–4 cards with `label`, `badge`, `steps`, `points`), `verdict` |
 
-| The question is about | Draw |
-|---|---|
-| Parts and how they connect | 構成図: nodes inside groups for each process, machine, or service, arrows labeled with what flows |
-| Steps in order and who does them | 流れ図: numbered steps top to bottom, an actor chip on each step |
-| Statuses of one thing over time | 状態遷移図: states as pills, arrows labeled with the event that moves them |
-| What a screen shows | 画面の説明図: the screen or a mock with numbered callouts |
+- **Parallel branches from one origin**: Do not stack independent routes as sequential `flow`
+  steps — vertical arrows make Route A look like it transitions into Route B. Use `architecture`
+  (an origin group connected via `edge` to a parallel group with `layout: "grid"` or separate
+  non-chained cards), use a single `flow` step's `branches` (max 2) only for a compact 2-way
+  conditional split, or split multi-step routes into separate diagrams.
+- **One point per diagram**: Split into separate PNG files instead of cramming unrelated topics or
+  more than two columns side by side.
 
-- Draw one diagram per image and at most three images per answer. Split a larger topic into
-  separate questions or move it to an HTML artifact (step 5).
-- Number the parts the prose will mention (1, 2, 3). Use the identifiers and labels the user
-  sees in the product or code, and write the rest in the user's language.
-- Keep it vertical: flows go top to bottom, at most two nodes side by side. Put error, timeout,
-  and cancel paths in a short note beside the step where they branch, not as extra lanes.
+## 2. Generate the 2× PNG
 
-## 3. Render the PNG
+Do not hand-write HTML or CSS when one of the four kinds fits. Pipe compact JSON to the bundled
+renderer (`scripts/render_diagram.py`) so width (600–700 CSS px, default 640), font size
+(>= 18 CSS px everywhere), contrast, and 2× capture scale are enforced deterministically.
 
-- Copy `assets/diagram.html` as `diagram.html` in `/tmp/diagram-<topic>/`, outside the
-  repository. Keep one `<section class="figure" id="fig-N">` per diagram and build it from the
-  template's `.node`, `.arrow`, `.group`, `.chip`, `.num`, and `.note` classes. Use inline SVG
-  only for shapes the classes cannot express. For a 画面の説明図, draw the screen as in the
-  `my-mock` skill or embed a screenshot, then add the numbered callouts.
-- Keep the template's sizes: figure width 640 px (600 to 700 px CSS), taller than wide, every
-  text 18 px or larger, titles near 26 px. Use no network resources.
-- Render each figure, as the `my-mock` skill does; `2` sets deviceScaleFactor 2:
+1. In a Git repository, ensure `.ccv/artifacts/` is not tracked and is ignored without modifying
+   tracked files: if `git check-ignore -q .ccv/artifacts/diagram-<slug>.png` fails, append `.ccv/`
+   to the file printed by `git rev-parse --git-path info/exclude` and re-check.
+2. Render directly to a 2× PNG (use `-B` so Python leaves no bytecode cache):
 
-  ```bash
-  cd /tmp/diagram-<topic>
-  agent-browser --session diagram set viewport 740 1000 2
-  agent-browser --session diagram open "file:///tmp/diagram-<topic>/diagram.html"
-  agent-browser --session diagram screenshot '#fig-1' fig-1.png
-  agent-browser --session diagram close
-  ```
+   ```bash
+   mkdir -p .ccv/artifacts
+   python3 -B "$HOME/.claude/skills/my-diagram/scripts/render_diagram.py" \
+     --png - .ccv/artifacts/diagram-<slug>.png <<'EOF'
+   { ... }
+   EOF
+   ```
 
-- When agent-browser fails after one retry, report the error and use `playwright-cli`, following
-  `playwright-cli --help`.
-- Open each PNG and check it before showing it: no clipped or overlapping text, no missing
-  glyphs, arrows pointing at the right nodes. Fix the HTML and render again until it is clean.
+   Useful flags:
+   - `--schema [architecture|flow|cause|compare]` prints valid example JSON for all or one kind.
+   - `--check <input>` validates the JSON without launching a browser or writing files.
+   - Without `--png`, the script writes the self-contained HTML file instead of capturing a PNG.
 
-## 4. Answer
+   The `--png` mode opens the rendered HTML in a fresh `agent-browser` session at viewport
+   `(width + 100) × 1200` with 2× scale, verifies in-browser that all visible text is `>= 18px`
+   and `#diagram` has no horizontal overflow, captures `#diagram`, validates the resulting PNG
+   header and 2× width, and closes the session even on failure. Readability failures stop
+   immediately without fallback; if `agent-browser` fails twice at runtime, it falls back to
+   `playwright-cli` with the same 2× context, `#diagram` capture, and readability checks, and
+   reports it in the JSON output (`fallback_from`).
 
-1. Start with two or three lines that answer the question directly.
-2. Show the image. In CCV, when the `ccv-user-question` MCP server is available, call its
-   `preview_image` once per PNG before the final response; it rejects paths outside the current
-   project directory, so first copy the PNG to `.ccv/artifacts/` there, ignored as
-   step 5 describes. Elsewhere, give the absolute PNG path.
-3. Walk through the diagram in its numbering order, one short line or bullet per number
-   (`1. …`). Add what the image cannot show: conditions, reasons, and the source file or
-   command for each step. Do not repeat every label in the image.
-4. End with the limits: inferred parts and anything not confirmed.
+3. For a custom diagram that none of the four kinds can express, build a local HTML/SVG file with
+   the same constraints (width 600–700 CSS px, vertical-first layout, all visible text/labels
+   `>= 18 CSS px`, `agent-browser` 2× capture, session closed on exit) and verify computed font
+   sizes before capture.
 
-Write only what the user needs to understand the mechanism. Leave out the history of the code
-and how you found the answer.
+## 3. Inspect before registering
 
-## 5. Long explanations
+Always open the generated PNG with your image-reading tool and check it at phone width before
+sharing:
 
-When the explanation needs more than three diagrams, several tables, or more than about 2000
-characters, write it as an HTML artifact instead of a chat answer. Its base and writing rules
-are kept in the `my-decision-note` skill; do not duplicate those files here.
+- Every label, chip, badge, and arrow annotation is readable without zooming (`>= 18 CSS px`).
+- No overlapping text, clipped boxes, broken wrapping, or overflowing edges.
+- Arrows and labels match the text of the surrounding report or `story` chapter.
 
-1. Read `$HOME/.claude/skills/my-decision-note/references/style.md` and the 「構成と部品」 and
-   「文章」 sections of
-   `$HOME/.claude/skills/my-decision-note/references/design-principles.md`. Their rules on
-   width, images, `h2` headings, and choices apply; the note length limit of one or two phone
-   scrolls does not.
-2. Copy `$HOME/.claude/skills/my-decision-note/assets/note.html` to
-   `.ccv/artifacts/explain-<topic>.html` under the current project; when
-   `git check-ignore -q` fails for it, add `.ccv/` to the file that
-   `git rev-parse --git-path info/exclude` prints.
-3. Fill it for an explanation, keeping the template's styles:
-   - Tags: `解説` as the kind and the system or component as the target.
-   - Heading and emphasized box: the question as a topic line, then the two- or three-line
-     answer from step 4.
-   - One prose section per part of the explanation, each with an `h2` that names its content
-     and short paragraphs. Put each diagram PNG from step 3 in the section's `.figure` as a
-     `data:` URI with an `alt`, and walk through its numbers in the `ol.steps` list.
-   - Delete the before-and-after images and the checks table unless you verified behavior to
-     report. Use 「残っていること」 for inferred or unconfirmed parts, and links only for
-     `https://` destinations; name source files with `<code>` in the prose instead.
-   - Write for a 390 px phone and only what understanding needs: no history, no account of how
-     you investigated, no list of things you tried.
-4. Polish the Japanese with Gemini as
-   `$HOME/.claude/skills/my-decision-note/references/gemini-polish.md` describes, check facts,
-   numbers, and identifiers against your text, and report when agy could not be used.
-5. Render it at 900 px and 390 px wide and confirm `document.documentElement.scrollWidth`
-   equals the viewport width at both. Do not write questions or choices in the HTML; ask them
-   with the agent's question tool.
-6. Call `register_artifact` from the `ccv-user-question` MCP server, then reply with a
-   three-line summary and the returned link.
+If anything looks cramped or unclear, tighten the wording, split into two diagrams, and re-run.
+
+## 4. Deliver
+
+- **In Homeport (when `preview_image` is available)**: save the PNG under `.ccv/artifacts/`, call
+  `preview_image` once per PNG with a concise Japanese caption describing what the figure shows,
+  and pass the returned `previewId` (or use it in a `story` chapter's `image` field).
+- **Outside Homeport**: return the absolute PNG path (and source HTML path if saved).
+
+## 5. Minimal JSON examples
+
+Common fields for all kinds: `kind`, `title` (required), `subtitle`, `width` (`600..700`, default
+`640`), `caption` (optional). Backticks (`` `id` ``) render as `<code>`. `tone` is `1` (blue),
+`2` (green), `3` (amber), `4` (purple), or `5` (red).
+
+```json
+{
+  "kind": "cause",
+  "title": "夜間バッチ遅延の因果関係",
+  "subtitle": "索引欠落による全件走査がロック待ちを連鎖させた",
+  "factors": [
+    { "label": "データ量 3.2 倍増", "tone": 3 },
+    { "label": "複合索引の欠落", "tone": 5 }
+  ],
+  "chain": [
+    {
+      "stage": "直接原因",
+      "tone": 5,
+      "title": "集計クエリが全件走査へフォールバック",
+      "detail": "実行時間が 0.4 秒 → 18 秒へ悪化",
+      "edge": "長時間ロックを保持"
+    },
+    {
+      "stage": "波及",
+      "tone": 3,
+      "title": "後続ジョブがロック待ちで滞留",
+      "impact": "接続プール枯渇",
+      "edge": "タイムアウト連鎖"
+    },
+    {
+      "stage": "現象",
+      "tone": 5,
+      "title": "朝のレポート配信が 45 分遅延"
+    }
+  ],
+  "countermeasure": {
+    "target": "直接原因で遮断",
+    "title": "複合索引 `(tenant_id, created_at)` を追加",
+    "detail": "実行時間を 0.3 秒へ短縮"
+  }
+}
+```
+
+Run `python3 -B "$HOME/.claude/skills/my-diagram/scripts/render_diagram.py" --schema` to inspect
+full examples for `architecture`, `flow`, `cause`, and `compare`.

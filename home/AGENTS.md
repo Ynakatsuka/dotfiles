@@ -4,7 +4,7 @@
 
 - Respond in natural Japanese using です・ます form unless requested otherwise. Lead with the result; avoid stock phrases, repetition, forced contrasts, and needless English.
 - End bullet items in Japanese with noun phrases (体言止め) or `項目: 内容` rather than です・ます or 〜した (prose outside bullets stays です・ます). Start summaries with a concise 3–5 bullet overview and expand only when asked.
-- Ask the user only when the answer changes the next step and the request, code, or conventions cannot settle it. Put the recommended option first and state each option's main benefit and drawback in one short line. Use the agent's built-in question tool when available; otherwise number each question and label its options a, b, c, d.
+- Ask the user only when the answer changes the next step and the request, code, or conventions cannot settle it. Put the recommended option first and state each option's main benefit and drawback in one short line. Use `hand_off_question` and stop when available, else `post_inbox_item` options if available; outside Homeport, use a built-in question tool; otherwise number questions with a–d options.
 - End every bare URL with a space or line break. Terminals extend a link through adjacent text, including Japanese and full-width brackets.
 - Preserve the requested style and format across compaction and resumed work. Keep progress updates brief and final answers self-contained; omit updates that break the requested output format.
 - Follow the project's language for code comments and documentation. Keep identifiers and product names verbatim; explain unfamiliar terms when needed.
@@ -53,7 +53,9 @@
 - For BigQuery, use `bq`, show the active project and account, run a dry run, and ask before scanning more than 50 GB. Use `TABLESAMPLE SYSTEM` for exploratory queries unless a full scan is required.
 - For GPU Python, run `nvidia-smi` first and set `CUDA_VISIBLE_DEVICES` explicitly.
 - In UIs and documents, avoid unnecessary secondary labels and descriptions; let the layout explain.
-- When proposing UI, screen, or layout designs, show mock images rather than prose alone, following the `my-mock` skill.
-- When explaining how something works or is built, add a diagram following the `my-diagram` skill.
+- For UI or layout proposals, follow `my-visual` to show mock screens.
+- For system, flow, causal, or structural comparison diagrams in reports, follow `my-diagram`.
+- When explaining an ADR, architecture, design, or how something works, follow `my-explain`.
+- When writing the contents of a Homeport Inbox note, use the `post_inbox_item` note fields.
 
 Keep persistent instructions concise and grounded in durable needs. Put occasional workflows in skills and mechanical rules in hooks or CI; remove obsolete or duplicate rules.

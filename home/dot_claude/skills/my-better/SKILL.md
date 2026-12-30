@@ -1,87 +1,53 @@
 ---
 name: my-better
 description: >-
-  Rethink a task from first principles and deepen it: restate the real goal, separate verified
-  facts from assumptions and habit, rebuild options, cheaply test the riskiest assumption, and set
-  the expert practice, raw material, methods, and independent check. Use without being asked when progress is stuck or a metric has plateaued with no
-  next idea (「頭打ち」「次の手が浮かばない」「行き詰まった」「打つ手がない」), when torn between
-  designs or approaches that are hard to reverse (「AとBで迷っている」), when asking why a
-  procedure or convention is done the way it is (「なんでこうなってるんだっけ」「いつもこうしている」),
-  when a result is shallow (「浅い」「もっと深く」「物足りない」), when the user invokes my-better,
-  or before open-ended research, analysis, design, or writing whose quality depends on expertise
-  or evidence the request does not mention. Do NOT use for small everyday choices, routine edits,
-  single obvious fixes, quick lookups, fully specified tasks, finding a bug's or regression's
-  cause (my-diagnose), UI mock comparisons (my-mock), or work covered by my-debate or my-pr.
+  Rebuilds a hard decision from its goal, verified facts, and cheap tests. Use for large designs,
+  implementation plans, and technology choices that are costly to reverse, and when the same task
+  stays stuck (「頭打ち」「次の手がない」「迷っている」). `debate` has two models argue: use it when asked
+  (「2モデルで議論」), and without being asked before showing a machine learning plan that needs several
+  GPU hours or when a score has plateaued with no next idea. Not for small experiments, ordinary
+  design or implementation, plain research, or finding a bug's cause (my-diagnose).
+compatibility: >-
+  `debate` requires `python3` and the `codex` and `claude` CLIs; its optional Gemini judge requires
+  `agy`. The default command needs none of them.
 ---
-
-> Adapted from joshp123's `/better` skill
-> (https://gist.github.com/joshp123/a1443d30fa1b7c577e74882895cea61b).
-> The premise steps follow BookNote's first-principles diagram
-> (https://x.com/booknoteapp/status/2132830542512943392).
 
 # Better
 
-Ask for a deeper version of the task, not a bigger one.
+## Choose the workflow
 
-## Choose the mode
+- If the requested deliverable is a rewritten prompt or brief, return it and stop. Otherwise,
+  sharpen the brief and finish the authorized task, including when the task names this skill.
+  If invoked alone or with feedback on completed work, use that work and feedback as the task.
+- When the user asks for `debate`, run it. Otherwise, use it automatically once for a machine learning
+  plan that needs several GPU hours or more, local or cloud. Run it on the draft before showing the
+  plan, without a separate premises review or approval for the debate. Also run it once when
+  performance has plateaued and no next idea remains after checking the premises and testing a
+  promising assumption. Skip automatic debate for small experiments, fixed reruns, and plans already
+  debated, including revisions that keep the goal and main approach or a plan from a plateau debate.
+- For other costly-to-reverse decisions still contested after checking the premises, propose a debate
+  and run it only with consent. For any debate, read [debate.md](references/debate.md). Keep secrets,
+  personal information, and customer data out of the brief and the material the participants can read.
 
-- **Prompt rewrite**: The user explicitly invoked this skill with a prompt or task that has not
-  started. Answer the questions, give the rewritten prompt, and stop. Do not carry it out.
-- **Redo**: The user explicitly invoked this skill alone or with feedback on work already done in
-  this conversation. The task is that work, and the feedback is part of it.
-- **Automatic**: The skill was selected without explicit invocation because the task is hard,
-  stuck, at a hard-to-reverse fork, or follows a habit nobody can explain. Keep the answers and
-  the brief to a few lines so the user can redirect early.
+## Sharpen the brief and finish
 
-## Question the premises
+For a stalled or hard-to-reverse decision, or a convention with no clear reason, state the goal
+without naming a solution. Separate facts checked in primary material from assumptions and habits.
+Build at least two viable options from the facts. Test the assumption that most affects the choice
+with the cheapest discriminating check before committing.
 
-Do this when progress is stuck, a decision is hard to reverse, or a convention has no stated
-reason. Skip it for small everyday decisions and for hard tasks that are merely unstarted.
+Keep the brief to a few lines with the original goal and feedback, what an expert would add within
+scope, the primary material and methods to use, and the independent check that will verify the work.
+Run that check before reporting. If it is blocked, say why and what would verify the result.
 
-1. **Goal**: State the problem in one sentence, then restate the real goal in words that name no
-   solution. The user wants a hole, not a drill.
-2. **Beliefs**: List what is believed about the problem, one line each, including constraints
-   and "we always do it this way".
-3. **Facts or assumptions**: For each belief, ask how it is known to be true, where it came from,
-   who benefits if it is believed, what would show it wrong, and what to do if it were false.
-   Count as fact only what was checked directly in code, data, a run, or a primary source.
-4. **Habit**: Compare the current approach with the smallest one that reaches the goal. Mark the
-   parts kept only out of habit.
-5. **Rebuild**: From the facts alone, rebuild at least two options toward the goal.
-6. **Test**: Before committing, test the assumption the chosen option relies on most, in the
-   smallest and cheapest way available.
+Continue within the authorized scope. Ask once for any scope expansion, irreversible action, missing
+permission, or decision that belongs to the user. Include a proposed debate in that question. Run an
+automatic debate before presenting the revised plan. Include what changed, remaining objections,
+and elapsed time. Debate approval covers the discussion itself. Start an experiment only when its
+execution is authorized.
 
-## Answer the questions
+For comparisons, follow
+`$HOME/.local/share/homeport-writing/references/fair-comparison.md`.
 
-Answer each for this specific task, in a few lines:
-
-1. **Practice**: What would a top practitioner in this field do here that the request does not ask
-   for?
-2. **Raw material**: What raw source would they start from instead of material already digested
-   for the user, such as code, logs, data, primary documents, or the running system? Include the
-   facts verified above.
-3. **Methods**: Which specific methods and tools would they use?
-4. **Independent check**: What, other than the agent's or the user's judgment, would show the
-   result is right, such as a test, measurement, reproduction, or primary source? Include the
-   premise test above.
-
-Then write the deepened brief: the original request and any feedback, sharpened by these answers
-and, when premises were questioned, by the goal and the chosen option.
-
-## Decide whether to pause
-
-In Redo and Automatic modes, show the brief and wait for the user's go-ahead when it changes the
-goal, adds deliverables or affected systems, picks between options the user must own, or needs a
-decision, money, or access only the user can give. Better sources, methods, checks, and cheap
-premise tests for the same deliverable do not need approval; continue without asking. When options
-remain contested after questioning premises and the wrong choice is costly to reverse, propose
-`my-debate` (Astra `xhigh` × Opus `xhigh`) before committing to one direction, and wait for approval
-before running it. Put the go-ahead and the debate proposal in one question, and do not ask about
-anything the request or an earlier approval already covers.
-
-## Do the work
-
-Start from the raw material in answer 2 and use the methods in answer 3. Before reporting, run the
-check in answer 4 and state what it showed. If the check cannot be run, name what blocked it and
-what would run it; do not report the result as verified. When the report compares options or
-results, follow `$HOME/.claude/skills/my-decision-note/references/fair-comparison.md`.
+Adapted from [joshp123's Better skill](https://gist.github.com/joshp123/a1443d30fa1b7c577e74882895cea61b)
+and [BookNote's first-principles diagram](https://x.com/booknoteapp/status/2132830542512943392).

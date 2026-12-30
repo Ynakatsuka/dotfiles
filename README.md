@@ -75,10 +75,10 @@ Run every repository test from one command, or list and select cases by name:
 ```bash
 bash tests/test.sh
 bash tests/test.sh --list
-bash tests/test.sh test-delegation my-handoff
+bash tests/test.sh test-delegation my-japanese-editor
 ```
 
-The runner covers `tests/test-*.sh`, `tests/test-*.zsh`, the Japanese editor's Python unit tests, and the handoff Node tests. It checks required tools before running selected cases and reports all failures at the end. `test-prune-old-worktrees` uses GNU `date` and `touch`, so the full suite reports it as skipped on macOS; selecting it there is an error. CI runs the full suite on Linux.
+The runner covers `tests/test-*.sh`, `tests/test-*.zsh`, and the Python unit tests of the `my-better` and Japanese editor skills. It checks required tools before running selected cases and reports all failures at the end. `test-prune-old-worktrees` uses GNU `date` and `touch`, so the full suite reports it as skipped on macOS; selecting it there is an error. CI runs the full suite on Linux.
 
 ### Shell Startup Time
 
@@ -161,8 +161,8 @@ path. To repair it:
 
 1. Quit ChatGPT and relaunch it from the Dock or Finder, or run
    `env -u CODEX_HOME open -a ChatGPT`. `open` passes the shell environment to
-   the app, so a terminal `CODEX_HOME`, such as the one Orca sets, would make
-   the app start with that Codex home instead of `~/.codex`.
+   the app, so a terminal `CODEX_HOME` would make the app start with that Codex
+   home instead of `~/.codex`.
 2. Confirm that the registered service path now exists. If it is still
    missing, stop and report the registration and plugin versions through
    `/feedback`; do not guess a replacement path.
@@ -194,21 +194,48 @@ In plan mode, `rtk-rewrite.sh` leaves commands unchanged, because rewritten read
 
 Run `bash tests/test-rtk-rewrite-hook.sh` after changing RTK, either script, or the registered Bash hooks.
 
+### Skill locations
+
+| Scope | Source and discovery |
+|---|---|
+| Shared | `home/dot_claude/skills/` deploys to `~/.claude/skills/`. A chezmoi script links those skills into `~/.agents/skills/` for Codex and Antigravity CLI. |
+| This repository | `my-update-models` and `my-skill-creator` live in `.agents/skills/`. The entries in `.claude/skills/` point to the same files. Both directories are outside the chezmoi source root. |
+| Homeport orchestrator | When `~/.claude-code-viewer/custom-agents/workspaces/orchestrator/` already exists, chezmoi installs `my-decision-note` in `.agents/skills/` inside that workspace and links it from the workspace's `.claude/skills/`. Homeport owns the workspace settings and hooks. |
+
+Shared writing resources live under `~/.local/share/homeport-writing/` on
+every host. The orchestrator's skill uses those resources.
+
+When migrating a host with Homeport, update the chezmoi source and apply the shared
+resources and the two workspace entries before the full apply removes the old global
+skill:
+
+```bash
+workspace="$HOME/.claude-code-viewer/custom-agents/workspaces/orchestrator"
+chezmoi diff "$HOME/.local/share/homeport-writing" \
+  "$workspace/.agents/skills/my-decision-note" "$workspace/.claude/skills/my-decision-note"
+chezmoi apply --parent-dirs "$HOME/.local/share/homeport-writing" \
+  "$workspace/.agents/skills/my-decision-note" "$workspace/.claude/skills/my-decision-note"
+test -f "$workspace/.agents/skills/my-decision-note/SKILL.md" &&
+  test -f "$workspace/.claude/skills/my-decision-note/SKILL.md"
+```
+
+After both checks pass, inspect `chezmoi diff` and run the full `chezmoi apply`.
+Start a new session in the orchestrator workspace to pick up the project skill.
+On a host without Homeport, use the full apply and skip the workspace commands.
+
 ### Model Delegation
 
 Reading a whole large file loads it into the agent's context. Following the
 model-routing pattern from Spotify's Portal write-up, `~/.local/bin/bulk-read`
 sends files with a question to a cheaper Codex reader (model set at the top of
-the script) and prints only its answer, `~/.local/bin/code-write`
-has the same model write a predictable file (tests, scaffolding, pattern
-copies) in place and returns only a path and summary, and
+the script) and prints only its answer, and
 `~/.local/bin/bulk-read-guard` is a `PreToolUse` hook that denies unbounded
 `Read` and `cat` of text files over 350 lines. The guard catches accidental
 whole-file reads; it is not a security boundary. It is registered for
 Claude Code in `home/.chezmoitemplates/claude-settings.json` and for Codex by
-`home/dot_codex/hooks.json.tmpl`; the shared `my-bulk-read` and
-`my-code-write` skills under `~/.claude/skills/` are linked into
-`~/.agents/skills/` and tell both agents when to delegate.
+`home/dot_codex/hooks.json.tmpl`. For a summary, use
+`bulk-read --question "<specific question>" <file>...`. The command sends the
+files verbatim. Use a search or bounded read for exact lines and edits.
 
 Codex treats the guard as an unmanaged hook. After `chezmoi apply`, review and
 trust it with `/hooks` in an interactive Codex session; until then Codex skips
@@ -233,13 +260,10 @@ for the current directory, with the first and latest prompts. The preview shows 
 prompts in full. Set `FZF_SESSION_RESUME_LIMIT` to a positive integer to lower the
 limit; values above 100 are capped at 100.
 
-Codex sessions come from `$CODEX_HOME/sessions`, `~/.codex/sessions`, and each
-Orca account home under `codex-accounts/*/home/sessions` in Orca's data directory
-(`$ORCA_USER_DATA_PATH`, otherwise `~/Library/Application Support/orca` on macOS
-or `${XDG_CONFIG_HOME:-~/.config}/orca` on Linux). A session stored in several
-homes is listed once. When it belongs to a home other than the current one, the
-command line sets `CODEX_HOME` for `codex resume`. Compressed `*.jsonl.zst`
-rollouts are not listed; use `codex resume` for them.
+Codex sessions come from `$CODEX_HOME/sessions` and `~/.codex/sessions`. A session
+stored in both homes is listed once. When it belongs to a home other than the
+current one, the command line sets `CODEX_HOME` for `codex resume`. Compressed
+`*.jsonl.zst` rollouts are not listed; use `codex resume` for them.
 
 ### Git
 
@@ -253,8 +277,7 @@ Git aliases (`git st`, `git ch`, `git chb`, `git ps`, `git pl`, `git ft`, `git c
 | `gw` | Create or switch a worktree with FZF, newest first |
 | `gw <branch>` | Open or create a worktree for a branch |
 | `gwai [-c\|-x] <prompt>` | Create an AI-named worktree via `gw` and start Claude (`-c`, default) or Codex (`-x`) with the prompt |
-| `gwai-orca` | Create an AI-named top-level Orca worktree in the selected workspace's repository and start Claude (default), Codex, or Antigravity (optional `--model`) |
-| `gwai-worktree-name <prompt>` | Print the `YYMMDD-<Japanese name>` that `gwai` and `gwai-orca` use, generated by Claude Haiku; `YYMMDD-<client>-<Japanese name>` when the prompt names a client company |
+| `gwai-worktree-name <prompt>` | Print the `YYMMDD-<Japanese name>` that `gwai` uses, generated by Claude Haiku; `YYMMDD-<client>-<Japanese name>` when the prompt names a client company |
 | `gwc [-j jobs]` | Remove worktrees in parallel with multi-select confirmation |
 | `mise run sync-base-branches [owner...]` | Fetch origin and fast-forward local `main`, `master`, `develop`, `staging`, and `production` in ghq repositories under each owner, or all repositories without an owner; branches with local-only commits stay unchanged |
 
@@ -270,30 +293,40 @@ Once the timer is enabled, each run applies the cleanup. CCV's web UI controls
 whether cleanup is enabled, the 1–365 day retention period, and whether merged
 local branches are also deleted. A `{repo}-worktree/*` worktree is removed only
 when both its latest project-file timestamp and latest CCV session timestamp
-exceed the configured retention period. A worktree with no session history is
-evaluated using its project-file timestamp alone. In merged-branch mode, a local
-branch is deleted only when its captured commit is an ancestor of its upstream
-or the highest-priority existing `origin/staging`, `origin/main`, or
-`origin/master`.
-Protected, detached, and unmerged branches remain. Agent session logs are never
-deleted. Run `prune-old-worktrees` without `--apply` to preview candidates.
+exceed the configured retention period. Session timestamps come from
+`/api/projects`; for multiple project IDs the newest timestamp wins. Claude
+project entries report their transcript directory's modification time, so
+worktrees with those entries are kept. The API can omit a failed session
+provider from an otherwise successful response. Cleanup keeps worktrees with
+active sessions or local processes, Git changes, an unreferenced detached HEAD,
+or unreadable Git state. Candidate checks repeat before removal, and Git
+removes the worktrees without forcing. Ignored files can still be removed with
+an otherwise clean worktree. A worktree whose files cannot all be deleted, such
+as one with a non-empty directory that a container created as root, is kept
+whole as `undeletable-content` and does not fail the run.
+
+In merged-branch mode, a local branch is deleted only when its captured commit
+is an ancestor of its upstream or the highest-priority existing
+`origin/staging`, `origin/main`, or `origin/master`. Protected, detached, and
+unmerged branches remain. Agent session logs are never deleted. Run
+`prune-old-worktrees` without `--apply` to preview candidates.
 
 On macOS, the `com.dotfiles.prune-merged-worktrees` LaunchAgent runs
 `prune-merged-worktrees --apply` every day at 04:15, or once after waking if
 the Mac was asleep, and logs to `~/Library/Logs/prune-merged-worktrees.log`.
 It inspects the linked worktrees of every `ghq list` repository wherever they
-live, including Orca workspaces, and removes one only when all of these hold:
-`git status` shows no changes or untracked files, no process works inside it,
-Orca neither pins it nor runs a terminal in it, it has been idle for two days,
-no pull request for its branch is open, and its HEAD is in the fetched default
-branch or in the head of a merged or closed pull request. Orca worktrees are
-removed through `orca worktree rm`; others through `git worktree remove`
-without `--force`, keeping their branches. When Orca is not running, worktrees under `~/orca/workspaces` are kept while
-other repositories' worktrees are still pruned. A failed `git`, `gh`, `orca`, or
-`lsof` lookup stops the run before anything is removed. The Codex review
-benchmark snapshots under `codex-review-bench/` are excluded. Run
-`prune-merged-worktrees --verbose` without `--apply` to preview the decisions
-(preview mode still fetches `origin`'s default branch to check ancestry).
+live and removes one only when all of these hold: `git status` shows no changes
+or untracked files, no process works inside it, it has been idle for two days,
+no pull request for its branch is open, its HEAD is in the fetched default
+branch or in the head of a merged or closed pull request, and file permissions
+allow deleting everything inside it. It uses
+`git worktree remove` without `--force` and keeps the branches. A failed `git`,
+`gh`, or `lsof` lookup stops the run before anything is removed. The LaunchAgent
+excludes the Codex review benchmark snapshots under `codex-review-bench/` and
+leftover worktrees of the retired Orca app under `~/orca/workspaces/`; remove the
+latter by hand. Run `prune-merged-worktrees --verbose` without `--apply` to
+preview the decisions (preview mode still fetches `origin`'s default branch to
+check ancestry). A manual run does not apply the LaunchAgent's exclusions.
 
 ### Docker
 
@@ -326,56 +359,16 @@ The `dc*` abbreviations require zsh-abbr, which only the macOS Brewfile installs
 | `Alt+Ctrl+E` | Force the external display layout |
 | `Alt+Ctrl+I` | Force the built-in display layout |
 | `Cmd+Alt+J` | Move the active window to the other display and maximize it |
-| `Alt+Ctrl+L` | Maximize Orca when no external display is connected |
 
 External display layout:
 
 - Left 50%: Sublime Text (top 20%), Google Chrome (bottom 80%)
-- Right 50%: Orca (full height)
+- Right 50%: unassigned
 
 Built-in display layout:
 
 - Top 80%: Sublime Text
-- Full display area: Google Chrome, Orca
-
-### Orca
-
-Run `aio` in Raycast to create an AI-named top-level worktree in the selected Orca workspace's repository and start a Claude (default), Claude (Fable), Codex, or Antigravity session.
-While it runs, a Hammerspoon alert shows the current step.
-
-After installing Orca on a new machine, create the non-secret browser profile managed by these dotfiles:
-
-```bash
-orca-browser-setup
-```
-
-The command starts Orca when needed and idempotently creates an imported-session profile named `Work`.
-It exits successfully without changing anything when the platform-specific Orca CLI is not installed.
-Then open **Settings > Browser > Session & Cookies** and import the required Chrome work profile into `Work`.
-Cookies, passwords, profile IDs, and browser storage remain machine-local and are never stored in this repository.
-Orca installs and updates the shared `orca-cli` skill itself, so agents use the CLI contract of the installed Orca version. On a new machine, run `orca skills install --skill orca-cli`; these dotfiles do not manage that skill.
-
-Dotfiles sets Claude as Orca's default agent, enables `refreshLocalBaseRefOnWorktreeCreate`, shares `~/.zsh_history` across worktrees, keeps the manual workspace order, and adds the `Mark workspace Done` Quick Command.
-`chezmoi apply` writes these settings to Orca's `profile-state.db` with `orca-apply-settings`. Orca overwrites that database while it runs, so the apply defers the change while Orca is open; run `orca-apply-settings --restart` to quit Orca, apply, and relaunch it.
-Orca updates itself through its in-app updater; `mise run maintenance` skips its Homebrew Cask.
-Orca fetches remote base refs during worktree creation; this setting also updates the corresponding local branch when it can safely fast-forward.
-No manual pull is needed for each new workspace. Without a repository-specific base ref, Orca prefers `origin/HEAD`; set a repository override when development uses a different branch, such as `origin/staging`.
-Fetch failures can leave Orca using an older ref, so this does not guarantee the latest remote commit when fetching fails.
-
-Orca starts Claude with `CLAUDE_CONFIG_DIR` set to each account's `claude-profiles/<id>/home`, where Claude Code 2.1.347 and later no longer reads `~/.claude` instructions.
-On macOS, every `chezmoi apply` runs `orca-claude-instructions`, which gives each account without one a `CLAUDE.md` that imports `~/.claude/CLAUDE.md` and, when `~/.claude/rules` has entries, a `rules` link to it. Existing files and links in an account are left unchanged.
-
-Claude sessions run the `orca-claude-hook` hook. Orca normally announces "Agent Task Complete" when a turn only waits for background work, such as a `run_in_background` shell, a background agent, or a monitor. The hook keeps a guard in Orca's `~/.orca/agent-hooks/claude-hook.sh` that drops that Stop, so the pane stays working and the only banner arrives when Claude finishes after the work completes. Orca rewrites the script at every app start; the hook reinstalls the guard at the next Claude session start or prompt.
-A turn that leaves a never-ending process running, such as a dev server, keeps the pane working and gets no banner.
-Session crons, such as `/loop`, still produce a banner for each turn unless background work is also running.
-
-The hook does not change the workspace board status, so workspaces stay in their sidebar group until you move them. The `Mark workspace Done` Quick Command runs `orca-workspace-done` to move the current workspace to Done.
-
-| Keybinding | Action |
-|------------|--------|
-| `Cmd+Shift+Right` / `Cmd+Shift+Left` | Move to the next / previous tab |
-| `Cmd+Alt+Right` / `Cmd+Alt+Down` | Focus the next terminal pane |
-| `Cmd+Alt+Left` / `Cmd+Alt+Up` | Focus the previous terminal pane |
+- Full display area: Google Chrome
 
 ### Tmux
 

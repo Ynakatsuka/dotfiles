@@ -4,7 +4,10 @@ After=claude-code-viewer.service
 
 [Service]
 Type=oneshot
-ExecStart=%h/.local/bin/prune-old-worktrees --apply --ghq-root %h/ghq
+Nice=19
+IOSchedulingClass=idle
+Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=%h/.local/bin/prune-old-worktrees --apply --ghq-root %h/ghq --extra-root %h/build
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full

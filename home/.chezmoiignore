@@ -28,3 +28,10 @@ Library
 .config/ccv-preview/local.env
 .config/ccv-preview/local.env.age
 {{- end }}
+
+{{- $orchestrator := ".claude-code-viewer/custom-agents/workspaces/orchestrator" }}
+{{- $workspace := stat (joinPath .chezmoi.destDir $orchestrator) }}
+{{- if not (and $workspace $workspace.isDir) }}
+# Never create a Homeport workspace. Install the skill once it exists.
+.claude-code-viewer
+{{- end }}

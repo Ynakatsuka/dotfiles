@@ -51,7 +51,7 @@ deny() {
   quoted=$(printf '%q ' "$@")
   quoted=${quoted% }
   jq -n \
-    --arg reason "bulk-read-guard: ${quoted} spans ${lines} lines (limit ${BULK_READ_MAX_LINES}). Delegate the reading with \`bulk-read --question \"<what you need to know>\" ${quoted}\` and work from its answer, or read a bounded range (offset/limit, sed -n 'A,Bp') when you need exact lines for an edit." \
+    --arg reason "bulk-read-guard: ${quoted} spans ${lines} lines (limit ${BULK_READ_MAX_LINES}). For a summary of the file, run \`bulk-read --question \"<what you need to know>\" ${quoted}\` which sends the file verbatim and returns a summary. For exact lines or edits, use a bounded range (offset/limit, sed -n 'A,Bp')." \
     '{
       "hookSpecificOutput": {
         "hookEventName": "PreToolUse",

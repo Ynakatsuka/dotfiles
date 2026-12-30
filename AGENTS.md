@@ -11,7 +11,7 @@
 
 - `home/AGENTS.md` holds global rules; root `AGENTS.md` holds repository rules. Root `CLAUDE.md` imports this file.
 - Templates in `home/dot_{claude,codex,gemini}/` include `home/AGENTS.md` and add only product-specific tool behavior. Do not duplicate rules across layers.
-- Skills live in `home/dot_claude/skills/` and are linked into Codex. Use `my-skill-creator` before editing a `SKILL.md`.
+- Shared skills live in `home/dot_claude/skills/` and are linked into `~/.agents/skills/`. Repository-only skills live in `.agents/skills/` and have discovery links in `.claude/skills/`. Use the repository skill `my-skill-creator` before editing a `SKILL.md`. The Homeport orchestrator skill is deployed separately under its existing workspace.
 - Put language- and tool-specific rules in `home/AGENTS.md` so every agent shares them; do not add Claude-only `rules/*.md`.
 
 ## Environment Variables
@@ -45,5 +45,5 @@ bash tests/test-delegation.sh
 - Bootstrap profiles: `make -C bootstrap full`, `standard`, or `minimal`.
 - Tools are managed in `home/private_dot_config/mise/config.toml`. After adding one, run `mise install` and verify its shim in a clean shell.
 - Claude Code runs matching hooks in parallel and keeps only one `updatedInput`, so register only one Bash hook that changes the command. That hook is `rtk-rewrite.sh`: it delegates rewriting and permission decisions to `rtk rewrite` (preserve its exit-code protocol) and calls `ensure-mise-path.sh` to add the mise PATH to every command. `bulk-read-guard` only denies. Reproduce compatibility issues with installed RTK before adding guards.
-- Edit Claude settings in `home/.chezmoitemplates/claude-settings.json`. Its `modify_settings.json.tmpl` script preserves Orca hook groups through `modify-settings-keep-orca-hooks.sh`; run `bash tests/test-orca-hook-settings.sh` when changing that merge.
+- Edit Claude settings in `home/.chezmoitemplates/claude-settings.json`; `home/dot_claude/settings.json.tmpl` deploys it and replaces any local edits.
 - Delegation commands and the read guard live in `home/dot_local/bin/`. The guard is registered in the Claude settings template and `home/dot_codex/hooks.json.tmpl`; Codex requires trust through `/hooks` after apply.

@@ -36,9 +36,9 @@ class SessionResumeTest(unittest.TestCase):
     def hermetic_env(home, **extra):
         env = os.environ.copy()
         env["HOME"] = str(home)
-        # Orca terminals export these; without removal the helper would scan
-        # the real Orca accounts instead of the fixture home.
-        for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "ORCA_USER_DATA_PATH", "XDG_CONFIG_HOME"):
+        # Without removal the helper would scan the real CODEX_HOME instead of
+        # the fixture home.
+        for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
             env.pop(name, None)
         env.update({name: str(value) for name, value in extra.items()})
         return env
@@ -196,27 +196,20 @@ class SessionResumeTest(unittest.TestCase):
             self.assertEqual(rows["codex"][2:4], ["First: only prompt", "Latest: only prompt"])
             self.assertEqual(rows["claude"][2:4], ["First: only prompt", "Latest: only prompt"])
 
-    def test_scans_current_codex_home_and_orca_accounts(self):
+    def test_scans_current_and_default_codex_homes(self):
         with tempfile.TemporaryDirectory() as td:
             root, cwd, home = self.dirs(td)
-            orca = root / "orca-data"
-            if sys.platform == "darwin":
-                default_orca = home / "Library" / "Application Support" / "orca"
-            else:
-                default_orca = home / ".config" / "orca"
             homes = {
                 "dot": home / ".codex",
                 "env": root / "custom codex home",
-                "orca": orca / "codex-accounts" / "account-a" / "home",
-                "default": default_orca / "codex-accounts" / "account-b" / "home",
             }
             ids = {}
             for index, (label, codex_home) in enumerate(homes.items()):
                 ids[label] = str(uuid.uuid5(uuid.NAMESPACE_URL, label))
                 self.write_codex(home, cwd, ids[label], [self.codex_event(label)], 1_700_000_000 + index, codex_home=codex_home)
             for env, expected in (
-                ({"CODEX_HOME": homes["env"], "ORCA_USER_DATA_PATH": orca}, ("dot", "env", "orca")),
-                ({}, ("dot", "default")),
+                ({"CODEX_HOME": homes["env"]}, ("dot", "env")),
+                ({}, ("dot",)),
             ):
                 result = self.run_cli(cwd, home, **env)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -227,21 +220,20 @@ class SessionResumeTest(unittest.TestCase):
     def test_duplicate_rollouts_are_listed_once_from_current_home(self):
         with tempfile.TemporaryDirectory() as td:
             root, cwd, home = self.dirs(td)
-            orca = root / "orca"
-            account_a, account_b = (orca / "codex-accounts" / name / "home" for name in ("a", "b"))
+            default_home, current_home = home / ".codex", root / "custom codex home"
             session_id = "12121212-1212-4121-8121-121212121212"
-            linked = self.write_codex(home, cwd, session_id, [self.codex_event("linked")], 1_700_000_005, codex_home=account_a)
-            current = account_b / linked.relative_to(account_a)
+            linked = self.write_codex(home, cwd, session_id, [self.codex_event("linked")], 1_700_000_005, codex_home=default_home)
+            current = current_home / linked.relative_to(default_home)
             current.parent.mkdir(parents=True)
             os.link(linked, current)
             # An older plain copy in ~/.codex and Codex's compressed rollout.
-            self.write_codex(home, cwd, session_id, [self.codex_event("old copy")], 1_700_000_001)
+            self.write_codex(home, cwd, session_id, [self.codex_event("old copy")], 1_700_000_001, name="old-copy")
             linked.with_name(linked.name + ".zst").write_bytes(b"not zstd")
-            result = self.run_cli(cwd, home, CODEX_HOME=account_b, ORCA_USER_DATA_PATH=orca)
+            result = self.run_cli(cwd, home, CODEX_HOME=current_home)
             self.assertEqual(result.returncode, 0, result.stderr)
             rows = self.rows(result.stdout)
             self.assert_rows(rows)
-            self.assertEqual([(row[4], row[5], row[6]) for row in rows], [(session_id, str(current), str(account_b))])
+            self.assertEqual([(row[4], row[5], row[6]) for row in rows], [(session_id, str(current), str(current_home))])
             self.assertEqual(rows[0][2], "First: linked")
 
     def test_invalid_limit_and_malformed_matching_metadata_fail(self):
@@ -261,20 +253,21 @@ class SessionResumeTest(unittest.TestCase):
     def test_zsh_widget_resume_commands_and_fzf_columns(self):
         claude_zsh = REPO_ROOT / "home/private_dot_config/zsh/claude.zsh"
         with tempfile.TemporaryDirectory() as td:
-            root, cwd, home = self.dirs(td)
+            root, cwd, _ = self.dirs(td)
+            # The apostrophe checks how the widget quotes CODEX_HOME.
+            home = root / "user's home"
+            current_home = root / "custom codex home"
             claude_id, codex_id = "88888888-8888-4888-8888-888888888888", "99999999-9999-4999-8999-999999999999"
-            orca_id = "abababab-abab-4bab-8bab-abababababab"
-            orca = root / "orca's data"
-            account = orca / "codex-accounts" / "account" / "home"
+            current_id = "abababab-abab-4bab-8bab-abababababab"
             self.write_claude(home, cwd, claude_id, [self.claude_user("claude")], 1_700_000_001)
             self.write_codex(home, cwd, codex_id, [self.codex_event("codex")], 1_700_000_002)
-            self.write_codex(home, cwd, orca_id, [self.codex_event("orca")], 1_700_000_003, codex_home=account)
-            quoted_account = "'" + str(account).replace("'", "'\\''") + "'"
+            self.write_codex(home, cwd, current_id, [self.codex_event("current")], 1_700_000_003, codex_home=current_home)
+            quoted_default = "'" + str(home / ".codex").replace("'", "'\\''") + "'"
             cases = (
                 ("claude", "claude", {}, f"cl --resume={claude_id}"),
                 ("codex", "codex", {}, f"codex resume {codex_id}"),
-                ("orca", "orca", {}, f"CODEX_HOME={quoted_account} codex resume {orca_id}"),
-                ("orca-current", "orca", {"CODEX_HOME": account}, f"codex resume {orca_id}"),
+                ("codex-other-home", "codex", {"CODEX_HOME": current_home}, f"CODEX_HOME={quoted_default} codex resume {codex_id}"),
+                ("codex-current-home", "current", {"CODEX_HOME": current_home}, f"codex resume {current_id}"),
             )
             for case, prompt, extra_env, expected in cases:
                 args_log = root / f"fzf-{case}.args"
@@ -301,7 +294,7 @@ class SessionResumeTest(unittest.TestCase):
                     printf '%s' "$BUFFER"
                     """
                 )
-                env = self.hermetic_env(home, ORCA_USER_DATA_PATH=orca, TEST_CLAUDE_ZSH=claude_zsh, TEST_FZF_ARGS=args_log, TEST_FZF_PROMPT=prompt, TEST_HELPER=HELPER, TEST_PYTHON=sys.executable, **extra_env)
+                env = self.hermetic_env(home, TEST_CLAUDE_ZSH=claude_zsh, TEST_FZF_ARGS=args_log, TEST_FZF_PROMPT=prompt, TEST_HELPER=HELPER, TEST_PYTHON=sys.executable, **extra_env)
                 env.pop("FZF_SESSION_RESUME_LIMIT", None)
                 result = subprocess.run(["zsh", "-f"], cwd=str(cwd), env=env, input=script, text=True, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)

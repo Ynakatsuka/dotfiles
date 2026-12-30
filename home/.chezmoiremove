@@ -19,8 +19,6 @@ mcp.json
 .claude/skills/my-guided-tour
 .claude/skills/my-sdd
 .claude/skills/my-subagent
-.claude/skills/my-skill-creator/references/complete-guide.md
-.claude/skills/my-skill-creator/scripts/package_skill.py
 .claude/skills/my-team-share
 .claude/skills/my-bullets
 .claude/skills/my-disk-cleanup
@@ -82,6 +80,56 @@ Library/Application Support/com.mitchellh.ghostty/config
 .ssh/config.d/1password.conf
 .ssh/1password-github.pub
 .claude/skills/my-epic
+.claude/skills/my-code-write
+.local/bin/code-write
+.claude/skills/my-handoff
+.claude/skills/my-debate
+.local/bin/gwai-orca
+.local/bin/orca-apply-settings
+.local/bin/orca-browser-setup
+.local/bin/orca-claude-hook
+.local/bin/orca-claude-instructions
+.local/bin/orca-claude-stop-held
+.local/bin/orca-workspace-done
+.raycast/scripts/gwai-orca.sh
+
+# Instructions consolidated into the PR workflow and simplify overview.
+.claude/skills/my-pr/references/commands.md
+.claude/skills/my-pr/references/simplify/python.md
+.claude/skills/my-pr/references/simplify/shell.md
+.claude/skills/my-pr/references/simplify/typescript.md
+
+# Former global skills. Remove only distributed files so local additions in
+# these directories survive. The relocated skills have different target paths.
+.claude/skills/my-bulk-read/SKILL.md
+.claude/skills/my-decision-note/SKILL.md
+.claude/skills/my-decision-note/assets/note.html
+.claude/skills/my-decision-note/references/design-principles.md
+.claude/skills/my-decision-note/references/fair-comparison.md
+.claude/skills/my-decision-note/references/gemini-polish.md
+.claude/skills/my-decision-note/references/style.md
+.claude/skills/my-decision-note/scripts/check_facts.py
+# Retired static asset from the earlier my-diagram skill (replaced by scripts/render_diagram.py).
+.claude/skills/my-diagram/assets/diagram.html
+.claude/skills/my-mock/SKILL.md
+.claude/skills/my-mock/assets/compare.html
+.claude/skills/my-release-note/SKILL.md
+.claude/skills/my-skill-creator/LICENSE.txt
+.claude/skills/my-skill-creator/SKILL.md
+.claude/skills/my-skill-creator/agents/openai.yaml
+.claude/skills/my-skill-creator/references/compatibility.md
+.claude/skills/my-skill-creator/references/complete-guide.md
+.claude/skills/my-skill-creator/references/evaluating-skills.md
+.claude/skills/my-skill-creator/references/output-patterns.md
+.claude/skills/my-skill-creator/references/workflows.md
+.claude/skills/my-skill-creator/scripts/init_skill.py
+.claude/skills/my-skill-creator/scripts/package_skill.py
+.claude/skills/my-skill-creator/scripts/quick_validate.py
+.claude/skills/my-update-models/SKILL.md
+
+# Retired diagram and long-HTML explanation files from my-visual (replaced by my-explain).
+.claude/skills/my-visual/assets/diagram.html
+.claude/skills/my-visual/references/html-explanation.md
 
 {{- if ne .chezmoi.os "darwin" }}
 
@@ -91,6 +139,9 @@ Library/Application Support/com.mitchellh.ghostty/config
 .hammerspoon/**
 .raycast/**
 Library/Application Support/com.mitchellh.ghostty
+
+# Old dotfiles copy of the Orca skill. On macOS the Orca app owns this path.
+.claude/skills/orca-cli
 {{- end }}
 
 {{- if ne .chezmoi.os "linux" }}

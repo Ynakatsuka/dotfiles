@@ -5,6 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 
@@ -59,7 +60,11 @@ def download_pdf(url: str, output_path: str, timeout: int = 60000) -> bool:
                                 element.click()
                                 clicked = True
                                 break
-                        except Exception:
+                        except PlaywrightError as exc:
+                            print(
+                                f"Selector {selector} failed: {exc}",
+                                file=sys.stderr,
+                            )
                             continue
 
                     if not clicked:
@@ -75,12 +80,9 @@ def download_pdf(url: str, output_path: str, timeout: int = 60000) -> bool:
 
             # Verify the file was created and has content
             output_file = Path(output_path)
-            if output_file.exists() and output_file.stat().st_size > 0:
-                return True
-            else:
-                return False
+            return output_file.exists() and output_file.stat().st_size > 0
 
-    except Exception as e:
+    except (PlaywrightError, OSError, ValueError) as e:
         print(f"Error downloading with Playwright: {e}", file=sys.stderr)
         return False
 

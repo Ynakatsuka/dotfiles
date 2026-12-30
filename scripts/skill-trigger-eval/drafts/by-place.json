@@ -1,0 +1,46 @@
+{
+ "my-agent": {
+  "name": "my-agent",
+  "description": "Runs a task on, or asks a second opinion from, another CLI agent (Codex, Gemini, or Claude). Use when the request says to have one of them do or judge something, such as 「Codex に聞いて」「Gemini で実行」「fable に相談」. Not for work on their settings, models, or updates, nor for two models arguing with each other (my-better)."
+ },
+ "my-audit": {
+  "name": "my-audit",
+  "description": "Reads a whole project, reports what is broken, inconsistent, or no longer needed with evidence, and fixes only what is certain. Use for 「全体監査」「棚卸し」「全体を見直して」, for an audit of quantum-safe cryptography, security logs, agent instructions, or checks against past bugs, and for follow-ups such as 「レビュー物も全て修正」. Not for one PR (my-pr), one bug (my-diagnose), or model updates."
+ },
+ "my-better": {
+  "name": "my-better",
+  "description": "Rebuilds a hard decision from its goal, verified facts, and cheap tests. Use for large designs, implementation plans, and technology choices that are costly to reverse, and when the same task stays stuck (「頭打ち」「次の手がない」「迷っている」). `debate` has two models argue: use it when asked (「2モデルで議論」) or before a machine learning plan that needs several GPU hours. Not for ordinary design or implementation, plain research, or finding a bug's cause (my-diagnose)."
+ },
+ "my-browser": {
+  "name": "my-browser",
+  "description": "Chooses and drives a browser: the user's signed-in Chrome, or a headless one. Use before opening or operating a website, signing in, filling forms, reading rendered pages, or taking screenshots (「ブラウザで」「サイトを開いて」「スクショ」). Not for public research that web search answers, or for desktop apps."
+ },
+ "my-bulk-read": null,
+ "my-colab": {
+  "name": "my-colab",
+  "description": "Runs Python, notebooks, or training on a Google Colab GPU and brings the results back. Use only when the request names Colab (「Colab で回して」). Not for local or other cloud GPUs."
+ },
+ "my-decision-note": null,
+ "my-diagnose": {
+  "name": "my-diagnose",
+  "description": "Finds the cause of a bug or slowdown whose cause is unclear, by building a repeatable check and testing hypotheses against it. Use when it is intermittent, hard to reproduce, or may come from several parts. Not for errors with an obvious cause, configuration fixes, or new features."
+ },
+ "my-diagram": {
+  "merged_into": "my-visual"
+ },
+ "my-japanese-editor": {
+  "name": "my-japanese-editor",
+  "description": "Writes or edits Japanese articles, reports, guides, and team posts so they read naturally, keeping the author's meaning. Use when asked to make text 読みやすく or 自然な日本語に, remove AIっぽさ, or turn notes into 箇条書き or 社内共有. Not for ordinary answers, code review, or Homeport Inbox notes."
+ },
+ "my-mock": {
+  "name": "my-visual",
+  "description": "Draws images readable on a phone: a diagram that explains a mechanism, flow, specification, or structure (「解説して」「説明して」「仕組みを教えて」「図で」), or mock screens that compare design proposals (「デザイン案」「モック」「レイアウト案」). Use when explaining how something works or proposing UI. Not for one-line factual answers, implementing a chosen design, screenshots of a finished change, or charts of data."
+ },
+ "my-pr": {
+  "name": "my-pr",
+  "description": "Prepares, reviews, fixes, and checks a GitHub pull request. Use whenever the work ends in creating or updating a PR, and for reviewing one (「PR作成」「レビュー」「簡素化」). Subcommands: create, review (findings only), fix, simplify, verify. Not for replying to review comments or a quick look at an uncommitted diff."
+ },
+ "my-release-note": null,
+ "my-skill-creator": null,
+ "my-update-models": null
+}
