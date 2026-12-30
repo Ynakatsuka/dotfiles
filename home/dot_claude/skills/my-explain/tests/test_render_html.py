@@ -324,6 +324,39 @@ class RenderHtmlTests(unittest.TestCase):
         self.assertGreater(group_close, 0)
         self.assertIn("chezmoi apply", html_out[group_close : group_close + 120])
 
+    def test_fences_sources_render_and_remain_optional(self) -> None:
+        doc_without_sources = sample_rationale_doc()
+        html_without = render_html.render_document(doc_without_sources)
+        fence_start = html_without.index('<div class="fence-card">')
+        fence_end = html_without.index("</div>\n    </div>\n  </section>", fence_start)
+        self.assertNotIn('<div class="sources">', html_without[fence_start:fence_end])
+
+        doc_with_sources = sample_rationale_doc()
+        doc_with_sources["fences"][0]["sources"] = [
+            "docs/adr/0004.md",
+            "src/checkout/pay.go:52 <raw>",
+        ]
+        html_with = render_html.render_document(doc_with_sources)
+        fence_start = html_with.index('<div class="fence-card">')
+        fence_end = html_with.index("</div>\n    </div>\n  </section>", fence_start)
+        fence_block = html_with[fence_start:fence_end]
+        self.assertIn(
+            '<div class="sources"><span>根拠:</span> '
+            "<code>docs/adr/0004.md</code> "
+            "<code>src/checkout/pay.go:52 &lt;raw&gt;</code></div>",
+            fence_block,
+        )
+
+        doc_bad_type = sample_rationale_doc()
+        doc_bad_type["fences"][0]["sources"] = "docs/adr/0004.md"
+        with self.assertRaisesRegex(render_html.ValidationError, r"fences\[0\]\.sources"):
+            render_html.render_document(doc_bad_type)
+
+        doc_empty_item = sample_rationale_doc()
+        doc_empty_item["fences"][0]["sources"] = ["  "]
+        with self.assertRaisesRegex(render_html.ValidationError, r"fences\[0\]\.sources\[0\]"):
+            render_html.render_document(doc_empty_item)
+
     def test_cli_stdin_to_file_and_check_mode(self) -> None:
         script = SCRIPTS_DIR / "render_html.py"
         payload = json.dumps(sample_rationale_doc(), ensure_ascii=False)
