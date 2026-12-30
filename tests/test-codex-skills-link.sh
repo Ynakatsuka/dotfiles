@@ -94,7 +94,7 @@ printf 'local settings\n' >"$workspace/.claude/settings.json"
 printf 'local hooks\n' >"$workspace/.agents/hooks.json"
 printf 'local extra\n' >"$FAKE_HOME/.claude/skills/my-decision-note/local.txt"
 
-for skill in my-bulk-read my-decision-note my-diagram my-mock my-release-note my-skill-creator my-update-models; do
+for skill in my-bulk-read my-decision-note my-mock my-release-note my-skill-creator my-update-models; do
   mkdir -p "$FAKE_HOME/.claude/skills/$skill"
   printf 'old skill\n' >"$FAKE_HOME/.claude/skills/$skill/SKILL.md"
   ln -s "$FAKE_HOME/.claude/skills/$skill" "$FAKE_HOME/.agents/skills/$skill"
@@ -121,6 +121,7 @@ HOME="$FAKE_HOME" "$RENDERED" >>"$TMP_DIR/rendered-output" 2>&1
 
 [[ -L "$FAKE_HOME/.agents/skills/my-visual" ]] || fail "the new visual skill was not linked"
 [[ -L "$FAKE_HOME/.agents/skills/my-design" ]] || fail "the new design skill was not linked"
+[[ -L "$FAKE_HOME/.agents/skills/my-diagram" ]] || fail "the new diagram skill was not linked"
 [[ -L "$FAKE_HOME/.agents/skills/my-explain" ]] || fail "the new explain skill was not linked"
 [[ "$(cat "$FAKE_HOME/.claude/skills/my-decision-note/local.txt")" == 'local extra' ]] ||
   fail "migration removed a file outside chezmoi management in an old skill directory"
@@ -131,7 +132,7 @@ HOME="$FAKE_HOME" "$RENDERED" >>"$TMP_DIR/rendered-output" 2>&1
 [[ -f "$shared_writing/references/design-principles.md" ]] ||
   fail "the shared writing resources were not installed"
 
-for skill in my-bulk-read my-decision-note my-diagram my-mock my-release-note my-skill-creator my-update-models; do
+for skill in my-bulk-read my-decision-note my-mock my-release-note my-skill-creator my-update-models; do
   [[ ! -e "$FAKE_HOME/.claude/skills/$skill/SKILL.md" ]] || fail "old global skill remains: $skill"
   [[ ! -L "$FAKE_HOME/.agents/skills/$skill" ]] || fail "old global skill link remains: $skill"
 done

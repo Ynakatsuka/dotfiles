@@ -109,7 +109,7 @@ Library/Application Support/com.mitchellh.ghostty/config
 .claude/skills/my-decision-note/references/gemini-polish.md
 .claude/skills/my-decision-note/references/style.md
 .claude/skills/my-decision-note/scripts/check_facts.py
-.claude/skills/my-diagram/SKILL.md
+# Retired static asset from the earlier my-diagram skill (replaced by scripts/render_diagram.py).
 .claude/skills/my-diagram/assets/diagram.html
 .claude/skills/my-mock/SKILL.md
 .claude/skills/my-mock/assets/compare.html
