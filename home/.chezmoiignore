@@ -31,7 +31,7 @@ Library
 
 {{- $orchestrator := ".claude-code-viewer/custom-agents/workspaces/orchestrator" }}
 {{- $workspace := stat (joinPath .chezmoi.destDir $orchestrator) }}
-{{- if or (ne .chezmoi.os "linux") (not (and $workspace $workspace.isDir)) }}
-# Never create a Homeport workspace. Install the skill on Linux once it exists.
+{{- if not (and $workspace $workspace.isDir) }}
+# Never create a Homeport workspace. Install the skill once it exists.
 .claude-code-viewer
 {{- end }}

@@ -69,7 +69,7 @@ done < <(
 )
 
 # --- 5. Skill integrity --------------------------------------------------------
-workspace_source="home/dot_claude-code-viewer/custom-agents/workspaces/orchestrator"
+workspace_source="home/private_dot_claude-code-viewer/custom-agents/workspaces/orchestrator"
 shared_writing="home/dot_local/share/homeport-writing"
 
 for skill_md in home/dot_claude/skills/*/SKILL.md .agents/skills/*/SKILL.md "$workspace_source"/dot_agents/skills/*/SKILL.md; do

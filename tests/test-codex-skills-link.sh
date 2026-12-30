@@ -90,6 +90,7 @@ workspace="$FAKE_HOME/.claude-code-viewer/custom-agents/workspaces/orchestrator"
   fail "managed Homeport targets appeared without a workspace"
 
 mkdir -p "$workspace/.claude" "$workspace/.agents" "$FAKE_HOME/.claude/skills/my-decision-note"
+chmod 700 "$FAKE_HOME/.claude-code-viewer"
 printf 'local settings\n' >"$workspace/.claude/settings.json"
 printf 'local hooks\n' >"$workspace/.agents/hooks.json"
 printf 'local extra\n' >"$FAKE_HOME/.claude/skills/my-decision-note/local.txt"
@@ -102,19 +103,30 @@ for skill in my-bulk-read my-decision-note my-mock my-release-note my-skill-crea
 done
 
 shared_writing="$FAKE_HOME/.local/share/homeport-writing"
-if [[ "$OSTYPE" == linux* ]]; then
-  # Install the new copy before removing the old one, as in the README.
-  chezmoi_test apply --parent-dirs "$shared_writing" \
-    "$workspace/.agents/skills/my-decision-note" "$workspace/.claude/skills/my-decision-note"
-  [[ -f "$FAKE_HOME/.claude/skills/my-decision-note/SKILL.md" ]] ||
-    fail "the old skill disappeared during the workspace-only apply"
-  cmp "$workspace/.agents/skills/my-decision-note/SKILL.md" \
-    "$workspace/.claude/skills/my-decision-note/SKILL.md"
-else
-  [[ -z "$(chezmoi_test managed --include=files,symlinks | sed -n '/^\.claude-code-viewer/p')" ]] ||
-    fail "managed Homeport targets appeared on macOS"
-  chezmoi_test apply --parent-dirs "$shared_writing"
+# Install the new copy before removing the old one, as in the README.
+managed_homeport="$(chezmoi_test managed --include=files,symlinks | sed -n '/^\.claude-code-viewer/p' | sort)"
+expected_homeport="$(printf '%s\n%s\n' \
+  '.claude-code-viewer/custom-agents/workspaces/orchestrator/.agents/skills/my-decision-note/SKILL.md' \
+  '.claude-code-viewer/custom-agents/workspaces/orchestrator/.claude/skills/my-decision-note')"
+[[ "$managed_homeport" == "$expected_homeport" ]] ||
+  fail "unexpected managed Homeport targets: [${managed_homeport//$'\n'/ }]"
+
+if [[ "$OSTYPE" == darwin* ]]; then
+  managed_all="$(chezmoi_test managed --include=files,symlinks,dirs)"
+  linux_only="$(printf '%s\n' "$managed_all" |
+    grep -E '^(\.config/systemd|\.claude/scripts/ccv-statusline-proxy\.sh|\.config/ccv-preview|\.local/bin/prune-old-worktrees)(/|$)' || true)"
+  [[ -z "$linux_only" ]] ||
+    fail "Linux-only targets appeared on macOS: [${linux_only//$'\n'/ }]"
 fi
+
+chezmoi_test apply --parent-dirs "$shared_writing" \
+  "$workspace/.agents/skills/my-decision-note" "$workspace/.claude/skills/my-decision-note"
+[[ "$(ls -ld "$FAKE_HOME/.claude-code-viewer" | cut -c1-10)" == 'drwx------' ]] ||
+  fail "chezmoi apply widened permissions on .claude-code-viewer"
+[[ -f "$FAKE_HOME/.claude/skills/my-decision-note/SKILL.md" ]] ||
+  fail "the old skill disappeared during the workspace-only apply"
+cmp "$workspace/.agents/skills/my-decision-note/SKILL.md" \
+  "$workspace/.claude/skills/my-decision-note/SKILL.md"
 
 chezmoi_test apply "$FAKE_HOME/.claude/skills"
 HOME="$FAKE_HOME" "$RENDERED" >>"$TMP_DIR/rendered-output" 2>&1
@@ -137,12 +149,10 @@ for skill in my-bulk-read my-decision-note my-mock my-release-note my-skill-crea
   [[ ! -L "$FAKE_HOME/.agents/skills/$skill" ]] || fail "old global skill link remains: $skill"
 done
 
-if [[ "$OSTYPE" == linux* ]]; then
-  [[ -L "$workspace/.claude/skills/my-decision-note" ]] ||
-    fail "the Homeport workspace link did not survive migration"
-  cmp "$workspace/.agents/skills/my-decision-note/SKILL.md" \
-    "$workspace/.claude/skills/my-decision-note/SKILL.md"
-fi
+[[ -L "$workspace/.claude/skills/my-decision-note" ]] ||
+  fail "the Homeport workspace link did not survive migration"
+cmp "$workspace/.agents/skills/my-decision-note/SKILL.md" \
+  "$workspace/.claude/skills/my-decision-note/SKILL.md"
 
 for skill in my-skill-creator my-update-models; do
   cmp "$REPO_ROOT/.agents/skills/$skill/SKILL.md" "$REPO_ROOT/.claude/skills/$skill/SKILL.md"
