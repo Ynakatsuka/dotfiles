@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Run `mise run maintenance` unattended from the com.dotfiles.maintenance
+# LaunchAgent, logging when each run starts, when it ends, and its exit code.
+# A START line without an END line means the run was killed.
+
+set -euo pipefail
+
+log() {
+  printf '[%s] scheduled-maintenance %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" "$*"
+}
+
+log_end() {
+  local status=$?
+  log "END exit=$status"
+}
+
+main() {
+  log START
+  trap log_end EXIT
+
+  # Like the interactive `mise` shell function, leave tool installs to the task.
+  MISE_TASK_RUN_AUTO_INSTALL=false mise run -C / maintenance --skip-casks </dev/null
+}
+
+main "$@"

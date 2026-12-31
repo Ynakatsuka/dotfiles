@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Reload the daily maintenance job whenever its definition changes.
+#
+# launch-agent: {{ include "private_Library/private_LaunchAgents/com.dotfiles.maintenance.plist.tmpl" | sha256sum }}
+
+set -euo pipefail
+
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  exit 0
+fi
+
+readonly JOB_LABEL="com.dotfiles.maintenance"
+readonly JOB_PLIST="${HOME}/Library/LaunchAgents/${JOB_LABEL}.plist"
+readonly JOB_LOG="${HOME}/Library/Logs/maintenance.log"
+
+plutil -lint "${JOB_PLIST}" >/dev/null
+
+launch_domain="gui/$(id -u)"
+
+job_is_running() {
+  [[ "$(launchctl print "${launch_domain}/${JOB_LABEL}" 2>/dev/null)" == *"state = running"* ]]
+}
+
+reload_job() {
+  if launchctl print "${launch_domain}/${JOB_LABEL}" >/dev/null 2>&1; then
+    launchctl bootout "${launch_domain}/${JOB_LABEL}"
+  fi
+  launchctl bootstrap "${launch_domain}" "${JOB_PLIST}"
+  echo "Loaded ${JOB_LABEL}."
+}
+
+# The job itself applies the dotfiles, and booting it out here would kill that
+# run. Reload after it ends, from a separate process group because launchd kills
+# the job's own group, and off the job's pipes because mise waits for them. Ask
+# launchd for the state: macOS resets XPC_SERVICE_NAME in the job's children.
+if job_is_running; then
+  set -m
+  {
+    while job_is_running; do sleep 5; done
+    reload_job
+  } </dev/null >>"${JOB_LOG}" 2>&1 &
+  echo "${JOB_LABEL} is running; it will be reloaded when this run ends."
+  exit 0
+fi
+
+reload_job

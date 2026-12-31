@@ -3,6 +3,7 @@
 .hammerspoon
 .raycast
 Library
+.local/bin/dotfiles-scheduled-maintenance
 {{- end }}
 
 {{- if ne .chezmoi.os "linux" }}

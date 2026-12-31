@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Upgrade Homebrew packages while leaving the self-updating Chrome cask to its
-# in-app updater.
+# in-app updater. --skip-casks upgrades formulae only, for unattended runs:
+# cask upgrades can quit running apps or ask for an administrator password.
 
 set -euo pipefail
 
@@ -16,15 +17,9 @@ cleanup() {
   fi
 }
 
-main() {
+upgrade_casks() {
   CASK_LIST="$(mktemp)"
   FILTERED_CASK_LIST="$(mktemp)"
-  trap cleanup EXIT
-
-  brew update
-  # Orphaned dependencies can be disabled formulae that make the upgrade fail.
-  brew autoremove
-  brew upgrade --formula
 
   brew outdated --cask --quiet >"$CASK_LIST"
   awk '
@@ -44,6 +39,25 @@ main() {
     xargs brew upgrade --cask <"$FILTERED_CASK_LIST"
   else
     echo "[INFO] No outdated Homebrew casks to upgrade"
+  fi
+}
+
+main() {
+  if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != "--skip-casks" ]; }; then
+    echo "[ERROR] dotfiles-brew-upgrade accepts only --skip-casks" >&2
+    return 2
+  fi
+  trap cleanup EXIT
+
+  brew update
+  # Orphaned dependencies can be disabled formulae that make the upgrade fail.
+  brew autoremove
+  brew upgrade --formula
+
+  if [ "${1:-}" = "--skip-casks" ]; then
+    echo "[INFO] Skipping Homebrew cask upgrades (--skip-casks)"
+  else
+    upgrade_casks
   fi
 
   brew cleanup -s

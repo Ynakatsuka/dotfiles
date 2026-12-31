@@ -68,6 +68,15 @@ repository. In an interactive zsh, a successful run then restarts the shell. Man
 changes and files listed in `home/.chezmoiremove` are overwritten or removed
 during apply; unmanaged files are outside this cleanup.
 
+`mise run maintenance --skip-casks` leaves Homebrew casks alone, because their
+upgrades can quit running apps or ask for an administrator password. On macOS,
+the `com.dotfiles.maintenance` LaunchAgent runs it every day at 03:30, or once
+after waking if the Mac was asleep, so casks are upgraded only by a manual
+`mise run maintenance`. The first failing step stops the run. Each run appends
+a `START` line, the output, and an `END exit=<code>` line to
+`~/Library/Logs/maintenance.log`; a `START` without an `END` means the run was
+killed.
+
 ### Tests
 
 Run every repository test from one command, or list and select cases by name:

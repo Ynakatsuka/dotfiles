@@ -51,4 +51,22 @@ assert_called "upgrade --cask docker-desktop"
 assert_not_called "upgrade --cask google-chrome"
 assert_not_called "upgrade --cask google-chrome docker-desktop"
 
+# --skip-casks still upgrades formulae and never touches a cask.
+: >"$BREW_TEST_CALLS"
+bash "$SCRIPT" --skip-casks
+
+assert_called "upgrade --formula"
+if grep -Fq -- '--cask' "$BREW_TEST_CALLS"; then
+  echo "FAIL: --skip-casks still ran a cask command" >&2
+  exit 1
+fi
+
+# A mistyped option must not fall back to upgrading casks.
+: >"$BREW_TEST_CALLS"
+if bash "$SCRIPT" --skip-cask 2>/dev/null; then
+  echo "FAIL: an unknown option was accepted" >&2
+  exit 1
+fi
+[ ! -s "$BREW_TEST_CALLS" ]
+
 echo "test-dotfiles-brew-upgrade: OK"
