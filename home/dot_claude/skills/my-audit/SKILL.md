@@ -59,8 +59,9 @@ If `get_report_guide` is available and the audit found something, follow `my-rep
   opening chapter. If every item was fixed, list the fixed items there and mark them 修正済み.
   State an open decision as a finding with its recommendation and risk, not as a question.
 - Give the other sections as chapters: counts by area and category, fixes with locations and check
-  results (omit when nothing was fixed), and coverage limits. As what got worse, report checks that
-  fail or got slower and values below an earlier record; if there are none, say what was checked.
+  results (omit when nothing was fixed), and the baseline checks with coverage limits. As what got
+  worse, report checks that fail or got slower and values below an earlier record; if there are
+  none, say what was checked.
 - Save it as `.ccv/artifacts/audit-<repo>-<YYYYMMDD>.json` unless the selected mode names another
   file. Register it as `<repo or audited part> 監査 YYYY-MM-DD` and reply with the counts, the items
   that need attention, and the link in about three lines.
