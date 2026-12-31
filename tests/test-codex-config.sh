@@ -99,6 +99,7 @@ missing_json="$(parse_toml "$TMP_DIR/missing.toml")"
 assert_jq "missing config defaults" \
   '.model == "gpt-6.2-sol"
     and .model_reasoning_effort == "high"
+    and .model_auto_compact_token_limit == 200000
     and .web_search == "live"
     and .agents.default_subagent_model == "gpt-6.2-sol"
     and .agents.default_subagent_reasoning_effort == "high"
