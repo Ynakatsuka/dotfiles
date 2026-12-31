@@ -5,9 +5,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../lib/common.sh
 . "${SCRIPT_DIR}/../lib/common.sh"
 
-log "Installing Xcode Command Line Tools (if needed)"
-xcode-select --install || true
-
 # Install Rosetta 2 on Apple Silicon Macs (required for some Intel-based applications)
 if [ "$(uname -m)" = "arm64" ]; then
   if ! /usr/bin/pgrep -q oahd; then

@@ -28,10 +28,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y age jq ripgrep shellcheck zsh
-          mkdir -p "$HOME/.local/bin"
-          curl -fsLS https://get.chezmoi.io -o "$RUNNER_TEMP/chezmoi-install.sh"
-          sh "$RUNNER_TEMP/chezmoi-install.sh" -b "$HOME/.local/bin"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - &install-chezmoi
+        name: Install chezmoi from the managed mise config
+        env:
+          MISE_GLOBAL_CONFIG_FILE: ${{ github.workspace }}/home/private_dot_config/mise/config.toml
+        run: |
+          cd /
+          mise install chezmoi
+          mise bin-paths chezmoi >> "$GITHUB_PATH"
       - name: Detect stale repo content
         run: bash scripts/check-stale.sh
       - name: Run repository tests
@@ -53,7 +57,8 @@ jobs:
           install: false
       - name: Install test tools
         run: |
-          brew install age chezmoi jq ripgrep shellcheck
+          brew install age jq ripgrep shellcheck
+      - *install-chezmoi
       - name: Pin macOS /bin/bash 3.2 on PATH
         run: |
           mkdir -p "$RUNNER_TEMP/bash32"

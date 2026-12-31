@@ -34,14 +34,13 @@ make -C bootstrap verify
 
 On macOS, `verify` checks the full declared state. Run it after the `full` plan; the `standard` plan intentionally leaves system defaults unapplied.
 
-### Quick Setup (No Git Clone Required)
+### Quick Setup
 
-Set up user-local environment with a single command. Requires `curl`, `git`, and `make`.
+Set up a user-local environment on Linux. Requires `curl`, `git`, and `make`.
 
 ```bash
 DOTFILES_SOURCE="$HOME/ghq/github.com/Ynakatsuka/dotfiles" && \
-sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" && \
-  "$HOME/.local/bin/chezmoi" -S "$DOTFILES_SOURCE" init --apply Ynakatsuka/dotfiles && \
+  git clone https://github.com/Ynakatsuka/dotfiles.git "$DOTFILES_SOURCE" && \
   make -C "$DOTFILES_SOURCE/bootstrap" standard
 ```
 
@@ -68,19 +67,51 @@ If the machine does not have Git yet, use one of these minimal flows to obtain t
 ### What It Does
 
 - macOS
+  - Installs Homebrew and mise, then the Xcode Command Line Tools when they are missing
   - Installs Homebrew apps from `macos/Brewfile` (Colima + Docker CLI, Claude, ChatGPT, Slack, etc.)
   - Applies system, pointer, trackpad, and Hot Corner settings declared in `home/private_dot_config/mise/config.toml`
   - Sets up dotfiles (prezto/tpm/chezmoi), runs `mise install`, installs gh-dash, then cleanup
 
 - Ubuntu 22.04 (full)
-  - Validates OS version, installs base packages
+  - Validates OS version, installs mise and the base packages
   - Installs 1Password (amd64), Docker + CLIs, cleans up
-  - Uses the official 1Password `.deb`, which configures its signing key and APT repository for updates
   - Detects NVIDIA GPU and offers driver/CUDA install with confirmation
 
 - Ubuntu (standard, no sudo)
   - Skips base packages and system-level setup
   - Installs user-local CLIs (mise, Claude Code, Antigravity CLI, etc.), sets up dotfiles (prezto, tpm, chezmoi), then runs `mise install` for uv, gh, gcloud, direnv, and the rest
+
+### What mise manages
+
+Every plan needs mise 2026.11.16 or later. The bootstrap offers to install mise when it is missing, stops when you decline, and asks you to update an older version.
+
+| Declared in | Content | Applied by |
+|---|---|---|
+| `home/private_dot_config/mise/config.toml` | chezmoi and other tools, prezto, tpm, login shell, macOS defaults, Command Line Tools | Bootstrap. chezmoi and jq come before the first `chezmoi apply` |
+| `bootstrap/linux/packages/*.toml` | Ubuntu packages and their APT sources, one file per choice | Bootstrap only, for the plan or `--with-*` options you select |
+
+The files in `bootstrap/linux/packages/` are not deployed to `~/.config/mise`, so `mise install`, `mise run maintenance`, and `mise run update-dotfiles` never change APT packages. Those commands do not change the login shell either. To see what is missing from one set without changing anything:
+
+```bash
+(cd / && MISE_GLOBAL_CONFIG_FILE="$HOME/ghq/github.com/Ynakatsuka/dotfiles/bootstrap/linux/packages/docker.toml" \
+  mise bootstrap packages status)
+```
+
+`make -C bootstrap verify` covers the first file only: it also fails when prezto, tpm, the login shell, or the Command Line Tools differ from the declaration.
+
+### Existing machines
+
+**chezmoi**: the bootstrap always uses the chezmoi installed by mise. In zsh, the mise shims also come before `~/.local/bin`. On an existing machine, the next `mise run update-dotfiles` or `mise run maintenance` installs the mise version. Then remove the old one:
+
+```bash
+mise which chezmoi            # must print a path under ~/.local/share/mise/installs
+rm ~/.local/bin/chezmoi       # Linux, when it came from the official installer
+brew uninstall chezmoi        # macOS; a login shell finds the Homebrew one first until then
+```
+
+**APT sources**: `apt-get update` fails when two files register one repository with different keys. When Docker, Tailscale, or NVIDIA Container Toolkit is already registered, for example in `docker.list`, the bootstrap renames that file to `docker.list.disabled`, which APT ignores, and writes `mise-docker.sources`. If the installation fails before the new file exists, the old name is restored. A file that also registers other repositories stops the bootstrap; remove the duplicate entry by hand. Nothing changes until you run the bootstrap with that option again, so an existing machine can stay as it is.
+
+After `sudo apt-get update` succeeds, the `.disabled` files and the keys only they refer to can be deleted. To go back, delete `mise-<name>.sources` and remove the `.disabled` suffix.
 
 ### Dotfiles remote
 
@@ -93,7 +124,8 @@ On Linux, the `standard` plan applies the dotfiles before mise installs age, so 
 ### Customize
 
 - macOS apps: edit `bootstrap/macos/Brewfile`
-- Ubuntu system apps: edit `bootstrap/linux/modules/` and `bootstrap/linux/main.sh`
+- Ubuntu packages and APT sources: edit `bootstrap/linux/packages/`
+- Other Ubuntu system setup: edit `bootstrap/linux/modules/` and `bootstrap/linux/main.sh`
 - macOS defaults: edit `home/private_dot_config/mise/config.toml`
 
 ### Manual Steps
@@ -106,7 +138,7 @@ On Linux, the `standard` plan applies the dotfiles before mise installs age, so 
 
 - macOS (Homebrew-based)
 - Ubuntu 22.04 LTS (full setup)
-- Ubuntu (any version, user-only mode)
+- Ubuntu (any version, user-only mode; the optional Tailscale install needs 22.04 or later)
 
 ## Troubleshooting
 
@@ -126,7 +158,7 @@ bash bootstrap/linux/modules/15_1password.sh
 
 The orchestrator also accepts `--with-1password` alongside other system modules. After installation, update it with `sudo apt-get update && sudo apt-get install --only-upgrade 1password`.
 
-Installation follows the [official 1Password Linux instructions](https://support.1password.com/install-linux/#debian-or-ubuntu). Open the app and sign in manually after installation.
+mise registers the APT source only for the first installation. The package then writes its own `1password.sources`, so the module deletes `mise-1password.sources` to avoid a duplicate. Installation follows the [official 1Password Linux instructions](https://support.1password.com/install-linux/#debian-or-ubuntu). Open the app and sign in manually after installation.
 
 ### 1Password CLI and developer tools
 
@@ -190,7 +222,7 @@ bash bootstrap/age-key.sh backup
 
 It verifies that the local identity decrypts the repository's encrypted SSH configuration, saves it when no document exists, then downloads and compares the backup. A conflicting or ambiguous document fails without overwriting it.
 
-On a new machine, install and sign in to the 1Password desktop app and enable CLI integration. From the checkout, install the required tools (including Python for exclusive key-file creation) from the managed mise configuration and restore the key before running `chezmoi init` or `chezmoi apply`:
+On a new machine, install and sign in to the 1Password desktop app and enable CLI integration. From the checkout, install the required tools (including Python for exclusive key-file creation) from the managed mise configuration and restore the key before running the bootstrap or `chezmoi apply`:
 
 ```bash
 mise -C home/private_dot_config/mise install op age jq python

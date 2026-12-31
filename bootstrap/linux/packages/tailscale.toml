@@ -1,0 +1,9 @@
+# https://pkgs.tailscale.com/stable/#ubuntu-jammy
+# The key is the same for every Ubuntu release.
+[bootstrap.apt.sources.tailscale]
+uris = "https://pkgs.tailscale.com/stable/ubuntu"
+key = "https://pkgs.tailscale.com/stable/ubuntu/jammy.noarmor.gpg"
+fingerprint = "2596 A99E AAB3 3821 893C 0A79 458C A832 957F 5868"
+
+[bootstrap.packages]
+"apt:tailscale" = "latest"

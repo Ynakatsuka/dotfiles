@@ -5,6 +5,8 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 ROOT_DIR=$(cd -- "${SCRIPT_DIR}/../../.." &>/dev/null && pwd)
 # shellcheck source=../../lib/common.sh
 . "${ROOT_DIR}/bootstrap/lib/common.sh"
+# shellcheck source=../../lib/apt.sh
+. "${ROOT_DIR}/bootstrap/lib/apt.sh"
 
 XDG_ENGLISH_DIRS=0
 
@@ -26,7 +28,7 @@ require_cmd apt-get
 log "Updating apt and installing base packages"
 run sudo apt-get update -y
 run sudo apt-get upgrade -y
-run sudo apt-get install -y openssh-server curl wget git vim htop zsh tmux ca-certificates gnupg
+apply_apt_packages base
 
 log "Checking sshd status"
 if command -v systemctl >/dev/null 2>&1; then

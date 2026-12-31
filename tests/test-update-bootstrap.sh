@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Exercise update task ordering and bootstrap installer commands without changes to the host.
+# Exercise update task ordering without changes to the host.
 set -euo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG="$ROOT_DIR/home/private_dot_config/mise/config.toml"
-COMMON="$ROOT_DIR/bootstrap/lib/common.sh"
 MISE_BIN="$(command -v mise)"
 TEST_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_DIR"' EXIT
@@ -162,9 +161,5 @@ run_maintenance
 assert_calls $'pull\napply-force\nverify\nupdated-config\nmise-up\nsync-base-branches'
 grep -Fq 'brew not found, skipping Homebrew updates' "$TEST_DIR/output"
 grep -Fq 'claude not found, skipping Claude Code update' "$TEST_DIR/output"
-
-installer_output="$(bash -c '. "$1"; enable_dry_run; install_chezmoi_official -c; install_chezmoi_official -lc' _ "$COMMON")"
-[[ "$installer_output" == *'[DRY-RUN] bash -c sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"'* ]]
-[[ "$installer_output" == *'[DRY-RUN] bash -lc sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"'* ]]
 
 echo 'test-update-bootstrap: OK'

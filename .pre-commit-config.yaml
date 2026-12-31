@@ -46,7 +46,7 @@ repos:
               .*\.tmpl|
               .*/executable_.*|
               .*/hitl-loop\.template\.sh|
-              bootstrap/lib/common\.sh
+              bootstrap/lib/(apt|common)\.sh
           )$
       - id: check-yaml
         exclude: \.tmpl$

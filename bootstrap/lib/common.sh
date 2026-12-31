@@ -10,6 +10,11 @@ _COMMON_SH_LOADED=1
 
 DRY_RUN=0
 
+# The oldest mise that supports every [bootstrap] section used by this repository.
+MISE_MIN_VERSION=2026.11.16
+BOOTSTRAP_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." &>/dev/null && pwd)
+MISE_CONFIG="$(dirname -- "$BOOTSTRAP_DIR")/home/private_dot_config/mise/config.toml"
+
 log() { printf '[INFO] %s\n' "$*"; }
 warn() { printf '[WARN] %s\n' "$*" >&2; }
 
@@ -121,9 +126,110 @@ resolve_mise() {
   fi
 }
 
-# Keep the caller's shell mode: macOS standalone uses -c, Linux uses -lc.
-install_chezmoi_official() {
-  run bash "$1" 'sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"'
+# Install mise when missing and refuse one that is too old for the managed config.
+ensure_mise() {
+  local mise_cmd version
+  if ! resolve_mise >/dev/null; then
+    require_cmd curl
+    if ! confirm "Install mise (via official installer)? The bootstrap cannot continue without it."; then
+      echo "[ERROR] mise is required." >&2
+      exit 1
+    fi
+    run bash -lc '_s=$(mktemp) && curl --fail -sS https://mise.run -o "$_s" && sh "$_s" && rm -f "$_s"'
+    if [ "$DRY_RUN" -eq 1 ]; then return 0; fi
+  fi
+
+  if ! mise_cmd="$(resolve_mise)"; then
+    echo "[ERROR] mise was installed but not found on PATH or in ~/.local/bin." >&2
+    exit 1
+  fi
+  version="$("$mise_cmd" --version | awk '{ print $1 }')"
+  if ! printf '%s\n' "$MISE_MIN_VERSION" "$version" | sort -V -C; then
+    echo "[ERROR] mise $MISE_MIN_VERSION or later is required (found: $version). Run 'mise self-update' or 'brew upgrade mise'." >&2
+    exit 1
+  fi
+}
+
+# Usage: mise_with_config <config file> <mise arguments...>
+# Load only the given file, so the result does not depend on whether chezmoi has
+# deployed the mise config yet. mise reads settings before it applies -C, so run it
+# from / to leave out ~/.config/mise and project configs.
+mise_with_config() {
+  local config="$1" mise_cmd
+  shift
+  # Only a dry run gets here without mise, and it prints the command.
+  mise_cmd="$(resolve_mise)" || mise_cmd=mise
+  (cd / && run env MISE_GLOBAL_CONFIG_FILE="$config" MISE_YES=1 "$mise_cmd" "$@")
+}
+
+# Read-only variant that also runs during a dry run. Fails when mise is missing.
+query_mise_with_config() {
+  resolve_mise >/dev/null || return 1
+  DRY_RUN=0 mise_with_config "$@"
+}
+
+# Usage: apply_mise_bootstrap <config file> <part arguments...>
+# A dry run lists what mise itself would change when mise is available.
+apply_mise_bootstrap() {
+  local config="$1"
+  shift
+  if [ "$DRY_RUN" -eq 1 ] && resolve_mise >/dev/null; then
+    DRY_RUN=0 mise_with_config "$config" bootstrap "$@" --dry-run
+  else
+    mise_with_config "$config" bootstrap "$@"
+  fi
+}
+
+managed_tool_installed() {
+  query_mise_with_config "$MISE_CONFIG" where "$1" &>/dev/null
+}
+
+# Install one tool at the version in the managed mise config.
+install_managed_tool() {
+  if managed_tool_installed "$1"; then
+    log "$1 already installed via mise, skipping"
+  else
+    mise_with_config "$MISE_CONFIG" install "$1"
+  fi
+}
+
+# Install what the first apply needs before `mise install` runs: the dotfiles
+# templates and modify scripts call jq.
+install_managed_chezmoi() {
+  install_managed_tool chezmoi
+  install_managed_tool jq
+}
+
+# Run the chezmoi installed by mise, with the jq from mise on PATH.
+run_managed_chezmoi() {
+  local tool_paths=""
+  if [ "$DRY_RUN" -eq 0 ]; then
+    tool_paths="$(query_mise_with_config "$MISE_CONFIG" bin-paths chezmoi jq | paste -sd: -)"
+  fi
+  PATH="${tool_paths:+$tool_paths:}$PATH" run chezmoi "$@"
+}
+
+# Clone the repositories in [bootstrap.repos] (prezto and tpm).
+clone_managed_repos() {
+  if query_mise_with_config "$MISE_CONFIG" bootstrap repos status --missing &>/dev/null; then
+    log "prezto and tpm already installed, skipping"
+  elif confirm "Clone prezto and tmux plugin manager (tpm)?"; then
+    # An existing checkout with local edits stays as it is.
+    apply_mise_bootstrap "$MISE_CONFIG" repos apply --skip-dirty
+  else
+    warn "Skipped cloning prezto and tpm"
+  fi
+}
+
+# Apply [bootstrap.user].
+set_login_shell() {
+  if query_mise_with_config "$MISE_CONFIG" bootstrap user status --missing &>/dev/null; then
+    log "Login shell already zsh, skipping"
+  elif confirm "Change login shell to zsh?"; then
+    apply_mise_bootstrap "$MISE_CONFIG" user apply || warn "Changing the login shell failed (try manually: chsh -s \"\$(command -v zsh)\")"
+  else
+    log "Keeping current login shell"
+  fi
 }
 
 # gh is mise-managed, so call this after run_mise_install.

@@ -37,12 +37,11 @@ make -C bootstrap verify    # Verify chezmoi and mise bootstrap convergence
 
 ### One-Liner Install
 
-No Git clone required. Fastest path for a user-local Linux setup:
+Fastest path for a user-local Linux setup. Requires `curl`, `git`, and `make`:
 
 ```bash
 DOTFILES_SOURCE="$HOME/ghq/github.com/Ynakatsuka/dotfiles" && \
-sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" && \
-  "$HOME/.local/bin/chezmoi" -S "$DOTFILES_SOURCE" init --apply Ynakatsuka/dotfiles && \
+  git clone https://github.com/Ynakatsuka/dotfiles.git "$DOTFILES_SOURCE" && \
   make -C "$DOTFILES_SOURCE/bootstrap" standard
 ```
 
@@ -449,17 +448,16 @@ With 1Password, restore the identity from a repository checkout before initializ
 
 ```bash
 bash bootstrap/age-key.sh restore
-chezmoi -S "$HOME/ghq/github.com/Ynakatsuka/dotfiles" init https://github.com/Ynakatsuka/dotfiles.git
-chezmoi apply -v
+make -C bootstrap minimal
 ```
 
 This requires `op`, `age`, `jq`, and `python3`, plus a signed-in 1Password account. See the [bootstrap recovery instructions](bootstrap/README.md#age-key-backup-and-restoration) to install the tools before chezmoi is initialized. Restoration validates the downloaded key before installing it with mode `600`, and refuses to overwrite an existing file or symlink at `~/.config/chezmoi/key.txt`.
 
-To initialize with the repository key's passphrase:
+To initialize with the repository key's passphrase, install `age` first and answer the prompt during the apply:
 
 ```bash
-chezmoi -S "$HOME/ghq/github.com/Ynakatsuka/dotfiles" init https://github.com/Ynakatsuka/dotfiles.git
-chezmoi apply -v
+mise -C home/private_dot_config/mise install age
+make -C bootstrap minimal
 ```
 
 You will be asked for the passphrase once to decrypt the repository key.

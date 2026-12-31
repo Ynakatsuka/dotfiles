@@ -5,6 +5,8 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 ROOT_DIR=$(cd -- "${SCRIPT_DIR}/../../.." &>/dev/null && pwd)
 # shellcheck source=../../lib/common.sh
 . "${ROOT_DIR}/bootstrap/lib/common.sh"
+# shellcheck source=../../lib/apt.sh
+. "${ROOT_DIR}/bootstrap/lib/apt.sh"
 
 parse_dry_run_args "$@"
 
@@ -19,29 +21,17 @@ fi
 
 if dpkg-query -W -f='${Status}' 1password 2>/dev/null | grep -Fxq 'install ok installed'; then
   log "1Password already installed; use APT to update it"
-  exit 0
-fi
-
-require_cmd curl
-require_cmd apt-get
-require_cmd sudo
-
-if [ "$DRY_RUN" -eq 1 ]; then
-  PACKAGE_DIR=/tmp/1password-bootstrap.XXXXXX
 else
-  PACKAGE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/1password-bootstrap.XXXXXX")
-  trap 'rm -rf "$PACKAGE_DIR"' EXIT
+  log "Installing 1Password"
+  ensure_mise
+  apply_apt_packages 1password
 fi
-PACKAGE_FILE="$PACKAGE_DIR/1password.deb"
 
-# The official .deb configures the signing key and APT repository for updates.
-# https://support.1password.com/install-linux/#debian-or-ubuntu
-log "Installing 1Password from its official Debian package"
-run curl -fsSL https://downloads.1password.com/linux/debian/amd64/stable/1password-latest.deb -o "$PACKAGE_FILE"
-# Let APT's unprivileged _apt user read the local package.
-run chmod 755 "$PACKAGE_DIR"
-run chmod 644 "$PACKAGE_FILE"
-run sudo apt-get update
-run sudo apt-get install -y "$PACKAGE_FILE"
+# The package registers its own source on every install and upgrade. Two sources
+# for one repository break apt-get update, so keep only that one.
+MISE_SOURCE="$APT_DIR/sources.list.d/mise-1password.sources"
+if [ -e "$MISE_SOURCE" ]; then
+  run sudo rm -f "$MISE_SOURCE"
+fi
 
 log "1Password module completed"

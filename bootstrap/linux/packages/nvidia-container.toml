@@ -1,0 +1,9 @@
+# https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html
+[bootstrap.apt.sources.nvidia-container]
+uris = "https://nvidia.github.io/libnvidia-container/stable/deb/$(ARCH)"
+suites = "/"
+key = "https://nvidia.github.io/libnvidia-container/gpgkey"
+fingerprint = "C95B 321B 61E8 8C18 09C4 F759 DDCA E044 F796 ECB0"
+
+[bootstrap.packages]
+"apt:nvidia-container-toolkit" = "latest"
