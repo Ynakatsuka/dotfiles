@@ -724,6 +724,12 @@ FREEFORM_CSS = """\
   .halo { paint-order: stroke; stroke: var(--surface); stroke-width: 8px; stroke-linejoin: round; }
 """
 
+# A drawing is static and self-contained: no scripts run and nothing is fetched.
+FREEFORM_META = (
+    '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" '
+    "content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:\">"
+)
+
 # The arrowhead takes the color of the line it ends.
 ARROW_DEFS = (
     '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>'
@@ -1295,15 +1301,17 @@ def render_diagram_html(data: Any) -> tuple[str, int]:
 
 
 SVG_PROLOG_RE = re.compile(r"\A(?:\s+|<\?xml.*?\?>|<!--.*?-->|<!doctype\s+svg[^>]*>)+", re.IGNORECASE | re.DOTALL)
+SVG_TRAILER_RE = re.compile(r"(?:\s|<!--(?:(?!-->).)*-->)+\Z", re.DOTALL)
 FULL_DOCUMENT_RE = re.compile(r"\A(?:\s+|<!--.*?-->)*<(?:!doctype\s+html|html|head|body)\b", re.IGNORECASE | re.DOTALL)
+DOCTYPE_RE = re.compile(r"\A(?:\s+|<!--.*?-->)*<!doctype[^>]*>", re.IGNORECASE | re.DOTALL)
 DIAGRAM_ID_RE = re.compile(r"""<[a-z][^>]*\sid\s*=\s*(?:"diagram"|'diagram'|diagram[\s>])""", re.IGNORECASE)
 
 
 def prepare_freeform_html(source: str, width: int) -> str:
     """Return a full HTML document for a free-form drawing.
 
-    Full documents stay untouched. An SVG file fills the frame edge to edge; an HTML fragment
-    sits in the padded frame. Both get the shared style.
+    A full document keeps its own style. An SVG file fills the frame edge to edge; an HTML
+    fragment sits in the padded frame. Both get the shared style.
     """
     source = source.removeprefix("\ufeff")
     if not source.strip():
@@ -1313,10 +1321,13 @@ def prepare_freeform_html(source: str, width: int) -> str:
     except UnicodeEncodeError as exc:
         raise ValidationError(f"input contains invalid Unicode character: {exc}") from exc
     if FULL_DOCUMENT_RE.match(source):
-        return source
+        # The parser moves these tags into the document's own <head>.
+        doctype = DOCTYPE_RE.match(source)
+        start = doctype.end() if doctype else 0
+        return f"{source[:start]}{FREEFORM_META}{source[start:]}"
 
     css = (BASE_CSS + "\n" + FREEFORM_CSS).replace("__WIDTH__", str(width))
-    svg = SVG_PROLOG_RE.sub("", source).strip()
+    svg = SVG_TRAILER_RE.sub("", SVG_PROLOG_RE.sub("", source))
     if re.match(r"<svg\b", svg, re.IGNORECASE) and svg.lower().endswith("</svg>"):
         body = f'<section id="diagram" class="svg-only">\n{svg}\n</section>'
     elif DIAGRAM_ID_RE.search(source):
@@ -1326,7 +1337,7 @@ def prepare_freeform_html(source: str, width: int) -> str:
     return (
         "<!doctype html>\n"
         '<html lang="ja">\n'
-        f'<head>\n<meta charset="utf-8">\n<style>\n{css}</style>\n</head>\n'
+        f"<head>\n{FREEFORM_META}\n<style>\n{css}</style>\n</head>\n"
         f"<body>\n{ARROW_DEFS}\n{body}\n</body>\n"
         "</html>\n"
     )
@@ -1395,7 +1406,7 @@ def _close_cmd(cmd: list[str]) -> None:
         pass
 
 
-READABILITY_JS = """(() => {
+READABILITY_JS = """(async () => {
   const FRAME = __WIDTH__, MIN = __MIN_FONT__;
   const fail = (error) => JSON.stringify({ ok: false, error });
   let root = document.getElementById('diagram');
@@ -1405,6 +1416,7 @@ READABILITY_JS = """(() => {
       return fail(`add id="diagram" to the element to capture (body shows ${shown.length} elements)`);
     root = shown[0];
   }
+  for (const el of document.querySelectorAll('[data-diagram-root]')) el.removeAttribute('data-diagram-root');
   root.setAttribute('data-diagram-root', '');
   const frame = root.getBoundingClientRect();
   const round = (n) => Math.round(n * 100) / 100;
@@ -1425,7 +1437,8 @@ READABILITY_JS = """(() => {
         scale *= Math.min(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
       }
       if (style.scale && style.scale !== 'none')
-        scale *= Math.min(...style.scale.split(' ').map((n) => Math.abs(parseFloat(n))));
+        scale *= Math.min(...style.scale.split(' ').slice(0, 2)
+          .map((n) => Math.abs(parseFloat(n)) / (n.endsWith('%') ? 100 : 1)));
       scale *= parseFloat(style.zoom) || 1;
     }
     return scale;
@@ -1445,28 +1458,53 @@ READABILITY_JS = """(() => {
   let minFont = Infinity;
   const smallText = [];
   const cutText = [];
+  const visible = (el) => {
+    // An element with `display: contents` has no box of its own, but its text shows.
+    while (getComputedStyle(el).display === 'contents') el = el.parentElement;
+    return el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  };
+  const measure = (el, fontSize, tag, text) => {
+    const px = parseFloat(fontSize) * textScale(el);
+    minFont = Math.min(minFont, px);
+    if (px < MIN - 0.01) smallText.push({ tag, px: round(px), text });
+  };
   const range = document.createRange();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const el = node.parentElement;
-    if (!node.nodeValue.trim() || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    if (!node.nodeValue.trim() || !visible(el)) continue;
     range.selectNodeContents(node);
     const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
     if (rects.length === 0) continue;
     const text = node.nodeValue.trim().slice(0, 40);
-    const px = parseFloat(getComputedStyle(el).fontSize) * textScale(el);
-    minFont = Math.min(minFont, px);
-    if (px < MIN - 0.01) smallText.push({ tag: el.tagName, px: round(px), text });
+    measure(el, getComputedStyle(el).fontSize, el.tagName, text);
     if (!rects.every((r) => clipBoxes(el).every((box) => holds(box, r)))) cutText.push(text);
   }
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    for (const pseudo of ['::before', '::after']) {
+      const style = getComputedStyle(el, pseudo);
+      const text = style.content.match(/"(.*)"/)?.[1].trim();
+      if (text && style.display !== 'none' && visible(el))
+        measure(el, style.fontSize, el.tagName + pseudo, text.slice(0, 40));
+    }
+  }
 
-  // A drawing must carry its own images: the captured copy has no relative files next to it.
-  const missingImages = [
-    ...[...root.querySelectorAll('img')].filter((img) => !(img.complete && img.naturalWidth > 0))
-      .map((img) => img.getAttribute('src') ?? ''),
-    ...[...root.querySelectorAll('svg image')].map((img) => img.href.baseVal)
-      .filter((href) => !href.startsWith('data:')),
-  ].map((src) => src.slice(0, 80));
+  const cutShapes = [...root.querySelectorAll('path, rect, circle, ellipse, line, polyline, polygon, image')]
+    .filter((el) => !el.closest('defs, marker, clipPath, mask, pattern, symbol') && visible(el))
+    .filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.left < frame.left - 1 || r.right > frame.right + 1
+        || r.top < frame.top - 1 || r.bottom > frame.bottom + 1;
+    })
+    .map((el) => el.outerHTML.slice(0, 80));
+
+  const missingImages = [];
+  for (const el of root.querySelectorAll('img, image')) {
+    const src = el instanceof SVGElement ? el.href.baseVal : el.getAttribute('src') ?? '';
+    const image = new Image();
+    image.src = src;
+    await image.decode().catch(() => missingImages.push(src.slice(0, 80)));
+  }
 
   const width = round(frame.width);
   const overflow = root.scrollWidth > Math.ceil(root.clientWidth || frame.width) + 1;
@@ -1476,6 +1514,7 @@ READABILITY_JS = """(() => {
   if (minFont === Infinity) problems.push('no visible text');
   if (smallText.length) problems.push(`text renders below ${MIN}px`);
   if (cutText.length) problems.push('text is cut off at the frame or a clipping box');
+  if (cutShapes.length) problems.push('shapes run outside the frame');
   if (missingImages.length) problems.push('images did not load; embed them as data: URIs');
   return JSON.stringify({
     ok: problems.length === 0,
@@ -1484,7 +1523,8 @@ READABILITY_JS = """(() => {
     overflow,
     minFont: minFont === Infinity ? null : round(minFont),
     ...(problems.length && {
-      problems, smallText: smallText.slice(0, 5), cutText: cutText.slice(0, 5), missingImages
+      problems, smallText: smallText.slice(0, 5), cutText: cutText.slice(0, 5),
+      cutShapes: cutShapes.slice(0, 5), missingImages
     })
   });
 })()"""

@@ -76,19 +76,20 @@ Input is a file or `-` for stdin:
 |---|---|
 | HTML fragment (usual) | White padded frame, palette, fonts, `h1` and `p` styles, classes, arrowhead |
 | One `<svg>`, or an `.svg` file | The same, but the SVG fills the frame edge to edge |
-| Full HTML document | Nothing. Give the element to capture `id="diagram"` and its width |
+| Full HTML document | No style. Give the element to capture `id="diagram"` and its width |
 
-`--width 600..700` sets the frame (default 640). Images must be embedded as `data:` URIs.
+`--width 600..700` sets the frame (default 640). A drawing is static: scripts do not run, nothing
+is fetched, and images must be embedded as `data:` URIs.
 
 The script saves a PNG only when all of these hold in the browser; otherwise it exits 1 and names
-the text or image at fault: every visible text is at least 18px **as rendered** (`<text>` and
+what is at fault: every visible text is at least 18px **as rendered** (`<text>` and
 `<tspan>` after `viewBox` and `transform` scaling included), the frame has the requested width,
-nothing overflows it sideways, and no text is cut off. Fix the drawing; never work around the
+nothing overflows it sideways, no text or shape runs out of it, and every image loads. Fix the drawing; never work around the
 check.
 
 ## 3. Look at it
 
-The script cannot see overlap or meaning. Open the PNG with your image-reading tool and check:
+The script cannot see overlap, a `clip-path` or mask that hides a label, or meaning. Open the PNG with your image-reading tool and check:
 
 - No text touches a line, a box edge, or other text.
 - Every arrow starts and ends where it should, and its direction matches the facts.

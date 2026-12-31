@@ -326,13 +326,22 @@ class FreeformInputTests(unittest.TestCase):
         for doc in (plain, own):
             self.assertIn('<marker id="arrow"', doc)
 
-    def test_full_document_is_left_as_it_is(self) -> None:
-        for source in (
-            "<!doctype html><title>t</title><main>図</main>",
-            "<!-- 図 -->\n<html><body><main>図</main></body></html>",
+    def test_svg_file_may_end_with_a_comment(self) -> None:
+        svg = "<svg><!-- a --><g></g></svg>"
+        self.assertEqual(
+            render_diagram.prepare_freeform_html(f"{svg}\n<!-- b -->\n", 640),
+            render_diagram.prepare_freeform_html(svg, 640),
+        )
+
+    def test_full_document_keeps_its_own_style(self) -> None:
+        meta = render_diagram.FREEFORM_META
+        for before, after in (
+            ("<!-- 図 -->\n<!doctype html>", "<title>t</title><main>図</main>"),
+            ("", "<!-- 図 -->\n<html><body><main>図</main></body></html>"),
         ):
-            with self.subTest(source=source):
-                self.assertEqual(render_diagram.prepare_freeform_html(source, 640), source)
+            with self.subTest(source=before + after):
+                doc = render_diagram.prepare_freeform_html(before + after, 640)
+                self.assertEqual(doc, before + meta + after)
 
     def test_cli_rejects_bad_arguments_before_opening_a_browser(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -434,6 +443,41 @@ class FreeformBrowserTests(unittest.TestCase):
         self.assert_refused(
             '<div style="width:900px;height:120px">広すぎる図</div>', "overflows the frame"
         )
+        self.assert_refused(
+            '<svg viewBox="0 0 640 100"><path d="M-40 60H90" stroke="red"/>'
+            '<text x="20" y="40">図</text><image href="data:image/png;base64,AAAA"/></svg>',
+            "shapes run outside the frame",
+            "images did not load",
+        )
+
+    def test_refuses_small_text_outside_ordinary_text_nodes(self) -> None:
+        self.assert_refused(
+            "<style>.note::after{content:'注記';font-size:8px}</style><p class='note'>図</p>"
+            "<div style='font-size:9px'><p style='display:contents'>小さい</p></div>"
+            "<p style='scale:100% 50%'>縮小</p>",
+            '"P::after", "px": 8,',
+            '"text": "小さい"',
+            '"text": "縮小"',
+        )
+
+    def test_scripts_do_not_run_and_only_the_checked_element_is_captured(self) -> None:
+        res, png = self.render(
+            "<!doctype html><body><div data-diagram-root style='width:640px;height:300px'></div>"
+            "<main id='diagram' style='width:640px;height:120px;font-size:18px'>図</main>"
+            "<script>document.getElementById('diagram').style.fontSize = '8px'</script>"
+        )
+        self.assertEqual(res.returncode, 0, msg=res.stderr)
+        self.assertEqual(render_diagram.validate_png_bytes(png or b"", 640), (1280, 240))
+
+    @unittest.skipUnless(shutil.which("playwright-cli"), "playwright-cli is not installed")
+    def test_fallback_browser_applies_the_same_checks(self) -> None:
+        svg = '<svg viewBox="0 0 {0} 200"><text x="20" y="40">図</text></svg>'
+        res, png = self.render(svg.format(640), "--renderer", "playwright-cli")
+        self.assertEqual(res.returncode, 0, msg=res.stderr)
+        self.assertEqual(render_diagram.validate_png_bytes(png or b"", 640), (1280, 400))
+        res, png = self.render(svg.format(1280), "--renderer", "playwright-cli")
+        self.assertIn('"px": 9,', res.stderr)
+        self.assertIsNone(png)
 
     def test_every_documented_pattern_passes(self) -> None:
         patterns = SCRIPTS_DIR.parent / "references" / "patterns.md"
