@@ -4,7 +4,9 @@
 {{- $base = include $hooksPath | fromJson -}}
 {{- end -}}
 {{- $bulkReadGuard := "\"$HOME/.local/bin/bulk-read-guard\"" -}}
-{{ output "jq" "-n" "--argjson" "base" ($base | toJson) "--arg" "bulkReadGuard" $bulkReadGuard `
+{{- $longOutputGuard := "\"$HOME/.local/bin/long-output-guard\"" -}}
+{{- /* Go sorts the keys it reads back, so sort them here too or the next apply reorders the file. */ -}}
+{{ output "jq" "-n" "-S" "--argjson" "base" ($base | toJson) "--arg" "bulkReadGuard" $bulkReadGuard "--arg" "longOutputGuard" $longOutputGuard `
   def without_commands(pattern):
     map(
       if ((.hooks // null) | type) == "array" then
@@ -19,9 +21,13 @@
 
   $base
   | .hooks = (.hooks // {})
-  | .hooks |= with_entries(.value |= without_commands("bulk-read-guard"))
+  | .hooks |= with_entries(.value |= without_commands("bulk-read-guard|long-output-guard"))
   | .hooks.PreToolUse = (
       (.hooks.PreToolUse // [])
       + [{"matcher": "Bash", "hooks": [{"command": $bulkReadGuard, "timeout": 10, "type": "command"}]}]
+    )
+  | .hooks.PostToolUse = (
+      (.hooks.PostToolUse // [])
+      + [{"matcher": "Bash", "hooks": [{"command": $longOutputGuard, "timeout": 10, "type": "command"}]}]
     )
 ` -}}

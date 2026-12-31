@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# Codex PostToolUse hook. Replaces a long Git diff or search result with its
+# beginning, the total line count, and the commands that read the rest.
+#
+# Codex's own `tool_output_token_limit` does not apply to shell output in code
+# mode, and its built-in 10,000-token cut drops the middle without saying how
+# to read it.
+#
+# The replacement is a `decision: "block"` result. In code mode that rejects the
+# tool call, so a script that filters `r.output` cannot lose the notice.
+#
+# Only commands that are safe to run again are paged: every segment must be a
+# known read-only command and at least one must be a Git diff or a search.
+# Everything else passes through, including output Codex already cut below the
+# page size because the call set `max_output_tokens`.
+#
+# When a command outlives its first wait, Codex reports only the output that
+# came after it. The next page then repeats some lines; it never skips any.
+# Requires: jq.
+
+set -uo pipefail
+
+# About 350 lines at 45 bytes each, matching bulk-read-guard. In 45 days of
+# Codex records, 95.5% of these outputs were shorter.
+PAGE_BYTES=16000
+# Codex cuts the middle out of hook text over 2,500 tokens (4 bytes each), and
+# `additionalContextLimit` does not raise that for a block reason.
+NOTICE_BYTES=9800
+
+export PATH="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims:${PATH}"
+
+if ! command -v jq >/dev/null 2>&1; then
+  echo "[long-output-guard] WARNING: jq is not installed. Hook cannot inspect tool output." >&2
+  exit 0
+fi
+
+# shellcheck disable=SC2016 # jq variables, not shell expansions
+jq --argjson limit "$PAGE_BYTES" --argjson notice_limit "$NOTICE_BYTES" '
+  def quoted: "\\\\[\\s\\S]|'\''[^'\'']*'\''|\"(?:[^\"\\\\]|\\\\[\\s\\S])*\"";
+  def git: "git(?:\\s+(?:-C\\s+\\S+|-c\\s+\\S+|--no-pager|-P))*\\s+";
+  def prefix: "(?:[\\s{(!]+|\\w+=\\S*(?:\\s+|$)|(?:rtk(?:\\s+proxy)?|command)\\s+)";
+
+  # Hide quoted text so that separators inside patterns do not split a command.
+  # Command substitution still runs inside double quotes, so keep it visible.
+  def unquoted:
+    gsub("(?<q>" + quoted + ")";
+      if .q == "\\\n" then " "
+      elif (.q | startswith("\"")) and (.q | test("\\$\\(|`")) then "$("
+      else "Q" end);
+
+  def is_source:
+    test("^(?:" + git + "(?:diff|show|log|grep)|gh\\s+pr\\s+diff|rg|grep|egrep|fgrep|find)(?:\\s|$)");
+  def is_read_only:
+    test("^(?:" + git + "(?:status|rev-parse|merge-base|ls-files|blame)|cd|echo|printf|true|pwd|ls|cat|sed|head|tail|cut|sort|uniq|wc|nl|tr|jq|column)(?:\\s|$)");
+  def writes:
+    test("^sed\\s(?:.*\\s)?(?:-[a-zA-Z]*i|--in-place)")
+    or test("^sort\\s(?:.*\\s)?(?:-[a-zA-Z]*o|--output)")
+    or test("^git\\s.*\\s--output")
+    or test("^find\\s.*\\s-(?:exec|ok|delete|fprint|fls)");
+
+  def is_pageable:
+    unquoted
+    | gsub("[12&]?>\\s*/dev/null|2>&1"; "")
+    | if test("\\$\\(|`|[<>]") or (gsub("&&"; ";") | test("&")) then false
+      else
+        [splits("&&|\\|\\||[;|\\n]") | sub("^" + prefix + "+"; "") | sub("[\\s})]+$"; "") | select(. != "")]
+        | any(is_source) and all((is_source or is_read_only) and (writes | not))
+      end;
+
+  # ripgrep prints files in a different order on every run unless it sorts.
+  def sorts_or_single_thread: test("\\s(?:--sortr?[\\s=]|-j\\s*1\\b|--threads[\\s=]1\\b)");
+  def with_sorted_rg:
+    gsub("(?<q>" + quoted + ")|(?<before>(?:^|[;&|\\n({])\\s*(?:(?:rtk(?:\\s+proxy)?|command)\\s+)?)rg(?=\\s)";
+      if .q then .q else .before + "rg --sort path" end);
+
+  def group: if test("[\\n#]|[;&]\\s*$") then "{ " + . + "\n} 2>&1" else "{ " + . + "; } 2>&1" end;
+  # How many leading lines fit in $bytes bytes.
+  def fit($bytes):
+    [foreach .[] as $line (0; . + ($line | utf8bytelength) + 1; .)] | map(select(. <= $bytes)) | length;
+  # Split lines into up to $pages sed ranges of at most one page. The last one is
+  # open-ended: it covers what is left, and the hook pages it again if needed.
+  def ranges($from; $pages):
+    ([fit($limit), 1] | max) as $size
+    | if length <= $size or $pages == 1 then ["\($from),$p"]
+      else ["\($from),\($from + $size - 1)p"] + (.[$size:] | ranges($from + $size; $pages - 1)) end;
+  def byte_prefix($room):
+    reduce explode[] as $char ({bytes: 0, chars: [], done: false};
+      ([$char] | implode | utf8bytelength) as $size
+      | if .done or .bytes + $size > $room then .done = true
+        else .bytes += $size | .chars += [$char] end)
+    | .chars | implode;
+
+  (.tool_input.command? // "") as $command
+  | (.tool_response | if type == "string" then . else "" end) as $response
+  | if .tool_name != "Bash" or ($response | utf8bytelength) <= $limit or ($command | is_pageable | not)
+    then empty else . end
+
+  # Resume the numbering when the command is a page this hook suggested.
+  | (($command | capture("^\\{ (?<inner>[\\s\\S]*)(?:; |\\n)\\} 2>&1 \\| sed -n '\''(?<from>[0-9]+),\\$p'\''\\s*$"))
+      // {inner: $command, from: null}) as $page
+  | (($page.from // "1") | tonumber) as $first
+
+  # Codex may already have cut the middle: keep only the part before that cut.
+  | ($response | capture("^Warning: truncated output \\(original token count: [0-9]+\\)\\n(?:Total output lines: (?<total>[0-9]+)\\n)?(?:\\.\\.\\. [0-9]+ bytes omitted \\.\\.\\.\\n)?\\n(?<body>[\\s\\S]*)$")
+      // null) as $cut
+  | (if $cut then ($cut.body | [splits("…[0-9]+ tokens truncated…")][0]) else $response end) as $body
+  | ($body | split("\n")
+      | if $cut and length > 1 then .[:-1] elif .[-1] == "" then .[:-1] else . end) as $lines
+  | (if $cut then ($cut.total | if . then tonumber else null end) else ($lines | length) end) as $count
+
+  # Lines the first run and the paged run may print in a different place.
+  | ($page.from == null and (
+      (($command | with_sorted_rg) != $command and ($command | unquoted | sorts_or_single_thread | not))
+      or ($body | test("\u001b\\[|\r\n"))
+      or any($lines[]; test("^(?:warning|error|fatal|hint|rg|grep|find|sed): ")))) as $restart
+  | (if $restart and ($command | unquoted | sorts_or_single_thread | not)
+     then $page.inner | with_sorted_rg else $page.inner end | group) as $source
+
+  # The fixed text around the shown lines takes under 900 bytes.
+  | ($notice_limit - 900 - ($source | utf8bytelength)) as $room
+  | if $room < 1000 then empty else . end
+  | ($lines | fit($room)) as $fit
+  # Size the lines Codex cut by the average seen so far, plus a quarter. If a
+  # listed range is still over the limit, the hook pages it again.
+  | ($lines + (
+      (($count // 0) - ($lines | length)) as $unseen
+      | if $cut and $unseen > 0 then
+          ("x" * (1 + (($lines | map(utf8bytelength + 1) | add) / ($lines | length) * 1.25 | floor))) as $filler
+          | [limit($unseen; repeat($filler))]
+        else [] end)) as $sized
+  | (if $count then "\($first + $count - 1)" else "an unknown total (over 1 MiB; count it with `| wc -l`)" end) as $total
+
+  | (if $fit > 0 then
+      {
+        shown: "lines \($first)-\($first + $fit - 1) of \($total)",
+        omitted: "lines \($first + $fit) and later",
+        page: ($lines[:$fit] | join("\n")),
+        read: (
+          (if $restart then ["1,$p"] else $sized[$fit:] | ranges($first + $fit; 8) end) as $ranges
+          | "\($source) | sed -n '\''\($ranges[0])'\''"
+          + if $ranges[1] then "\nThen the same command with \($ranges[1:] | map("'\''\(.)'\''") | join(", "))." else "" end
+        )
+      }
+    else
+      ($lines[0] | byte_prefix($room)) as $text
+      | ($text | utf8bytelength) as $bytes
+      | {
+          shown: "the first \($bytes) bytes of line \($first) of \($total)",
+          omitted: "the rest of line \($first) and all later lines",
+          page: $text,
+          read: "\($source) | sed -n '\''\($first),$p'\'' | tail -c +\(if $restart then 1 else $bytes + 1 end) | head -c \($limit)\nThen add \($limit) to the `tail -c` offset each time until nothing is printed."
+        }
+    end)
+  | {
+      decision: "block",
+      reason: (
+        "long-output-guard: output over \($limit) bytes was shortened; the command itself ran. Showing \(.shown); omitted: \(.omitted).\n"
+        + "Narrow the paths, range, or pattern if you do not need everything. To read all of it, for example in a code review, run every command below as listed, two per exec cell, and follow any new notice:\n"
+        + (if $restart then "The order of this output can change between runs, so start again from line 1.\n" else "" end)
+        + .read + "\n\n"
+        + .page + "\n[omitted: \(.omitted)]"
+      )
+    }
+'

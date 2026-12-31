@@ -43,6 +43,8 @@ suppress_unstable_features_warning = true
 multi_agent_v2.enabled = true
 multi_agent_v2.min_wait_timeout_ms = 120000
 multi_agent_v2.default_wait_timeout_ms = 120000
+# Return a code-mode cell when it finishes, or after 5 minutes instead of 30 seconds.
+code_mode.default_exec_yield_time_ms = 300000
 default_mode_request_user_input = true
 # Codex 0.176.0 and later list skills by name only unless this is false.
 omit_skill_descriptions = false

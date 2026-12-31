@@ -201,6 +201,7 @@ assert_jq "ChatGPT app plugins were not preserved" \
     and .mcp_servers.other.command == "/fixture/other-mcp"
     and .mcp_servers.other.env.FIXTURE_SECRET == "fixture-private-value"' <<<"$full_json" >/dev/null ||
   fail "browser registration, other services, or unrelated MCP settings were changed"
+assert_jq "code-mode cells do not wait 5 minutes" '.features.code_mode.default_exec_yield_time_ms == 300000' "$full_json"
 assert_jq "multi-agent v2 was not retained" '.features.multi_agent_v2.enabled == true' "$full_json"
 assert_obsolete_settings_absent "obsolete Codex settings were preserved" "$full_json"
 assert_project_trust "managed home trust changed" "$FIXTURE_HOME" trusted "$full_json"

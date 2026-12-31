@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # chezmoi modify_ script: register the Antigravity App SessionStart hook that
-# syncs newly created linked worktrees to the latest remote base branch, while
-# preserving existing hook groups. "orca-status" is dropped: Orca registered it,
+# syncs newly created linked worktrees to the latest remote base branch and the
+# PreToolUse guard against unbounded reads of long files, while preserving
+# existing hook groups. "orca-status" is dropped: Orca registered it,
 # and the app is no longer used.
 set -euo pipefail
 
@@ -20,8 +21,13 @@ hook_cmd=$(
 {{ joinPath .chezmoi.homeDir ".local/bin/agy-sync-worktree-base" }}
 AGY_HOOK_CMD
 )
+guard_cmd=$(
+  cat <<'AGY_GUARD_CMD'
+{{ joinPath .chezmoi.homeDir ".local/bin/bulk-read-guard" }}
+AGY_GUARD_CMD
+)
 
-printf '%s' "$input" | jq -s --arg cmd "$hook_cmd" '
+printf '%s' "$input" | jq -s --arg cmd "$hook_cmd" --arg guard "$guard_cmd" '
   if length != 1 or (.[0] | type) != "object" then
     error("~/.gemini/config/hooks.json must contain a single JSON object")
   else
@@ -31,6 +37,19 @@ printf '%s' "$input" | jq -s --arg cmd "$hook_cmd" '
           "type": "command",
           "command": $cmd,
           "timeout": 60
+        }
+      ]
+    } | .["bulk-read-guard"] = {
+      "PreToolUse": [
+        {
+          "matcher": "read_file|run_command",
+          "hooks": [
+            {
+              "type": "command",
+              "command": $guard,
+              "timeout": 10
+            }
+          ]
         }
       ]
     }
