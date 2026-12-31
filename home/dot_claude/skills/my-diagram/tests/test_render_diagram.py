@@ -1,14 +1,16 @@
-"""Unit tests for the my-diagram JSON -> HTML/PNG renderer."""
+"""Tests for the my-diagram HTML/SVG and JSON -> PNG renderer."""
 
 from __future__ import annotations
 
 import json
 import re
+import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -287,6 +289,161 @@ class RenderDiagramTests(unittest.TestCase):
                 self.assertEqual(metrics["pngWidth"], width * 2)
                 self.assertIn("browser crashed", metrics["fallback_from"])
                 self.assertTrue(out_png.is_file())
+
+
+SCRIPT = SCRIPTS_DIR / "render_diagram.py"
+
+
+def run_cli(*args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-B", str(SCRIPT), *args],
+        input=stdin,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
+class FreeformInputTests(unittest.TestCase):
+    def test_svg_file_is_wrapped_without_its_prolog(self) -> None:
+        doc = render_diagram.prepare_freeform_html(
+            '\ufeff<?xml version="1.0"?>\n<!-- 図 -->\n<!DOCTYPE svg PUBLIC "a" "b">\n'
+            '<svg viewBox="0 0 640 100"><text x="9" y="30">図</text></svg>\n',
+            660,
+        )
+        self.assertIn('<section id="diagram" class="svg-only">\n<svg viewBox', doc)
+        self.assertIn("--fig-w: 660px;", doc)
+        self.assertNotIn("<?xml", doc)
+        self.assertNotIn("DOCTYPE svg", doc)
+
+    def test_fragment_is_framed_once(self) -> None:
+        plain = render_diagram.prepare_freeform_html("<h1>題</h1><svg></svg><p>注</p>", 640)
+        self.assertIn('<section id="diagram">\n<h1>題</h1>', plain)
+        own = render_diagram.prepare_freeform_html(
+            "<style>p{color:red}</style><main id='diagram'><p>図</p></main>", 640
+        )
+        self.assertNotIn("<section", own)
+        for doc in (plain, own):
+            self.assertIn('<marker id="arrow"', doc)
+
+    def test_full_document_is_left_as_it_is(self) -> None:
+        for source in (
+            "<!doctype html><title>t</title><main>図</main>",
+            "<!-- 図 -->\n<html><body><main>図</main></body></html>",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(render_diagram.prepare_freeform_html(source, 640), source)
+
+    def test_cli_rejects_bad_arguments_before_opening_a_browser(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = str(Path(tmp) / "out.png")
+            for args, message in (
+                (["--html", "--width", "599", "-", out], "between 600 and 700"),
+                (["--html", "--width", "701", "-", out], "between 600 and 700"),
+                (["--html", "-"], "output PNG path"),
+                (["--html", "--check", "-", out], "--check only validates JSON"),
+                (["--width", "640", "-", out], "--width needs --html"),
+            ):
+                with self.subTest(args=args):
+                    res = run_cli(*args, stdin="<p>図</p>")
+                    self.assertNotEqual(res.returncode, 0)
+                    self.assertIn(message, res.stderr)
+            res = run_cli("--html", "-", out, stdin=" \n")
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("empty", res.stderr)
+            self.assertFalse(Path(out).exists())
+
+    def test_session_is_closed_when_the_check_fails(self) -> None:
+        calls: list[list[str]] = []
+
+        def fake_run(cmd: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+            calls.append(cmd)
+            stdout = '{"ok": false, "minFont": 12}' if "eval" in cmd else ""
+            return subprocess.CompletedProcess(cmd, 0, stdout, "")
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch("render_diagram.shutil.which", return_value="/usr/bin/fake"),
+            mock.patch("render_diagram.subprocess.run", side_effect=fake_run),
+        ):
+            out = Path(tmp) / "out.png"
+            with self.assertRaises(render_diagram.ReadabilityError):
+                render_diagram.capture_png("<p>図</p>", 640, out)
+            self.assertFalse(out.exists())
+        self.assertEqual(calls[-1][-1], "close")
+        self.assertEqual(calls[-1][:3], calls[0][:3])
+        self.assertFalse(any("screenshot" in cmd for cmd in calls))
+
+
+@unittest.skipUnless(shutil.which("agent-browser"), "agent-browser is not installed")
+class FreeformBrowserTests(unittest.TestCase):
+    """The checks run inside the browser, so only a real page can show that they work."""
+
+    def render(self, source: str, *args: str) -> tuple[subprocess.CompletedProcess[str], bytes | None]:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out.png"
+            res = run_cli("--html", *args, "-", str(out), stdin=source)
+            return res, out.read_bytes() if out.exists() else None
+
+    def assert_refused(self, source: str, *messages: str) -> None:
+        res, png = self.render(source)
+        self.assertEqual(res.returncode, 1, msg=res.stdout)
+        self.assertIsNone(png)
+        for message in messages:
+            self.assertIn(message, res.stderr)
+
+    def test_captures_svg_at_double_width(self) -> None:
+        svg = '<svg viewBox="0 0 660 120"><text x="20" y="40">十八px<tspan>の文字</tspan></text></svg>'
+        res, png = self.render(svg, "--width", "660")
+        self.assertEqual(res.returncode, 0, msg=res.stderr)
+        self.assertEqual(json.loads(res.stdout)["minFont"], 18)
+        self.assertEqual(render_diagram.validate_png_bytes(png or b"", 660), (1320, 240))
+
+    def test_captures_the_only_element_of_a_full_document(self) -> None:
+        res, png = self.render(
+            "<!doctype html><body><main style='width:640px;height:120px;font-size:18px'>図"
+            "<div hidden><p style='font-size:8px'>隠れた文字</p></div></main>"
+        )
+        self.assertEqual(res.returncode, 0, msg=res.stderr)
+        self.assertIsNotNone(png)
+
+    def test_refuses_text_that_scaling_makes_small(self) -> None:
+        self.assert_refused(
+            '<svg viewBox="0 0 1280 400"><text x="20" y="40" font-size="20">縮小</text></svg>',
+            '"px": 10,',
+        )
+        self.assert_refused(
+            '<p>本文</p><svg viewBox="0 0 590 80" width="590"><g transform="scale(.8)">'
+            '<text x="9" y="30">縮小<tspan font-size="30">大</tspan></text></g></svg>'
+            '<p style="font-size:20px;transform:scale(.5)">変形</p>',
+            '"px": 14.4,',
+            '"px": 10,',
+        )
+
+    def test_refuses_cut_text_wrong_width_and_missing_images(self) -> None:
+        self.assert_refused(
+            '<svg viewBox="0 0 640 100"><text x="600" y="40">はみ出す長い文字列</text></svg>',
+            "cut off",
+        )
+        self.assert_refused(
+            "<!doctype html><body><main style='width:680px;font-size:18px'>図"
+            "<img src='none.png'></main>",
+            "frame is 680px wide, expected 640px",
+            "data: URIs",
+        )
+        self.assert_refused(
+            '<div style="width:900px;height:120px">広すぎる図</div>', "overflows the frame"
+        )
+
+    def test_every_documented_pattern_passes(self) -> None:
+        patterns = SCRIPTS_DIR.parent / "references" / "patterns.md"
+        blocks = re.findall(r"```html\n(.*?)```", patterns.read_text(encoding="utf-8"), re.DOTALL)
+        self.assertGreaterEqual(len(blocks), 5)
+        with ThreadPoolExecutor(len(blocks)) as pool:
+            for block, (res, png) in zip(blocks, pool.map(self.render, blocks)):
+                with self.subTest(pattern=block.splitlines()[0]):
+                    self.assertEqual(res.returncode, 0, msg=res.stderr)
+                    self.assertIsNotNone(png)
 
 
 if __name__ == "__main__":

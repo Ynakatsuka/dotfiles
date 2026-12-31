@@ -1,8 +1,10 @@
-"""Deterministic JSON -> phone-readable HTML / 2x PNG diagram renderer for my-diagram.
+"""Check free-form HTML/SVG or JSON diagrams for phone readability and capture 2x ONGs.
 
 Design goals:
 - Zero third-party dependencies (Python 3 standard library only).
-- Supports four core diagram types for Homeport reports:
+- `--html` takes any self-contained HTML/SVG drawing. SVG files and HTML fragments get the shared
+  palette, fonts, and arrow marker; full HTML documents are captured as they are.
+- JSON input supports four simple diagram types:
   - architecture: grouped components / boundaries and key relations
   - flow: ordered top-to-bottom process / sequence steps (with optional 2-way branches)
   - cause: root cause -> trigger -> propagation -> symptom causal chain + countermeasure
@@ -10,8 +12,9 @@ Design goals:
 - Enforces phone readability by construction:
   - Frame width 600..700 CSS px (default 640)
   - Minimum font size 18 CSS px across all body text, labels, chips, badges, and notes
-  - 2x scale PNG capture via agent-browser (playwright-cli fallback) with in-browser
-    font-size and horizontal-overflow checks before saving the screenshot.
+  - 2x scale PNG capture via agent-browser (playwright-cli fallback) with in-browser checks of
+    the rendered text size (SVG and CSS scaling included), frame width, and overflow before
+    saving the screenshot.
 """
 
 from __future__ import annotations
@@ -232,7 +235,7 @@ SCHEMA_EXAMPLES: dict[str, dict[str, Any]] = {
     },
 }
 
-CSS_TEMPLATE = """\
+BASE_CSS = """\
   :root {
     --fig-w: __WIDTH__px;
     --ink: #1f2328;
@@ -305,7 +308,9 @@ CSS_TEMPLATE = """\
     line-height: 1.45;
     color: var(--muted);
   }
+"""
 
+KIND_CSS = """\
   /* Chips & badges: >= 18px always */
   .chip {
     display: inline-block;
@@ -693,12 +698,47 @@ CSS_TEMPLATE = """\
 """
 
 
+FREEFORM_CSS = """\
+  /* Shapes and labels for free-form SVG. `t1`..`t5` set the tone of any of them. */
+  #diagram svg { display: block; overflow: visible; }
+  #diagram.svg-only { padding: 0; border: 0; border-radius: 0; }
+  #diagram.svg-only > svg[viewBox] { width: 100%; height: auto; }
+  .diag-head, #diagram > h1 { margin-bottom: 20px; }
+  #diagram > h1 { font-size: 26px; font-weight: 800; line-height: 1.32; }
+  .t1 { --c: var(--t1); --b: var(--t1-border); --f: var(--t1-bg); }
+  .t2 { --c: var(--t2); --b: var(--t2-border); --f: var(--t2-bg); }
+  .t3 { --c: var(--t3); --b: var(--t3-border); --f: var(--t3-bg); }
+  .t4 { --c: var(--t4); --b: var(--t4-border); --f: var(--t4-bg); }
+  .t5 { --c: var(--t5); --b: var(--t5-border); --f: var(--t5-bg); }
+  .box { fill: var(--f, var(--canvas)); stroke: var(--b, var(--line)); stroke-width: 2; }
+  .zone { fill: none; stroke: var(--b, var(--line)); stroke-width: 2; stroke-dasharray: 8 6; }
+  .edge { fill: none; stroke: var(--b, var(--muted)); stroke-width: 2.5; marker-end: url(#arrow); }
+  .link { fill: none; stroke: var(--b, var(--muted)); stroke-width: 2.5; }
+  .line { fill: none; stroke: var(--b, var(--border)); stroke-width: 2; }
+  .dash { stroke-dasharray: 7 6; }
+  .txt { fill: var(--c, var(--ink)); font-size: 18px; }
+  .strong { font-weight: 700; }
+  .mid { text-anchor: middle; }
+  .end { text-anchor: end; }
+  /* A label that sits on a line keeps a white outline so the line does not cut through it. */
+  .halo { paint-order: stroke; stroke: var(--surface); stroke-width: 8px; stroke-linejoin: round; }
+"""
+
+# The arrowhead takes the color of the line it ends.
+ARROW_DEFS = (
+    '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>'
+    '<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="14" markerHeight="14" '
+    'markerUnits="userSpaceOnUse" orient="auto-start-reverse">'
+    '<path d="M0 0 10 5 0 10z" fill="context-stroke"/></marker></defs></svg>'
+)
+
+
 class ValidationError(ValueError):
-    """Raised when input JSON violates the diagram contract."""
+    """Raised when the input violates the diagram contract."""
 
 
 class ReadabilityError(ValidationError):
-    """Raised when rendered HTML fails in-browser font-size or overflow checks."""
+    """Raised when the rendered diagram fails the in-browser readability checks."""
 
 
 class RenderError(RuntimeError):
@@ -1225,7 +1265,7 @@ def render_diagram_html(data: Any) -> tuple[str, int]:
 
     subtitle_html = f'<p class="diag-subtitle">{format_inline(subtitle)}</p>' if subtitle else ""
     caption_html = f'<p class="diag-caption">{format_inline(caption)}</p>' if caption else ""
-    css = CSS_TEMPLATE.replace("__WIDTH__", str(width))
+    css = (BASE_CSS + "\n" + KIND_CSS).replace("__WIDTH__", str(width))
 
     doc = (
         "<!doctype html>\n"
@@ -1252,6 +1292,44 @@ def render_diagram_html(data: Any) -> tuple[str, int]:
     except UnicodeEncodeError as exc:
         raise ValidationError(f"output contains invalid Unicode character: {exc}") from exc
     return doc, width
+
+
+SVG_PROLOG_RE = re.compile(r"\A(?:\s+|<\?xml.*?\?>|<!--.*?-->|<!doctype\s+svg[^>]*>)+", re.IGNORECASE | re.DOTALL)
+FULL_DOCUMENT_RE = re.compile(r"\A(?:\s+|<!--.*?-->)*<(?:!doctype\s+html|html|head|body)\b", re.IGNORECASE | re.DOTALL)
+DIAGRAM_ID_RE = re.compile(r"""<[a-z][^>]*\sid\s*=\s*(?:"diagram"|'diagram'|diagram[\s>])""", re.IGNORECASE)
+
+
+def prepare_freeform_html(source: str, width: int) -> str:
+    """Return a full HTML document for a free-form drawing.
+
+    Full documents stay untouched. An SVG file fills the frame edge to edge; an HTML fragment
+    sits in the padded frame. Both get the shared style.
+    """
+    source = source.removeprefix("\ufeff")
+    if not source.strip():
+        raise ValidationError("HTML/SVG input is empty")
+    try:
+        source.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValidationError(f"input contains invalid Unicode character: {exc}") from exc
+    if FULL_DOCUMENT_RE.match(source):
+        return source
+
+    css = (BASE_CSS + "\n" + FREEFORM_CSS).replace("__WIDTH__", str(width))
+    svg = SVG_PROLOG_RE.sub("", source).strip()
+    if re.match(r"<svg\b", svg, re.IGNORECASE) and svg.lower().endswith("</svg>"):
+        body = f'<section id="diagram" class="svg-only">\n{svg}\n</section>'
+    elif DIAGRAM_ID_RE.search(source):
+        body = source
+    else:
+        body = f'<section id="diagram">\n{source}\n</section>'
+    return (
+        "<!doctype html>\n"
+        '<html lang="ja">\n'
+        f'<head>\n<meta charset="utf-8">\n<style>\n{css}</style>\n</head>\n'
+        f"<body>\n{ARROW_DEFS}\n{body}\n</body>\n"
+        "</html>\n"
+    )
 
 
 def reject_symlinks(target: Path) -> None:
@@ -1317,37 +1395,104 @@ def _close_cmd(cmd: list[str]) -> None:
         pass
 
 
-FONT_AND_OVERFLOW_JS = f"""(() => {{
-  const root = document.getElementById('diagram');
-  if (!root) return JSON.stringify({{ ok: false, error: 'missing #diagram' }});
-  const rect = root.getBoundingClientRect();
-  const overflow = root.scrollWidth > root.clientWidth + 1;
+READABILITY_JS = """(() => {
+  const FRAME = __WIDTH__, MIN = __MIN_FONT__;
+  const fail = (error) => JSON.stringify({ ok: false, error });
+  let root = document.getElementById('diagram');
+  if (!root) {
+    const shown = [...document.body.children].filter((el) => el.getClientRects().length > 0);
+    if (shown.length !== 1)
+      return fail(`add id="diagram" to the element to capture (body shows ${shown.length} elements)`);
+    root = shown[0];
+  }
+  root.setAttribute('data-diagram-root', '');
+  const frame = root.getBoundingClientRect();
+  const round = (n) => Math.round(n * 100) / 100;
+
+  // On-screen size of 1px of text: SVG viewBox scaling and CSS transforms can shrink a font whose
+  // computed size still reads 18px.
+  const textScale = (el) => {
+    let scale = 1;
+    for (let node = el; node; node = node.parentElement) {
+      if (node instanceof SVGGraphicsElement) {
+        // Covers everything above it, HTML ancestors included.
+        const m = node.getScreenCTM();
+        return m ? scale * Math.min(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)) : scale;
+      }
+      const style = getComputedStyle(node);
+      if (style.transform !== 'none') {
+        const m = new DOMMatrix(style.transform);
+        scale *= Math.min(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
+      }
+      if (style.scale && style.scale !== 'none')
+        scale *= Math.min(...style.scale.split(' ').map((n) => Math.abs(parseFloat(n))));
+      scale *= parseFloat(style.zoom) || 1;
+    }
+    return scale;
+  };
+
+  // Boxes that cut off whatever leaves them: the frame, and any element that hides its overflow.
+  const clipBoxes = (el) => {
+    const boxes = [frame];
+    for (let node = el; node && node !== root; node = node.parentElement)
+      if (getComputedStyle(node).overflow !== 'visible') boxes.push(node.getBoundingClientRect());
+    return boxes;
+  };
+  // A text rect has empty space above and below its glyphs, so allow some of it to stick out.
+  const holds = (box, r) => r.left >= box.left - 1 && r.right <= box.right + 1
+    && r.top >= box.top - r.height / 4 && r.bottom <= box.bottom + r.height / 4;
+
   let minFont = Infinity;
-  let smallest = null;
+  const smallText = [];
+  const cutText = [];
+  const range = document.createRange();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let node;
-  while ((node = walker.nextNode())) {{
-    if (!node.nodeValue || !node.nodeValue.trim()) continue;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const el = node.parentElement;
-    if (!el) continue;
-    const style = window.getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden') continue;
-    const px = parseFloat(style.fontSize);
-    if (Number.isFinite(px) && px < minFont) {{
-      minFont = px;
-      smallest = {{ tag: el.tagName, cls: el.className, px, text: node.nodeValue.trim().slice(0, 40) }};
-    }}
-  }}
-  const ok = !overflow && minFont >= {MIN_FONT_PX};
-  return JSON.stringify({{
-    ok,
-    width: Math.round(rect.width),
-    height: Math.round(rect.height),
+    if (!node.nodeValue.trim() || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+    if (rects.length === 0) continue;
+    const text = node.nodeValue.trim().slice(0, 40);
+    const px = parseFloat(getComputedStyle(el).fontSize) * textScale(el);
+    minFont = Math.min(minFont, px);
+    if (px < MIN - 0.01) smallText.push({ tag: el.tagName, px: round(px), text });
+    if (!rects.every((r) => clipBoxes(el).every((box) => holds(box, r)))) cutText.push(text);
+  }
+
+  // A drawing must carry its own images: the captured copy has no relative files next to it.
+  const missingImages = [
+    ...[...root.querySelectorAll('img')].filter((img) => !(img.complete && img.naturalWidth > 0))
+      .map((img) => img.getAttribute('src') ?? ''),
+    ...[...root.querySelectorAll('svg image')].map((img) => img.href.baseVal)
+      .filter((href) => !href.startsWith('data:')),
+  ].map((src) => src.slice(0, 80));
+
+  const width = round(frame.width);
+  const overflow = root.scrollWidth > Math.ceil(root.clientWidth || frame.width) + 1;
+  const problems = [];
+  if (Math.abs(width - FRAME) > 1) problems.push(`frame is ${width}px wide, expected ${FRAME}px`);
+  if (overflow) problems.push('content overflows the frame horizontally');
+  if (minFont === Infinity) problems.push('no visible text');
+  if (smallText.length) problems.push(`text renders below ${MIN}px`);
+  if (cutText.length) problems.push('text is cut off at the frame or a clipping box');
+  if (missingImages.length) problems.push('images did not load; embed them as data: URIs');
+  return JSON.stringify({
+    ok: problems.length === 0,
+    width: Math.round(width),
+    height: Math.round(frame.height),
     overflow,
-    minFont: Number.isFinite(minFont) ? minFont : null,
-    offending: minFont < {MIN_FONT_PX} ? smallest : null
-  }});
-}})()"""
+    minFont: minFont === Infinity ? null : round(minFont),
+    ...(problems.length && {
+      problems, smallText: smallText.slice(0, 5), cutText: cutText.slice(0, 5), missingImages
+    })
+  });
+})()"""
+ROOT_SELECTOR = "[data-diagram-root]"
+
+
+def readability_js(width: int) -> str:
+    return READABILITY_JS.replace("__WIDTH__", str(width)).replace("__MIN_FONT__", str(MIN_FONT_PX))
 
 
 def _parse_eval_json(raw: str) -> dict[str, Any]:
@@ -1379,7 +1524,7 @@ def _capture_with_agent_browser(html_path: Path, png_path: Path, width: int) -> 
             desc="agent-browser open",
         )
         eval_res = _run_cmd(
-            ["agent-browser", "--session", session, "eval", FONT_AND_OVERFLOW_JS],
+            ["agent-browser", "--session", session, "eval", readability_js(width)],
             desc="agent-browser readability check",
         )
         metrics = _parse_eval_json(eval_res.stdout)
@@ -1388,7 +1533,7 @@ def _capture_with_agent_browser(html_path: Path, png_path: Path, width: int) -> 
                 f"readability check failed: {json.dumps(metrics, ensure_ascii=False)}"
             )
         _run_cmd(
-            ["agent-browser", "--session", session, "screenshot", "#diagram", str(png_path)],
+            ["agent-browser", "--session", session, "screenshot", ROOT_SELECTOR, str(png_path)],
             desc="agent-browser screenshot",
         )
         return metrics
@@ -1407,10 +1552,10 @@ def _capture_with_playwright_cli(html_path: Path, png_path: Path, width: int) ->
         "  try {"
         "    const p = await ctx.newPage();"
         f"    await p.goto({json.dumps(file_url)});"
-        f"    const raw = await p.evaluate(() => {FONT_AND_OVERFLOW_JS});"
+        f"    const raw = await p.evaluate(() => {readability_js(width)});"
         "    const metrics = JSON.parse(raw);"
         "    if (metrics.ok === true) {"
-        f"      await p.locator('#diagram').screenshot({{ path: {json.dumps(str(png_path))} }});"
+        f"      await p.locator('{ROOT_SELECTOR}').screenshot({{ path: {json.dumps(str(png_path))} }});"
         "    }"
         "    return raw;"
         "  } finally { await ctx.close(); }"
@@ -1505,11 +1650,12 @@ def capture_png(
         return metrics
 
 
+def read_source(source: str) -> str:
+    return sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8")
+
+
 def load_json(source: str) -> Any:
-    if source == "-":
-        raw = sys.stdin.read()
-    else:
-        raw = Path(source).read_text(encoding="utf-8")
+    raw = read_source(source)
     try:
         return json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -1518,7 +1664,7 @@ def load_json(source: str) -> Any:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Render a my-diagram JSON spec into phone-readable HTML or 2x PNG."
+        description="Capture a free-form HTML/SVG drawing (--html) or a JSON spec as a phone-readable 2x PNG."
     )
     parser.add_argument(
         "--schema",
@@ -1538,12 +1684,22 @@ def main(argv: list[str] | None = None) -> int:
         help="Render to a 2x scale PNG via agent-browser (playwright-cli fallback).",
     )
     parser.add_argument(
+        "--html",
+        action="store_true",
+        help="Read a self-contained HTML/SVG drawing, check its readability, and save a 2x PNG.",
+    )
+    parser.add_argument(
+        "--width",
+        type=int,
+        help=f"Frame width in CSS px for --html, {MIN_WIDTH}..{MAX_WIDTH} (default: {DEFAULT_WIDTH}).",
+    )
+    parser.add_argument(
         "--renderer",
         choices=("auto", "agent-browser", "playwright-cli"),
         default="auto",
-        help="Browser backend for --png mode (default: auto).",
+        help="Browser backend for PNG capture (default: auto).",
     )
-    parser.add_argument("input", nargs="?", help="Input JSON file path, or '-' for stdin.")
+    parser.add_argument("input", nargs="?", help="Input JSON or HTML/SVG file path, or '-' for stdin.")
     parser.add_argument("output", nargs="?", help="Output HTML or PNG file path.")
     args = parser.parse_args(argv)
 
@@ -1553,9 +1709,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if not args.input:
-        parser.error("input JSON path (or '-') is required")
+        parser.error("input path (or '-') is required")
+    if args.width is not None and not args.html:
+        parser.error("--width needs --html; JSON input sets its own 'width'")
+    if args.html and args.check:
+        parser.error("--check only validates JSON; --html always checks before it saves the PNG")
+    if args.html and not args.output:
+        parser.error("--html needs an output PNG path")
 
     try:
+        if args.html:
+            width = DEFAULT_WIDTH if args.width is None else args.width
+            if not MIN_WIDTH <= width <= MAX_WIDTH:
+                raise ValidationError(f"--width: must be between {MIN_WIDTH} and {MAX_WIDTH}")
+            out_path = Path(args.output)
+            html_doc = prepare_freeform_html(read_source(args.input), width)
+            metrics = capture_png(html_doc, width, out_path, renderer=args.renderer)
+            print(json.dumps({"output": str(out_path), **metrics}, ensure_ascii=False))
+            return 0
         data = load_json(args.input)
         html_doc, width = render_diagram_html(data)
         if args.check:
@@ -1570,7 +1741,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             write_bytes_safely(out_path, html_doc.encode("utf-8"))
         return 0
-    except (ValidationError, RenderError, OSError) as exc:
+    except (ValidationError, RenderError, OSError, UnicodeDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
