@@ -5,8 +5,8 @@ description: >-
   before/after or option structural comparisons) for reports, investigations, root-cause analyses,
   design comparisons, explanations, and proposals (「図解」「構成図」「フロー図」「因果図」「比較図」).
   Works for both user requests and orchestrator-delegated report tasks. Not for UI screen mockups
-  (my-visual), standalone long-form ADR rationale HTML (my-explain), Homeport Inbox note writing
-  (my-decision-note), or simple metric bar charts when Homeport `note.bars` suffices.
+  (my-visual), standalone long-form ADR rationale HTML (my-explain), writing Homeport Inbox notes
+  (the `note` of `post_inbox_item`), or simple metric bar charts when Homeport `note.bars` suffices.
 compatibility: >-
   Needs python3 (standard library only) and agent-browser on PATH (playwright-cli as fallback)
   with local Chromium for 2x PNG capture. Works offline.

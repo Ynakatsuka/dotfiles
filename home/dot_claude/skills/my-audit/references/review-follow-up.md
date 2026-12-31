@@ -24,6 +24,7 @@ difference from the authorized scope.
    interfere.
 
 Record the PR URLs, item identifiers, files changed, check commands and results, dropped items and
-why, and unresolved decisions. Use the usual audit delivery path with the template's 作った PR
-section in the contents and a new artifact named <repo> 監査の PR YYYY-MM-DD. Ask about decisions
-that still need user input separately from the report.
+why, and unresolved decisions. Use the usual audit delivery with the handled items as the findings
+and a chapter that lists the PRs in a table. Register it as a new artifact named
+<repo> 監査の PR YYYY-MM-DD. Ask about decisions that still need user input separately from the
+report.

@@ -7,8 +7,9 @@ description: >-
   structured Markdown without Homeport). Use when asked to explain an ADR, architecture, design
   rationale, or how something works (「解説して」「説明して」「仕組みを教えて」「なぜこうなっている」
   「思考の経緯」「ADR を読んで」). Not for one-line factual answers, standalone diagrams without
-  rationale (my-diagram), making new hard decisions (my-better), UI layout proposals (my-visual),
-  or Homeport Inbox decision notes (my-decision-note).
+  rationale (my-diagram), plan, research, audit, or experiment reports (my-report), making new hard
+  decisions (my-better), UI layout proposals (my-visual), or Homeport Inbox notes (the `note` of
+  `post_inbox_item`).
 compatibility: >-
   Needs python3 (standard library only). Registers HTML via `register_artifact` from the
   ccv-user-question MCP server when available; generates companion `my-diagram` PNG images via
@@ -85,7 +86,8 @@ script (`scripts/render_html.py`).
 
    Never hand-edit the generated HTML; fix the JSON and re-run if validation reports an error.
 3. Call `register_artifact` with the HTML path, a clear Japanese display name, and `kind: "research"`
-   (or `"work"` for repository work).
+   (or `"work"` for repository work). When the tool accepts `handwritten`, pass the reason
+   `noFittingKind` and a short note that the page explains a design or mechanism.
 4. Prepare the companion deliverables for the Homeport confirmation screen (`story` note):
    - When `preview_image` and a local browser (`agent-browser` or `playwright-cli`) are available,
      generate 1 to 2 key phone-readable diagram PNG images with `my-diagram` (for example, the

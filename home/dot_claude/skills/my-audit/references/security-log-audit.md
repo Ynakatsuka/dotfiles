@@ -16,4 +16,5 @@ and ps | grep patterns over SSH, bracket one character so the command does not m
 Group the report by 緊急 / 要対応 / 問題なし. For each finding give the conclusion, counts,
 timestamps, source IPs or redacted excerpts, and the recommended action. If successful intrusion is
 suspected, continue the read-only investigation, preserve evidence, and lead with it in the reply.
-Follow the audit report delivery and give the conclusion and link in at most three lines.
+In a registered report, 緊急 is high severity, 要対応 is medium or low, and 問題なし goes in a chapter
+table instead of the findings. Follow the audit report delivery and give the conclusion and link in at most three lines.

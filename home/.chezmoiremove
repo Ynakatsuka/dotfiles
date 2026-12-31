@@ -99,6 +99,10 @@ Library/Application Support/com.mitchellh.ghostty/config
 .claude/skills/my-pr/references/simplify/shell.md
 .claude/skills/my-pr/references/simplify/typescript.md
 
+# Retired audit report template (Homeport draws the page from the audit report data).
+.claude/skills/my-audit/assets/report.html
+.claude/skills/my-audit/references/report.md
+
 # Former global skills. Remove only distributed files so local additions in
 # these directories survive. The relocated skills have different target paths.
 .claude/skills/my-bulk-read/SKILL.md

@@ -45,7 +45,8 @@ brittle, too costly, or impractical to automate.
 
 ## Report
 
-Use the normal audit delivery, with .ccv/artifacts/guardrails-<repo>-<YYYYMMDD>.html when available.
+Use the normal audit delivery, with .ccv/artifacts/guardrails-<repo>-<YYYYMMDD>.json when available.
+The findings are the unimplemented proposals and the uncovered classes.
 Include the scope and excluded count, baseline → after coverage and check runtime, proposed coverage,
 unpreventable count, why the search stopped, and the issues needing attention. List added checks
 with identifiers, kind, location, entrypoint, bugs and proof, check result, and runtime change.
