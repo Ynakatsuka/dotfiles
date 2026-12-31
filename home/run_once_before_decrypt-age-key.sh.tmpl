@@ -24,8 +24,21 @@ if [ -z "$AGE_CMD" ]; then
     exit 0
 fi
 
+# chezmoi runs a failed run_once script again on the next apply, so every
+# failure must end with a non-zero status.
+fail() {
+    echo "[ERROR] $1" >&2
+    echo "[ERROR] No age key was saved. Run 'chezmoi apply' to try again." >&2
+    exit 1
+}
+
 echo "[INFO] Decrypting age key (passphrase required once)..."
-mkdir -p "$(dirname "$KEY_PATH")"
-"$AGE_CMD" -d -o "$KEY_PATH" "$ENCRYPTED_KEY"
-chmod 600 "$KEY_PATH"
+KEY_DIR="$(dirname "$KEY_PATH")"
+mkdir -p "$KEY_DIR" || fail "Could not create $KEY_DIR"
+# age can leave partial output when it fails, and any file at KEY_PATH counts as
+# the key, so move the output there only when it is complete. mktemp sets mode 600.
+TMP_KEY="$(mktemp "$KEY_PATH.XXXXXX")" || fail "Could not create a temporary file in $KEY_DIR"
+trap 'rm -f "$TMP_KEY"' EXIT
+"$AGE_CMD" -d -o "$TMP_KEY" "$ENCRYPTED_KEY" || fail "Could not decrypt $ENCRYPTED_KEY"
+mv "$TMP_KEY" "$KEY_PATH" || fail "Could not save the age key to $KEY_PATH"
 echo "[INFO] Age key cached at $KEY_PATH"
