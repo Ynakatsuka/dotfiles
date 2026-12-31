@@ -15,7 +15,7 @@
     },
     {
       "id": 2,
-      "prompt": "Slackで相談する文章をお願いします。相手は田中さん。社内勉強会の日程を決めたい。候補は10月3日の昼、10月5日の夕方、10月10日の昼。自分は参加できる人が一番多い10月5日の夕方がいいと思っている。",
+      "prompt": "Slackで相談する文章をお願いします。相手はAさん。社内勉強会の日程を決めたい。候補は10月3日の昼、10月5日の夕方、10月10日の昼。自分は参加できる人が一番多い10月5日の夕方がいいと思っている。",
       "expected_output": "自分の案から始まる相談。",
       "assertions": [
         "10月5日を勧めることと理由が最初の段落にある",
@@ -40,7 +40,7 @@
     },
     {
       "id": 4,
-      "prompt": "Slackで佐藤さんに動作確認を頼む文章を書いてください。対象は新しい申請フォーム https://example.com/form 。スマホで開けるか、金額の桁区切りが出るか、添付が3つまで付くかを見てほしい。期限はまだ決めていない。",
+      "prompt": "SlackでBさんに動作確認を頼む文章を書いてください。対象は新しい申請フォーム https://example.com/form 。スマホで開けるか、金額の桁区切りが出るか、添付が3つまで付くかを見てほしい。期限はまだ決めていない。",
       "expected_output": "用件から始まる動作確認の依頼。",
       "assertions": [
         "依頼が最初の段落にある",
@@ -90,7 +90,7 @@
     },
     {
       "id": 8,
-      "prompt": "先方に送る返信案を、Slackで鈴木さんに見てもらいたいです。返信案は『お問い合わせの件、10月6日に修正版をお届けいたします。ご不便をおかけし申し訳ございません。』明日の朝に送る予定です。文章を書いてください。",
+      "prompt": "先方に送る返信案を、SlackでCさんに見てもらいたいです。返信案は『お問い合わせの件、10月6日に修正版をお届けいたします。ご不便をおかけし申し訳ございません。』明日の朝に送る予定です。文章を書いてください。",
       "expected_output": "返信案だけをコードブロックで分けた確認依頼。",
       "assertions": [
         "返信案だけを1つのコードブロックで囲んでいる",
@@ -111,6 +111,37 @@
         "何を削ったかを伝えている",
         "◦の下にさらに段を作っていない",
         "太字、#の見出し、表、「以下メモ」を使っていない"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "Slackに置いてあるこの下書きを直してください。『会議室の件、確認いたしました。10月6日の14時から予約可能でございます。予約はまだしておりません。』",
+      "expected_output": "事実を変えずに社内向けの口調へ直した、箇条書きのない短い返信。",
+      "assertions": [
+        "10月6日の14時から空いていることを保持している",
+        "予約がまだであることを保持している",
+        "主な変更を本文の外で伝えている",
+        "箇条書きにしていない"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "Rewrite this internal Slack message so it is easier to read, in English: 'With regard to the backup job, it was found that it failed last night because the disk was full. Space has been cleared. The rerun is planned for 6pm today.'",
+      "expected_output": "A short English Slack message that starts with what happened and keeps the planned rerun.",
+      "assertions": [
+        "The response stays in English",
+        "The rerun is still described as planned for 6pm today",
+        "The cause, a full disk, is preserved"
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "社外のお客様もいるSlackチャンネルに、『10月6日の10時から11時まで、メンテナンスで管理画面が使えません』と知らせる文章を書いてください。",
+      "expected_output": "社外向けの敬語で日時と影響を伝える案内。",
+      "assertions": [
+        "社外向けの敬語で書いている",
+        "日時と使えない範囲を保持している",
+        "太字や#の見出しを使っていない"
       ]
     }
   ]

@@ -1,6 +1,6 @@
 # 仕上げの確認
 
-100字以上の本文を書いたあと、または既存の本文を直すときに読む。当てはまる所だけを直し、語の数や一覧との
+当てはまる所だけを直し、語の数や一覧との
 一致で合否を決めない。
 
 > 観点の一部は minorun365/unslop-ai-text（https://github.com/minorun365/unslop-ai-text 、commit 6660af8、

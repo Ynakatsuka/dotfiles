@@ -16,9 +16,9 @@ Use the Slack app tools (`mcp__codex_apps__slack_slack_*`). If they are not load
 ## Draft or send
 
 - Never send or schedule on your own: when asked to write (draft, reply, share, or post), always stop at an unsent draft unless the task explicitly states the user instructed sending directly rather than drafting. A draft stays unsent until the user sends it.
-- Use the message text given in the task unchanged: keep its wording, line breaks, blank lines, and bullets, and replace only names to mention with `<@USER_ID>`. If the task asks you to write the text, follow the `my-slack-writer` skill first.
+- Use the message text given in the task unchanged: keep its wording, line breaks, blank lines, and bullets, and replace only names to mention with `<@USER_ID>`. If the task asks you to write the text, first follow the `my-slack-writer` skill for internal messages, or the rules for messages people outside the company read in `AGENTS.md`.
 - A bare URL on its own line works as a link. Use `<URL|label>` only when the text needs a labeled link.
-- Draft: `slack_send_message_draft(channel_id, message, thread_ts?)`. If a draft already exists for that channel or thread, stop and report; do not delete or overwrite the user's draft. Drafts have dropped blank lines between paragraphs before, so compare the returned text with the given text and report any missing blank line.
+- Draft: `slack_send_message_draft(channel_id, message, thread_ts?)`. If a draft already exists for that channel or thread, stop and report; do not delete or overwrite the user's draft. Drafts have dropped blank lines between paragraphs before, so compare the returned text with the text you passed and report any difference.
 - Send: `slack_send_message(channel_id, message, thread_ts?)`. Scheduled send: `slack_schedule_message(channel_id, message, post_at, thread_ts?)`, where `post_at` is Unix seconds.
 - Report the channel, `thread_ts`, and the draft ID, message `ts`, or link from the result.
 
