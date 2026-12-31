@@ -16,8 +16,8 @@ Usage:
   main.sh --plan <full|standard|minimal> [--dry-run]
 
 Plans:
-  full      Xcode + Homebrew + Brewfile + system defaults + dotfiles (with age) + mise install
-  standard  Xcode + Homebrew + Brewfile + dotfiles + mise install (no macOS defaults)
+  full      Homebrew + Xcode tools + Brewfile + system defaults + dotfiles (with age) + mise install
+  standard  Homebrew + Xcode tools + Brewfile + dotfiles + mise install (no macOS defaults)
   minimal   Dotfiles only (chezmoi apply)
 USAGE
 }
@@ -59,24 +59,10 @@ run_dotfiles() {
   run bash "${SCRIPT_DIR}/45_dotfiles.sh"
 }
 
-apply_macos_defaults() {
-  local mise_cmd mise_config
-
-  if ! mise_cmd="$(resolve_mise)"; then
-    warn "mise not found after Homebrew setup. Aborting."
-    exit 1
-  fi
-
-  mise_config="${ROOT_DIR}/home/private_dot_config/mise/config.toml"
-  log "Applying macOS defaults from mise config"
-  run env MISE_GLOBAL_CONFIG_FILE="$mise_config" \
-    "$mise_cmd" bootstrap macos defaults apply -C / --yes
-}
-
 case "$PLAN" in
   full | standard)
     log "Plan: $PLAN"
-    run bash "${SCRIPT_DIR}/00_xcode_brew.sh"
+    run bash "${SCRIPT_DIR}/00_homebrew.sh"
 
     if ! BREW=$(resolve_brew); then
       warn "Homebrew not found after install. Aborting."
@@ -84,8 +70,18 @@ case "$PLAN" in
     fi
     run "$BREW" bundle --file "${SCRIPT_DIR}/Brewfile"
 
+    # A shell started before Homebrew was installed does not have it on PATH.
+    activate_brew
+    ensure_mise
+
+    # The Homebrew installer already installs the tools on a new Mac, because
+    # mise itself comes from the Brewfile. This covers a Mac that lost them.
+    apply_mise_bootstrap "$MISE_CONFIG" macos command-line-tools apply ||
+      warn "Installing the Command Line Tools failed (try manually: xcode-select --install)"
+
     if [ "$PLAN" = full ]; then
-      apply_macos_defaults
+      log "Applying macOS defaults from mise config"
+      apply_mise_bootstrap "$MISE_CONFIG" macos defaults apply
     fi
 
     run_dotfiles
@@ -97,6 +93,8 @@ case "$PLAN" in
 
   minimal)
     log "Plan: minimal"
+    activate_brew || true
+    ensure_mise
     run_dotfiles
     ;;
 

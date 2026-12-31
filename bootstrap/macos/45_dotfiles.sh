@@ -15,33 +15,9 @@ if ! command -v git >/dev/null 2>&1; then
   exit 1
 fi
 
-# Ensure prezto
-if [ ! -d "${ZDOTDIR:-$HOME}/.zprezto" ]; then
-  if confirm "Clone prezto?"; then
-    git clone --recursive https://github.com/sorin-ionescu/prezto.git "${ZDOTDIR:-$HOME}/.zprezto"
-  else
-    warn "Skipped prezto clone"
-  fi
-else
-  log "prezto already exists"
-fi
+clone_managed_repos
 
-# Ensure tmux plugin manager
-if [ ! -d "$HOME/.tmux/plugins/tpm" ]; then
-  if confirm "Clone tmux plugin manager (tpm)?"; then
-    git clone https://github.com/tmux-plugins/tpm "$HOME/.tmux/plugins/tpm"
-  else
-    warn "Skipped tpm clone"
-  fi
-else
-  log "tpm already exists"
-fi
-
-if ! command -v chezmoi >/dev/null 2>&1; then
-  log "Installing chezmoi via the official installer"
-  install_chezmoi_official -c
-  export PATH="$HOME/.local/bin:$PATH"
-fi
+install_managed_chezmoi
 
 # Choose remote protocol for chezmoi init
 log "Prepare to initialize chezmoi source"
@@ -61,19 +37,12 @@ fi
 
 if confirm "Run 'chezmoi -S $source_dir init --apply' from $remote ?"; then
   mkdir -p "$(dirname "$source_dir")"
-  chezmoi -S "$source_dir" init --apply "$remote"
+  run_managed_chezmoi -S "$source_dir" init --apply "$remote"
 else
   warn "Skipped chezmoi init/apply"
 fi
 
-# Optional: change login shell to zsh (macOS default is zsh, keep optional)
-if [ "$(dscl . -read /Users/"$USER" UserShell 2>/dev/null | awk '{print $2}')" != "$(command -v zsh)" ]; then
-  if confirm "Change your login shell to zsh?"; then
-    chsh -s "$(command -v zsh)"
-  else
-    log "Keeping current login shell"
-  fi
-fi
+set_login_shell
 
 # Install agent CLIs via their vendor install scripts
 install_cli_via_script claude "Claude Code" https://claude.ai/install.sh

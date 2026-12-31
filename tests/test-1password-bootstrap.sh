@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise the 1Password installer and Linux bootstrap routing without host changes.
+# Exercise the apt package sets, the 1Password installer, and Linux bootstrap routing without host changes.
 set -euo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,8 +22,10 @@ MAIN="$REPO_DIR/bootstrap/linux/main.sh"
 TEST_CALLS="$TEST_DIR/calls"
 TEST_OUTPUT="$TEST_DIR/output"
 
-mkdir -p "$BIN_DIR" "$TEST_DIR/tmp" "$REPO_DIR/bootstrap/lib" "$MODULE_DIR"
+mkdir -p "$BIN_DIR" "$TEST_DIR/tmp" "$TEST_DIR/apt/sources.list.d" "$REPO_DIR/bootstrap/lib" "$MODULE_DIR"
 cp "$ROOT_DIR/bootstrap/lib/common.sh" "$REPO_DIR/bootstrap/lib/common.sh"
+sed "s#^APT_DIR=.*#APT_DIR=$TEST_DIR/apt#" "$ROOT_DIR/bootstrap/lib/apt.sh" >"$REPO_DIR/bootstrap/lib/apt.sh"
+cp -R "$ROOT_DIR/bootstrap/linux/packages" "$REPO_DIR/bootstrap/linux/packages"
 cp "$ROOT_DIR/bootstrap/linux/modules/15_1password.sh" "$INSTALLER"
 cp "$ROOT_DIR/bootstrap/linux/main.sh" "$MAIN"
 cat >>"$REPO_DIR/bootstrap/lib/common.sh" <<'EOF'
@@ -46,26 +48,19 @@ set -euo pipefail
 printf 'install ok installed\n'
 [ "${TEST_INSTALLED:-0}" = 1 ]
 EOF
-cat >"$BIN_DIR/curl" <<'EOF'
+cat >"$BIN_DIR/mise" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-{
-  printf 'curl'
-  printf ' %s' "$@"
-  printf '\n'
-} >>"$TEST_CALLS"
-[ "${TEST_FAIL:-}" != curl ] || exit 7
-while [ $# -gt 0 ]; do
-  if [ "$1" = -o ]; then
-    shift
-    package_file="$1"
-    case "$package_file" in "$TEST_DIR"/*) ;; *) exit 78 ;; esac
-    printf 'dummy package\n' >"$package_file"
-    exit 0
-  fi
-  shift
-done
-exit 64
+if [ "$1" = --version ]; then
+  printf '%s linux-x64 (2026-12-28)\n' "${TEST_MISE_VERSION:-2026.12.21}"
+  exit 0
+fi
+name="$(basename "$MISE_GLOBAL_CONFIG_FILE" .toml)"
+printf 'mise %s %s\n' "$name" "$*" >>"$TEST_CALLS"
+case " $* " in *' --dry-run '*) exit 0 ;; esac
+[ "${TEST_FAIL:-}" != key ] || exit 1
+touch "$TEST_DIR/apt/sources.list.d/mise-$name.sources"
+[ "${TEST_FAIL:-}" != install ]
 EOF
 cat >"$BIN_DIR/sudo" <<'EOF'
 #!/usr/bin/env bash
@@ -75,14 +70,13 @@ set -euo pipefail
   printf ' %s' "$@"
   printf '\n'
 } >>"$TEST_CALLS"
-case "$*" in
-  'apt-get update') [ "${TEST_FAIL:-}" != apt-update ] ;;
-  'apt-get install -y '*)
-    package_file="${4:-}"
-    [ -f "$package_file" ] && [ -r "$package_file" ] || exit 1
-    printf 'package-readable:%s\n' "$package_file" >>"$TEST_CALLS"
-    [ "${TEST_FAIL:-}" != apt-install ]
+# BSD mv has no --backup, so rename with the last two arguments only.
+case "$1" in
+  mv)
+    [ "${*: -2:1}" != "${TEST_FAIL_MV:-}" ] || exit 1
+    exec mv "${@: -2}"
     ;;
+  rm) exec "$@" ;;
   *) exit 64 ;;
 esac
 EOF
@@ -101,7 +95,7 @@ esac
 EOF
 chmod +x "$BIN_DIR/"*
 
-for module in 00_base 05_expressvpn 20_docker 25_nvidia_container 10_gpu_nvidia 30_clis 40_dotfiles 99_cleanup; do
+for module in 00_base 05_expressvpn 20_docker 10_gpu_nvidia 30_clis 40_dotfiles 99_cleanup; do
   cat >"$MODULE_DIR/$module.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -138,15 +132,12 @@ assert_no_calls() {
   [ ! -s "$TEST_CALLS" ] || fail 'unexpected calls were logged'
 }
 
-package_from_curl() {
-  sed -n 's/^curl .* -o //p' "$TEST_CALLS"
+sources() {
+  (cd "$TEST_DIR/apt/sources.list.d" && printf '%s ' *)
 }
 
-assert_package_cleaned() {
-  local package_file="$1"
-  [ -n "$package_file" ] || fail 'package path was not logged'
-  [ ! -e "$package_file" ] || fail "package was not removed: $package_file"
-  [ ! -e "${package_file%/*}" ] || fail "package directory was not removed: ${package_file%/*}"
+assert_sources() {
+  [ "$(sources)" = "$1 " ] || fail "expected sources '$1', found '$(sources)'"
 }
 
 run_installer() {
@@ -155,11 +146,8 @@ run_installer() {
 
 : >"$TEST_CALLS"
 run_installer --dry-run
-assert_contains "$TEST_OUTPUT" 'https://downloads.1password.com/linux/debian/amd64/stable/1password-latest.deb'
-assert_contains "$TEST_OUTPUT" 'apt-get install -y'
-assert_no_calls
-downloaded="$(find "$TEST_DIR" -type f -name 1password.deb -print)"
-[ -z "$downloaded" ] || fail 'dry-run created a package file'
+assert_contains "$TEST_CALLS" 'mise 1password bootstrap packages apply --dry-run'
+assert_not_contains "$TEST_CALLS" 'sudo'
 
 : >"$TEST_CALLS"
 if run_installer --unknown; then fail 'installer accepted an unknown option'; fi
@@ -178,42 +166,76 @@ export TEST_ARCH TEST_INSTALLED
 run_installer
 assert_no_calls
 
-: >"$TEST_CALLS"
+# The package registers its own source, so the one mise wrote must not stay.
 TEST_INSTALLED=0
 export TEST_INSTALLED
-unset TEST_FAIL
+APT_SOURCES="$TEST_DIR/apt/sources.list.d"
 run_installer
-package_file="$(sed -n 's/^sudo apt-get install -y //p' "$TEST_CALLS")"
-[ "${package_file##*/}" = 1password.deb ] || fail 'install package path was not logged'
-assert_contains "$TEST_CALLS" "package-readable:$package_file"
-awk '/^curl / { curl_line = NR } /^sudo apt-get update$/ { update_line = NR } /^sudo apt-get install -y / { install_line = NR } /^package-readable:/ { readable_line = NR } END { exit !(curl_line > 0 && update_line > curl_line && install_line > update_line && readable_line > install_line) }' "$TEST_CALLS" || fail 'install calls were out of order'
-assert_package_cleaned "$package_file"
+assert_contains "$TEST_CALLS" 'mise 1password bootstrap packages apply'
+assert_contains "$TEST_OUTPUT" 'did not register its own APT source'
+assert_sources 'mise-1password.sources'
+printf 'Types: deb\nURIs: https://downloads.1password.com/linux/debian/amd64\n' >"$APT_SOURCES/1password.sources"
+TEST_INSTALLED=1 run_installer
+assert_sources '1password.sources'
 
-: >"$TEST_CALLS"
-TEST_FAIL=curl
-export TEST_FAIL
-if run_installer; then fail 'installer ignored curl failure'; fi
-package_file="$(package_from_curl)"
-assert_not_contains "$TEST_CALLS" 'sudo '
-assert_package_cleaned "$package_file"
+rm "$APT_SOURCES/1password.sources"
 
-: >"$TEST_CALLS"
-TEST_FAIL=apt-update
-export TEST_FAIL
-if run_installer; then fail 'installer ignored apt update failure'; fi
-package_file="$(package_from_curl)"
-assert_contains "$TEST_CALLS" 'sudo apt-get update'
-assert_not_contains "$TEST_CALLS" 'sudo apt-get install -y'
-assert_package_cleaned "$package_file"
+# --- An earlier source for the same repository makes apt-get update fail, so it is replaced ---
+run_apt() {
+  : >"$TEST_CALLS"
+  # shellcheck disable=SC2016
+  "$BASH_BIN" -c 'set -euo pipefail; . "$1/common.sh"; . "$1/apt.sh"; shift; [ "$1" != --dry-run ] || { enable_dry_run; shift; }; apply_apt_packages "$1"' \
+    _ "$REPO_DIR/bootstrap/lib" "$@" >"$TEST_OUTPUT" 2>&1
+}
+reset_sources() {
+  rm -f "$APT_SOURCES"/*
+  printf 'deb https://example.invalid/other jammy main\n' >"$APT_SOURCES/other.list"
+  printf '%s\n' "$1" >"$APT_SOURCES/$2"
+}
 
-: >"$TEST_CALLS"
-TEST_FAIL=apt-install
-export TEST_FAIL
-if run_installer; then fail 'installer ignored apt install failure'; fi
-package_file="$(sed -n 's/^sudo apt-get install -y //p' "$TEST_CALLS")"
-assert_contains "$TEST_CALLS" "package-readable:$package_file"
-assert_package_cleaned "$package_file"
-unset TEST_FAIL
+docker_line='deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu jammy stable'
+reset_sources "$docker_line" docker.list
+run_apt --dry-run docker
+assert_sources 'docker.list other.list'
+run_apt docker
+assert_sources 'docker.list.disabled mise-docker.sources other.list'
+run_apt docker
+assert_sources 'docker.list.disabled mise-docker.sources other.list'
+
+# shellcheck disable=SC2016
+reset_sources 'deb https://nvidia.github.io/libnvidia-container/stable/deb/$(ARCH) /' nvidia-container-toolkit.list
+run_apt nvidia-container
+assert_sources 'mise-nvidia-container.sources nvidia-container-toolkit.list.disabled other.list'
+
+reset_sources $'Types: deb\nURIs:\n https://download.docker.com/linux/ubuntu/\nSuites: jammy' docker.sources
+run_apt docker
+assert_sources 'docker.sources.disabled mise-docker.sources other.list'
+
+# Without the new source the old one comes back; with it, the old one would conflict.
+reset_sources "$docker_line" docker.list
+if TEST_FAIL=key run_apt docker; then fail 'a failed source was ignored'; fi
+assert_sources 'docker.list other.list'
+if TEST_FAIL=install run_apt docker; then fail 'a failed install was ignored'; fi
+assert_sources 'docker.list.disabled mise-docker.sources other.list'
+
+# A failed rename puts back the files renamed before it.
+reset_sources "$docker_line" a.list
+printf '%s\n' "$docker_line" >"$APT_SOURCES/b.list"
+if TEST_FAIL_MV="$APT_SOURCES/b.list" run_apt docker; then fail 'a failed rename was ignored'; fi
+assert_sources 'a.list b.list other.list'
+
+for mixed in \
+  "$docker_line"$'\ndeb https://example.invalid/mixed jammy main' \
+  'URIs: https://download.docker.com/linux/ubuntu https://example.invalid/mixed' \
+  $'URIs: https://download.docker.com/linux/ubuntu\n https://example.invalid/mixed\nSuites: jammy'; do
+  reset_sources "$mixed" docker.sources
+  if run_apt docker; then fail 'a file with another repository was replaced'; fi
+  assert_sources 'docker.sources other.list'
+  assert_no_calls
+done
+reset_sources "# $docker_line" docker.list
+run_apt docker
+assert_sources 'docker.list mise-docker.sources other.list'
 
 # The existing Linux orchestrator expands empty arrays under nounset, which
 # requires Bash 4.4+. macOS ships Bash 3.2; installer cases still run there.
@@ -251,6 +273,13 @@ assert_contains "$TEST_CALLS" '15_1password.sh --dry-run'
 if run_main --user-only --with-1password; then fail 'user-only accepted --with-1password'; fi
 assert_no_calls
 if run_main --plan standard --with-1password; then fail 'standard plan accepted --with-1password'; fi
+assert_no_calls
+run_main --with-nvidia-container --dry-run
+assert_contains "$TEST_CALLS" 'mise nvidia-container bootstrap packages apply --dry-run'
+run_main --plan full --dry-run
+assert_not_contains "$TEST_CALLS" 'mise nvidia-container'
+if TEST_MISE_VERSION=2026.11.15 run_main --plan full; then fail 'an old mise was accepted'; fi
+assert_contains "$TEST_OUTPUT" 'mise 2026.11.16 or later is required'
 assert_no_calls
 for option in --with-gpu --with-expressvpn --with-docker --with-nvidia-container --with-cleanup; do
   if run_main --plan minimal "$option"; then fail "minimal plan accepted $option"; fi

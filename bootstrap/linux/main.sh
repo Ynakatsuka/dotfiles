@@ -5,6 +5,8 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 ROOT_DIR=$(cd -- "${SCRIPT_DIR}/../.." &>/dev/null && pwd)
 # shellcheck source=../lib/common.sh
 . "${ROOT_DIR}/bootstrap/lib/common.sh"
+# shellcheck source=../lib/apt.sh
+. "${ROOT_DIR}/bootstrap/lib/apt.sh"
 
 WITH_GPU=0
 WITH_EXPRESSVPN=0
@@ -34,7 +36,7 @@ Options:
   --with-1password           Install 1Password and its APT update repository (amd64).
   --with-docker              Install Docker CE + plugins.
   --with-nvidia-container    Install NVIDIA Container Toolkit.
-  --with-clis                Install age/mise/tailscale/claude/antigravity (non mise-managed CLIs).
+  --with-clis                Install age/tailscale/claude/antigravity.
   --with-dotfiles            Setup prezto/tpm/chezmoi (guarded).
   --with-cleanup             Run apt autoremove at the end.
   --xdg-english-dirs         Convert XDG user dirs to English (guarded).
@@ -48,6 +50,8 @@ Plans:
   standard  CLIs + dotfiles + mise install (no sudo except the optional Tailscale install;
             age is installed by mise after the first apply)
   minimal   Dotfiles only (chezmoi apply)
+
+Every run needs mise and offers to install it for the current user when missing.
 USAGE
 }
 
@@ -135,7 +139,11 @@ if [ "$USER_ONLY" -eq 0 ]; then
   require_cmd apt-get
 else
   require_ubuntu
+  # Keep mise from asking for sudo, for example to change the login shell.
+  export MISE_SYSTEM_PACKAGES_SUDO=false
 fi
+
+ensure_mise
 
 # Build flag arrays up-front so module invocations can pass them quoted.
 # Arrays let us avoid SC2046 word-splitting warnings without disabling the check.
@@ -169,8 +177,8 @@ if [ "$WITH_DOCKER" -eq 1 ]; then
 fi
 
 if [ "$WITH_NVIDIA_CONTAINER" -eq 1 ]; then
-  log "Running 25_nvidia_container.sh"
-  "${SCRIPT_DIR}/modules/25_nvidia_container.sh" "${DRY_RUN_ARGS[@]}"
+  log "Installing NVIDIA Container Toolkit"
+  apply_apt_packages nvidia-container
 fi
 
 GPU_DONE=0

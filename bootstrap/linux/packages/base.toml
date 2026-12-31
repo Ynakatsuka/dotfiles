@@ -1,0 +1,11 @@
+[bootstrap.packages]
+"apt:openssh-server" = "latest"
+"apt:curl" = "latest"
+"apt:wget" = "latest"
+"apt:git" = "latest"
+"apt:vim" = "latest"
+"apt:htop" = "latest"
+"apt:zsh" = "latest"
+"apt:tmux" = "latest"
+"apt:ca-certificates" = "latest"
+"apt:gnupg" = "latest"

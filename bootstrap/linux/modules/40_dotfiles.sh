@@ -8,31 +8,13 @@ ROOT_DIR=$(cd -- "${SCRIPT_DIR}/../../.." &>/dev/null && pwd)
 
 parse_dry_run_args "$@"
 
-if [ -d "${ZDOTDIR:-$HOME}/.zprezto" ]; then
-  log "prezto already installed, skipping"
-elif confirm "Clone prezto?"; then
-  run git clone --recursive https://github.com/sorin-ionescu/prezto.git "${ZDOTDIR:-$HOME}/.zprezto"
-fi
+clone_managed_repos
 
-if [ -d "$HOME/.tmux/plugins/tpm" ]; then
-  log "tpm already installed, skipping"
-elif confirm "Clone tmux plugin manager (tpm)?"; then
-  run git clone https://github.com/tmux-plugins/tpm "$HOME/.tmux/plugins/tpm"
-fi
-
-chezmoi_cmd=""
-if command -v chezmoi >/dev/null 2>&1; then
-  chezmoi_cmd="$(command -v chezmoi)"
-elif [ -x "$HOME/.local/bin/chezmoi" ]; then
-  chezmoi_cmd="$HOME/.local/bin/chezmoi"
-elif confirm "Install chezmoi?"; then
-  install_chezmoi_official -lc
-  chezmoi_cmd="$HOME/.local/bin/chezmoi"
-fi
-
-if [ -z "$chezmoi_cmd" ]; then
+if ! managed_tool_installed chezmoi && ! confirm "Install chezmoi via mise?"; then
   warn "chezmoi not installed; skipped applying the dotfiles"
 else
+  install_managed_chezmoi
+
   # Choose remote protocol for chezmoi init
   log "Prepare to initialize chezmoi source"
   log "1) SSH (git@github.com:...) requires working SSH auth"
@@ -54,16 +36,12 @@ else
     run mkdir -p "$(dirname "$source_dir")"
     # init clones only when the source is missing; an existing checkout is applied
     # as is, without contacting the remote.
-    run "$chezmoi_cmd" -S "$source_dir" init --apply "$remote"
+    run_managed_chezmoi -S "$source_dir" init --apply "$remote"
   else
     warn "Skipped chezmoi init/apply"
   fi
 fi
 
-if [ "$(getent passwd "$USER" | cut -d: -f7)" = "$(command -v zsh 2>/dev/null)" ]; then
-  log "Login shell already zsh, skipping"
-elif confirm "Change login shell to zsh?"; then
-  run chsh -s "$(command -v zsh)" || warn "chsh failed (try manually: chsh -s $(command -v zsh))"
-fi
+set_login_shell
 
 log "Dotfiles module completed"
