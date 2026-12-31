@@ -54,7 +54,7 @@
 - For GPU Python, run `nvidia-smi` first and set `CUDA_VISIBLE_DEVICES` explicitly.
 - In UIs and documents, avoid unnecessary secondary labels and descriptions; let the layout explain.
 - For UI or layout proposals, follow `my-visual` to show mock screens.
-- For system, flow, causal, or structural comparison diagrams in reports, follow `my-diagram`.
+- For report diagrams of a structure that text or a table cannot show at a glance (boundaries, merges and loops, exchanges over time, structural changes), follow `my-diagram`; give tables, numbers, and straight steps to Homeport's own parts.
 - When explaining an ADR, architecture, design, or how something works, follow `my-explain`.
 - When writing the contents of a Homeport Inbox note, use the `post_inbox_item` note fields.
 

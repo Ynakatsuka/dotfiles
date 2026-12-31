@@ -60,19 +60,27 @@ Read `$HOME/.local/share/homeport-writing/references/style.md` first; it holds t
   comparisons (investigations, root-cause analyses, design comparisons, explanations, proposals),
   default to the `story` template. Write each chapter's `heading` and 1-sentence `conclusion` so
   reading the top outline from top to bottom tells one coherent story from problem to conclusion.
-  Put a key diagram (`image`), `table`, `flow`, or `bars` in each chapter instead of long prose.
+  Put a `table`, `comparison`, `bars`, `flow`, or a structure diagram (`image`) in each chapter
+  instead of long prose. A chapter takes only one of `image`, `flow`, and `bars`.
+- A long `plan`, `research`, `audit`, or `experiment` belongs in a report, not in the note: when
+  `get_report_guide` is available, have it written as JSON and saved with `register_artifact`,
+  attach it, and keep the note to what the user has to decide.
 - For diagrams and visuals, pick the right tool:
-  - Use `my-diagram` for general report diagrams (system architecture, process flows, causal
-    chains, and before/after or option structural comparisons) as phone-readable 2× PNG images, inspect
-    them, call `preview_image`, and pass the returned `previewId` with a concise `alt`.
+  - Give rows, numbers, options, stages, and checks as data (`table`, `bars`, `comparison`, `plan`,
+    `checks`), never as an image.
+  - Use `my-diagram` only for a structure that text or a table cannot show at a glance: what crosses
+    a boundary, merges and loops, who does what over time, positions on two axes, or parts added and
+    removed. Call `preview_image` and pass the returned `previewId` with a concise `alt`.
   - Use `my-visual` only for UI/screen layout mockups.
   - Use `flow` only for a very short inline sequence (2–6 steps). Always set
     `"mark": "ok" | "warn" | "ng"` on at least one focus step in every `flow` (`chapters[].flow`,
     `comparison.options[].flow`, and `incident.cause`); `mark` is optional per step in the schema,
     but a `flow` with no marked step is rejected.
   - For detailed architecture or ADR rationale (evidence, rejected alternatives, invariants), use
-    `my-explain` to produce both the HTML artifact (`htmlUrl` in `note.links`) and the matching
-    `story` chapters + key `my-diagram` PNG images (`previewId` in `chapters[].image`).
+    `my-explain` to produce both the HTML artifact and the matching `story` chapters, with a
+    `my-diagram` image (`previewId` in `chapters[].image`) where one helps.
+  - Attach a saved report or HTML artifact through `attachments`; `note.links` takes only http(s)
+    URLs, so a Homeport `htmlUrl` is refused there.
 - Name each link after its destination, never 「こちら」 or 「詳細」.
 
 A verification, as passed to `post_inbox_item`:
