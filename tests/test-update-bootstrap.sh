@@ -68,7 +68,7 @@ EOF
 cat >"$TEST_DIR/home/.local/bin/dotfiles-brew-upgrade" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-echo brew-upgrade >>"$TEST_CALLS"
+echo "brew-upgrade${*:+ $*}" >>"$TEST_CALLS"
 EOF
 cat >"$TEST_DIR/bin/claude" <<'EOF'
 #!/usr/bin/env bash
@@ -99,7 +99,7 @@ assert_calls() {
 run_maintenance() {
   cp "$TEST_DIR/base.toml" "$MISE_GLOBAL_CONFIG_FILE"
   : >"$TEST_CALLS"
-  (cd "$TEST_DIR/project" && mise run maintenance >"$TEST_DIR/output" 2>&1)
+  (cd "$TEST_DIR/project" && mise run maintenance "$@" >"$TEST_DIR/output" 2>&1)
 }
 
 cp "$TEST_DIR/base.toml" "$MISE_GLOBAL_CONFIG_FILE"
@@ -117,6 +117,15 @@ fi
 
 run_maintenance
 assert_calls $'pull\napply-force\nverify\nupdated-config\nmise-up\nbrew-upgrade\nclaude-update\nsync-base-branches'
+
+run_maintenance --skip-casks
+assert_calls $'pull\napply-force\nverify\nupdated-config\nmise-up\nbrew-upgrade --skip-casks\nclaude-update\nsync-base-branches'
+
+if run_maintenance --unknown; then
+  echo 'FAIL: maintenance accepted an unknown argument' >&2
+  exit 1
+fi
+[ ! -s "$TEST_CALLS" ]
 
 export FAIL_AT=pull
 if run_maintenance; then

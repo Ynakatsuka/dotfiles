@@ -210,19 +210,27 @@ set -e
 description = "Apply and verify dotfiles, update mise tools, Homebrew packages, and Claude Code, then sync base branches of every ghq repository"
 run = """
 set -e
+maintenance() {
+  if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != "--skip-casks" ]; }; then
+    echo "[ERROR] maintenance accepts only --skip-casks" >&2
+    return 2
+  fi
 
-mise run -C / update-dotfiles --verify
-if command -v brew >/dev/null 2>&1; then
-  "$(chezmoi source-path ~/.local/bin/dotfiles-brew-upgrade)"
-else
-  echo "[INFO] brew not found, skipping Homebrew updates"
-fi
-if command -v claude >/dev/null 2>&1; then
-  claude update
-else
-  echo "[INFO] claude not found, skipping Claude Code update"
-fi
-"$(chezmoi source-path ~/.local/bin/git-sync-base-branches)"
+  mise run -C / update-dotfiles --verify
+  if command -v brew >/dev/null 2>&1; then
+    "$(chezmoi source-path ~/.local/bin/dotfiles-brew-upgrade)" "$@"
+  else
+    echo "[INFO] brew not found, skipping Homebrew updates"
+  fi
+  if command -v claude >/dev/null 2>&1; then
+    claude update
+  else
+    echo "[INFO] claude not found, skipping Claude Code update"
+  fi
+  "$(chezmoi source-path ~/.local/bin/git-sync-base-branches)"
+}
+# mise appends task arguments to this final command.
+maintenance
 """
 
 [tasks.sync-base-branches]

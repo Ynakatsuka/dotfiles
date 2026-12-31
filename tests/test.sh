@@ -56,6 +56,7 @@ register test-repo-guardrails bash tests/test-repo-guardrails.sh 'bash chezmoi j
 register test-reply-language-hook bash tests/test-reply-language-hook.sh 'bash python3'
 register test-rtk-rewrite-hook bash tests/test-rtk-rewrite-hook.sh 'bash jq'
 register test-runner bash tests/test-runner.sh 'bash'
+register test-scheduled-maintenance bash tests/test-scheduled-maintenance.sh 'bash chezmoi'
 register test-session-resume bash tests/test-session-resume.sh 'bash python3 zsh'
 register test-update-bootstrap bash tests/test-update-bootstrap.sh 'bash awk mise'
 register test-url-boundary-hook bash tests/test-url-boundary-hook.sh 'bash python3'
