@@ -1,1 +1,5 @@
 {{- include "AGENTS.md" }}
+
+## Antigravity Tool Usage
+
+- A `PreToolUse` hook denies `read_file` and `cat` of files over 350 lines without a range. Search for the relevant section or set `StartLine` and `EndLine`. To summarize large or several related files, run `bulk-read --question "<specific question>" <file>...`. It sends those files verbatim and returns a summary. Verify exact details before editing.

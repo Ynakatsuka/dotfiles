@@ -232,15 +232,31 @@ the script) and prints only its answer, and
 `~/.local/bin/bulk-read-guard` is a `PreToolUse` hook that denies unbounded
 `Read` and `cat` of text files over 350 lines. The guard catches accidental
 whole-file reads; it is not a security boundary. It is registered for
-Claude Code in `home/.chezmoitemplates/claude-settings.json` and for Codex by
-`home/dot_codex/hooks.json.tmpl`. For a summary, use
+Claude Code in `home/.chezmoitemplates/claude-settings.json`, for Codex by
+`home/dot_codex/hooks.json.tmpl`, and for Antigravity (`read_file` and
+`run_command`) by `home/dot_gemini/config/modify_hooks.json.tmpl`. For a summary, use
 `bulk-read --question "<specific question>" <file>...`. The command sends the
 files verbatim. Use a search or bounded read for exact lines and edits.
 
-Codex treats the guard as an unmanaged hook. After `chezmoi apply`, review and
-trust it with `/hooks` in an interactive Codex session; until then Codex skips
-it. Run `bash tests/test-delegation.sh` after changing any of the scripts,
-the threshold, or the hook registration.
+`~/.local/bin/long-output-guard` is a Codex `PostToolUse` hook. When a Git diff
+or a search prints over 16,000 bytes, it returns the beginning, the total line
+count, and the commands that read the remaining ranges. It pages only read-only
+commands, because reading on runs the command again. The limit comes from 45
+days of Codex records: 95.5% of these outputs were shorter, and it is close to
+the 350-line limit above at 45 bytes per line. Codex's own
+`tool_output_token_limit` does not affect shell output in code mode.
+
+Codex waits up to 5 minutes for a running command and returns as soon as it
+finishes. `code_mode.default_exec_yield_time_ms` in
+`home/dot_codex/private_config.toml.tmpl` covers the script cell; the waits
+inside it have no setting or hook, so `home/dot_codex/AGENTS.md.tmpl` instructs
+them.
+
+Codex treats both guards as unmanaged hooks. After `chezmoi apply`, review and
+trust them with `/hooks` in an interactive Codex session; until then Codex skips
+them. Run `bash tests/test-delegation.sh` and
+`bash tests/test-long-output-guard.sh` after changing the scripts, the limits,
+or the hook registration.
 
 ## Shortcuts
 
