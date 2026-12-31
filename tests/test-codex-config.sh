@@ -12,10 +12,7 @@ JQ_BIN="$(command -v jq)" || {
   echo "test-codex-config: jq is required" >&2
   exit 1
 }
-CHEZMOI_BIN="$(command -v chezmoi)" || {
-  echo "test-codex-config: chezmoi is required" >&2
-  exit 1
-}
+CHEZMOI_BIN="$(bash "$REPO_ROOT/tests/resolve-chezmoi.sh")"
 FIXTURE_HOME="$TMP_DIR/home"
 GHQ_REPO="$FIXTURE_HOME/ghq-repo"
 EXTERNAL_PROJECT="$TMP_DIR/external project"

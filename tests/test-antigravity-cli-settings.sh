@@ -11,10 +11,7 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 SCRIPT="$REPO_ROOT/home/dot_gemini/antigravity-cli/modify_private_settings.json"
-CHEZMOI_BIN="$(command -v chezmoi)" || {
-  echo "test-antigravity-cli-settings: chezmoi is required" >&2
-  exit 1
-}
+CHEZMOI_BIN="$(bash "$REPO_ROOT/tests/resolve-chezmoi.sh")"
 # Step 6 applies with --parent-dirs, which older chezmoi releases lack.
 [[ "$("$CHEZMOI_BIN" apply --help 2>&1)" == *--parent-dirs* ]] || {
   echo "test-antigravity-cli-settings: chezmoi at $CHEZMOI_BIN lacks 'apply --parent-dirs'; upgrade chezmoi ($("$CHEZMOI_BIN" --version))" >&2

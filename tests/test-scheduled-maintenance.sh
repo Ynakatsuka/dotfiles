@@ -4,6 +4,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CHEZMOI_BIN="$(bash "$REPO_ROOT/tests/resolve-chezmoi.sh")"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -13,7 +14,7 @@ fail() {
 }
 
 RELOAD="$TMP_DIR/reload"
-chezmoi -S "$REPO_ROOT/home" execute-template \
+"$CHEZMOI_BIN" -S "$REPO_ROOT/home" execute-template \
   <"$REPO_ROOT/home/run_onchange_after_maintenance.sh.tmpl" >"$RELOAD"
 
 mkdir -p "$TMP_DIR/bin" "$TMP_DIR/home/Library/Logs"

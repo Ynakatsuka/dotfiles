@@ -12,10 +12,7 @@ fail() {
   exit 1
 }
 
-CHEZMOI_BIN="$(command -v chezmoi)" || {
-  echo "test-codex-skills-link: chezmoi is required" >&2
-  exit 1
-}
+CHEZMOI_BIN="$(bash "$REPO_ROOT/tests/resolve-chezmoi.sh")"
 
 FAKE_HOME="$TMP_DIR/home"
 RENDERED="$TMP_DIR/codex-skills-link"
