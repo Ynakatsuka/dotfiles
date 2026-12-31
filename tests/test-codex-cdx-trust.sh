@@ -3,6 +3,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CHEZMOI_BIN="$(bash "$REPO_ROOT/tests/resolve-chezmoi.sh")"
 CODEX_ZSH="$REPO_ROOT/home/private_dot_config/zsh/codex.zsh"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -43,7 +44,7 @@ done
 
 # Codex parses the -c value as TOML; decode it the same way.
 trusted_json="$(printf '%s\n' "${args[3]}" |
-  chezmoi --config "$TMP_DIR/chezmoi.toml" execute-template --with-stdin '{{ .chezmoi.stdin | fromToml | toJson }}')" ||
+  "$CHEZMOI_BIN" --config "$TMP_DIR/chezmoi.toml" execute-template --with-stdin '{{ .chezmoi.stdin | fromToml | toJson }}')" ||
   fail "trust override is not valid TOML: ${args[3]}"
 physical_project="$(cd "$PROJECT" && pwd -P)"
 jq -e --arg logical "$LINK/sub" --arg physical "$physical_project/sub" --arg root "$physical_project" \

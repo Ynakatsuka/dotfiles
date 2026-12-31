@@ -5,11 +5,12 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CHEZMOI_BIN="$(bash "$REPO_ROOT/tests/resolve-chezmoi.sh")"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-guardrails.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 # --- Python-backed static, template, and syntax guardrails + self-tests -------
-python3 -B - "$REPO_ROOT" "$TMP_DIR" <<'PY'
+python3 -B - "$REPO_ROOT" "$TMP_DIR" "$CHEZMOI_BIN" <<'PY'
 import ast
 import json
 import os
@@ -30,6 +31,7 @@ import tomllib
 
 repo_root = pathlib.Path(sys.argv[1])
 tmp_dir = pathlib.Path(sys.argv[2])
+chezmoi_bin = sys.argv[3]
 failures = []
 
 
@@ -285,7 +287,7 @@ chezmoi_env = {
 def render_template(source_path):
     return subprocess.run(
         [
-            "chezmoi",
+            chezmoi_bin,
             "--config",
             str(chezmoi_cfg),
             "--source",

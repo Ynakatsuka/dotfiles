@@ -8,7 +8,7 @@ trap 'rm -rf "$TEST_DIR"' EXIT
 OUTPUT="$TEST_DIR/output"
 CALLS="$TEST_DIR/calls"
 MODULES="$TEST_DIR/repo/bootstrap/linux/modules"
-CHEZMOI_BIN="$(command -v chezmoi)"
+CHEZMOI_BIN="$(bash "$ROOT_DIR/tests/resolve-chezmoi.sh")"
 
 fail() {
   printf 'test-bootstrap-dotfiles: %s\n' "$1" >&2

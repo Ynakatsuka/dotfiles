@@ -30,7 +30,7 @@ if [[ ! -x "$BASH_TEST_BIN" ]]; then
 fi
 
 # --- 1. Test chezmoi modify_hooks.json.tmpl merge behavior -------------------
-CHEZMOI_BIN="$(command -v chezmoi)" || fail "chezmoi is required"
+CHEZMOI_BIN="$(bash "$REPO_ROOT/tests/resolve-chezmoi.sh")"
 CHEZMOI_CONFIG="$TMP_DIR/chezmoi.toml"
 : >"$CHEZMOI_CONFIG"
 

@@ -68,19 +68,14 @@ echo "progress noise that must not reach stdout"
 EOF
 chmod +x "$TMP_DIR/bin/codex"
 
-# jq and chezmoi may come from mise shims, which the restricted PATH below
-# would drop; keep their directories reachable behind the fake codex.
+# Keep jq reachable behind the fake codex and resolve chezmoi before changing HOME.
 JQ_BIN="$(command -v jq)" || {
   echo "test-delegation: jq is required" >&2
   exit 1
 }
-CHEZMOI_BIN="$(command -v chezmoi)" || {
-  echo "test-delegation: chezmoi is required" >&2
-  exit 1
-}
+CHEZMOI_BIN="$(bash "$REPO_ROOT/tests/resolve-chezmoi.sh")"
 JQ_DIR="$(dirname "$JQ_BIN")"
-CHEZMOI_DIR="$(dirname "$CHEZMOI_BIN")"
-export PATH="$TMP_DIR/bin:$JQ_DIR:$CHEZMOI_DIR:/usr/bin:/bin"
+export PATH="$TMP_DIR/bin:$JQ_DIR:/usr/bin:/bin"
 export CODEX_TEST_ARGS="$TMP_DIR/codex-args"
 export CODEX_TEST_PROMPT="$TMP_DIR/codex-prompt"
 mkdir -p "$TMP_DIR/tmp"
@@ -331,7 +326,7 @@ cat >"$TMP_DIR/home/.codex/hooks.json" <<'EOF'
 {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\"$HOME/.local/bin/bulk-read-guard\"","timeout":10}]}],"Stop":[{"hooks":[{"type":"command","command":"keep-me"}]}]}}
 EOF
 render_hooks() {
-  HOME="$TMP_DIR/home" chezmoi execute-template <"$REPO_ROOT/home/dot_codex/hooks.json.tmpl"
+  HOME="$TMP_DIR/home" "$CHEZMOI_BIN" execute-template <"$REPO_ROOT/home/dot_codex/hooks.json.tmpl"
 }
 first_render="$(render_hooks)"
 [ "$(jq '[.. | strings | select(contains("bulk-read-guard"))] | length' <<<"$first_render")" -eq 1 ] ||

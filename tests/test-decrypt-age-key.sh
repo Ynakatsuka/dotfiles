@@ -7,7 +7,7 @@ test_dir=$(mktemp -d "${TMPDIR:-/tmp}/test-decrypt-age-key.XXXXXX")
 trap 'rm -rf -- "$test_dir"' EXIT
 # chezmoi prints cleaned paths, but TMPDIR ends with a slash on macOS.
 test_dir=$(cd "$test_dir" && pwd -P)
-chezmoi_bin=$(command -v chezmoi)
+chezmoi_bin=$(bash "$repo_root/tests/resolve-chezmoi.sh")
 source_dir="$test_dir/source"
 output="$test_dir/output"
 
