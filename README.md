@@ -41,7 +41,7 @@ Fastest path for a user-local Linux setup. Requires `curl`, `git`, and `make`:
 
 ```bash
 DOTFILES_SOURCE="$HOME/ghq/github.com/Ynakatsuka/dotfiles" && \
-  git clone https://github.com/Ynakatsuka/dotfiles.git "$DOTFILES_SOURCE" && \
+  { [ -d "$DOTFILES_SOURCE" ] || git clone https://github.com/Ynakatsuka/dotfiles.git "$DOTFILES_SOURCE"; } && \
   make -C "$DOTFILES_SOURCE/bootstrap" standard
 ```
 
@@ -453,14 +453,13 @@ make -C bootstrap minimal
 
 This requires `op`, `age`, `jq`, and `python3`, plus a signed-in 1Password account. See the [bootstrap recovery instructions](bootstrap/README.md#age-key-backup-and-restoration) to install the tools before chezmoi is initialized. Restoration validates the downloaded key before installing it with mode `600`, and refuses to overwrite an existing file or symlink at `~/.config/chezmoi/key.txt`.
 
-To initialize with the repository key's passphrase, install `age` first and answer the prompt during the apply:
+To initialize with the repository key's passphrase, run the bootstrap without restoring the key:
 
 ```bash
-mise -C home/private_dot_config/mise install age
-make -C bootstrap minimal
+make -C bootstrap standard
 ```
 
-You will be asked for the passphrase once to decrypt the repository key.
+You will be asked for the passphrase once to decrypt the repository key. On Linux, that happens [after the plan finishes](bootstrap/README.md#encrypted-files-after-standard).
 
 ## References
 

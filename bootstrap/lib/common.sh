@@ -157,8 +157,13 @@ ensure_mise() {
 mise_with_config() {
   local config="$1" mise_cmd
   shift
-  # Only a dry run gets here without mise, and it prints the command.
-  mise_cmd="$(resolve_mise)" || mise_cmd=mise
+  if ! mise_cmd="$(resolve_mise)"; then
+    if [ "$DRY_RUN" -eq 0 ]; then
+      echo "[ERROR] mise is required. Run bootstrap/<os>/main.sh, which installs it." >&2
+      return 1
+    fi
+    mise_cmd=mise
+  fi
   (cd / && run env MISE_GLOBAL_CONFIG_FILE="$config" MISE_YES=1 "$mise_cmd" "$@")
 }
 
@@ -214,8 +219,8 @@ clone_managed_repos() {
   if query_mise_with_config "$MISE_CONFIG" bootstrap repos status --missing &>/dev/null; then
     log "prezto and tpm already installed, skipping"
   elif confirm "Clone prezto and tmux plugin manager (tpm)?"; then
-    # An existing checkout with local edits stays as it is.
-    apply_mise_bootstrap "$MISE_CONFIG" repos apply --skip-dirty
+    # mise leaves a checkout with local edits or another origin, such as a fork, as it is.
+    apply_mise_bootstrap "$MISE_CONFIG" repos apply --skip-dirty || warn "Not every repository matches [bootstrap.repos]; continuing"
   else
     warn "Skipped cloning prezto and tpm"
   fi

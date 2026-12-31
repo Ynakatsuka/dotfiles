@@ -76,7 +76,8 @@ case "$PLAN" in
 
     # The Homebrew installer already installs the tools on a new Mac, because
     # mise itself comes from the Brewfile. This covers a Mac that lost them.
-    apply_mise_bootstrap "$MISE_CONFIG" macos command-line-tools apply
+    apply_mise_bootstrap "$MISE_CONFIG" macos command-line-tools apply ||
+      warn "Installing the Command Line Tools failed (try manually: xcode-select --install)"
 
     if [ "$PLAN" = full ]; then
       log "Applying macOS defaults from mise config"

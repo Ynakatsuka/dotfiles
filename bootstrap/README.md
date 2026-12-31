@@ -40,7 +40,7 @@ Set up a user-local environment on Linux. Requires `curl`, `git`, and `make`.
 
 ```bash
 DOTFILES_SOURCE="$HOME/ghq/github.com/Ynakatsuka/dotfiles" && \
-  git clone https://github.com/Ynakatsuka/dotfiles.git "$DOTFILES_SOURCE" && \
+  { [ -d "$DOTFILES_SOURCE" ] || git clone https://github.com/Ynakatsuka/dotfiles.git "$DOTFILES_SOURCE"; } && \
   make -C "$DOTFILES_SOURCE/bootstrap" standard
 ```
 
@@ -96,6 +96,8 @@ The files in `bootstrap/linux/packages/` are not deployed to `~/.config/mise`, s
 (cd / && MISE_GLOBAL_CONFIG_FILE="$HOME/ghq/github.com/Ynakatsuka/dotfiles/bootstrap/linux/packages/docker.toml" \
   mise bootstrap packages status)
 ```
+
+prezto is cloned to `~/.zprezto`; `ZDOTDIR` is not supported. An existing prezto or tpm checkout with local edits or another origin stays as it is.
 
 `make -C bootstrap verify` covers the first file only: it also fails when prezto, tpm, the login shell, or the Command Line Tools differ from the declaration.
 

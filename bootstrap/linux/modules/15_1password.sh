@@ -31,7 +31,12 @@ fi
 # for one repository break apt-get update, so keep only that one.
 MISE_SOURCE="$APT_DIR/sources.list.d/mise-1password.sources"
 if [ -e "$MISE_SOURCE" ]; then
-  run sudo rm -f "$MISE_SOURCE"
+  package_source="$(list_registered_apt_sources "$(apt_source_uri 1password)")"
+  if [ -n "$package_source" ]; then
+    run sudo rm -f "$MISE_SOURCE"
+  else
+    warn "The 1Password package did not register its own APT source; keeping $MISE_SOURCE"
+  fi
 fi
 
 log "1Password module completed"

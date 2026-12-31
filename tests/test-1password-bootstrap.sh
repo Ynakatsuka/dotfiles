@@ -70,7 +70,15 @@ set -euo pipefail
   printf ' %s' "$@"
   printf '\n'
 } >>"$TEST_CALLS"
-case "$1" in mv | rm) exec "$@" ;; *) exit 64 ;; esac
+# BSD mv has no --backup, so rename with the last two arguments only.
+case "$1" in
+  mv)
+    [ "${*: -2:1}" != "${TEST_FAIL_MV:-}" ] || exit 1
+    exec mv "${@: -2}"
+    ;;
+  rm) exec "$@" ;;
+  *) exit 64 ;;
+esac
 EOF
 cat >"$BIN_DIR/apt-get" <<'EOF'
 #!/usr/bin/env bash
@@ -162,15 +170,14 @@ assert_no_calls
 TEST_INSTALLED=0
 export TEST_INSTALLED
 APT_SOURCES="$TEST_DIR/apt/sources.list.d"
-touch "$APT_SOURCES/1password.sources"
 run_installer
 assert_contains "$TEST_CALLS" 'mise 1password bootstrap packages apply'
-assert_sources '1password.sources'
-
-# A run interrupted after the install left both sources; the next one repairs that.
-touch "$APT_SOURCES/mise-1password.sources"
+assert_contains "$TEST_OUTPUT" 'did not register its own APT source'
+assert_sources 'mise-1password.sources'
+printf 'Types: deb\nURIs: https://downloads.1password.com/linux/debian/amd64\n' >"$APT_SOURCES/1password.sources"
 TEST_INSTALLED=1 run_installer
 assert_sources '1password.sources'
+
 rm "$APT_SOURCES/1password.sources"
 
 # --- An earlier source for the same repository makes apt-get update fail, so it is replaced ---
@@ -200,7 +207,7 @@ reset_sources 'deb https://nvidia.github.io/libnvidia-container/stable/deb/$(ARC
 run_apt nvidia-container
 assert_sources 'mise-nvidia-container.sources nvidia-container-toolkit.list.disabled other.list'
 
-reset_sources 'URIs: https://download.docker.com/linux/ubuntu' docker.sources
+reset_sources $'Types: deb\nURIs:\n https://download.docker.com/linux/ubuntu/\nSuites: jammy' docker.sources
 run_apt docker
 assert_sources 'docker.sources.disabled mise-docker.sources other.list'
 
@@ -211,10 +218,21 @@ assert_sources 'docker.list other.list'
 if TEST_FAIL=install run_apt docker; then fail 'a failed install was ignored'; fi
 assert_sources 'docker.list.disabled mise-docker.sources other.list'
 
-reset_sources "$docker_line"$'\ndeb https://example.invalid/mixed jammy main' docker.list
-if run_apt docker; then fail 'a file with another repository was replaced'; fi
-assert_sources 'docker.list other.list'
-assert_no_calls
+# A failed rename puts back the files renamed before it.
+reset_sources "$docker_line" a.list
+printf '%s\n' "$docker_line" >"$APT_SOURCES/b.list"
+if TEST_FAIL_MV="$APT_SOURCES/b.list" run_apt docker; then fail 'a failed rename was ignored'; fi
+assert_sources 'a.list b.list other.list'
+
+for mixed in \
+  "$docker_line"$'\ndeb https://example.invalid/mixed jammy main' \
+  'URIs: https://download.docker.com/linux/ubuntu https://example.invalid/mixed' \
+  $'URIs: https://download.docker.com/linux/ubuntu\n https://example.invalid/mixed\nSuites: jammy'; do
+  reset_sources "$mixed" docker.sources
+  if run_apt docker; then fail 'a file with another repository was replaced'; fi
+  assert_sources 'docker.sources other.list'
+  assert_no_calls
+done
 reset_sources "# $docker_line" docker.list
 run_apt docker
 assert_sources 'docker.list mise-docker.sources other.list'

@@ -22,7 +22,7 @@ cp "$ROOT_DIR/bootstrap/linux/modules/40_dotfiles.sh" "$MODULES/"
 cat >>"$TEST_DIR/repo/bootstrap/lib/common.sh" <<'EOS'
 
 require_ubuntu() { return 0; }
-confirm() { case "$1" in *chezmoi*) return 0 ;; *) return 1 ;; esac; }
+confirm() { case "$1" in *chezmoi*) return 0 ;; *) [ -n "${TEST_PENDING:-}" ] ;; esac; }
 EOS
 cat >"$TEST_DIR/bin/chezmoi" <<'EOS'
 #!/usr/bin/env bash
@@ -40,7 +40,11 @@ case "$1" in
   where) [ -e "$TEST_DIR/installed-$2" ] ;;
   install) touch "$TEST_DIR/installed-$2" ;;
   bin-paths) [ -e "$TEST_DIR/installed-chezmoi" ] && [ -e "$TEST_DIR/installed-jq" ] && printf '%s\n' "$TEST_DIR/tools" ;;
-  bootstrap) exit 0 ;;
+  bootstrap)
+    # Everything counts as applied unless TEST_PENDING is set; then applying fails too.
+    case "$*" in *' status --missing') ;; *) printf 'mise %s\n' "$*" >>"$CALLS" ;; esac
+    [ -z "${TEST_PENDING:-}" ]
+    ;;
   *) exit 64 ;;
 esac
 EOS
@@ -67,6 +71,13 @@ for state in missing installed; do
   bash "$MODULES/40_dotfiles.sh" </dev/null >"$OUTPUT" 2>&1 || fail "module failed with chezmoi $state"
   [ "$(<"$CALLS")" = "$expected_https" ] || fail "dotfiles were not applied with chezmoi $state"
 done
+
+# --- 40_dotfiles.sh: a prezto fork or a failed chsh does not stop the dotfiles ---
+: >"$CALLS"
+TEST_PENDING=1 bash "$MODULES/40_dotfiles.sh" </dev/null >"$OUTPUT" 2>&1 || fail 'module stopped at a failed mise bootstrap part'
+[ "$(<"$CALLS")" = "mise bootstrap repos apply --skip-dirty
+$expected_https
+mise bootstrap user apply" ] || fail 'the repositories, dotfiles, or login shell were not applied'
 
 # --- 40_dotfiles.sh: only an explicit yes selects SSH ---
 for answer in y Y n ''; do
