@@ -39,18 +39,20 @@ the tool's definition. A refused report is no reason to write by hand; fix the r
 ## 2. Build the story first
 
 1. Write the one sentence the reader should remember. It answers their question and becomes the
-   conclusion. Drop every chapter that neither supports it nor is required by the task.
-2. Order the chapters as trouble, cause, remedy, result. Skip a step the report does not have. A
-   plan ends with the expected result and when to stop. An audit starts with what to fix first.
+   conclusion. Drop every chapter that neither supports it nor is required by the task or the kind.
+2. Order the chapters as trouble, cause, remedy, result, and skip a step the report does not have.
+   A plan goes on from the remedy to its stages and branches, then cost and expected result, and
+   ends with when to stop. An audit starts with what to fix first, and an experiment with whether it
+   met the criteria.
 3. Make each chapter heading a full claim: 「待ち時間の8割は索引の欠落が原因」, not 「原因」. Read the
    headings alone from top to bottom. If they do not tell the whole story, fix them before going on.
-4. Show each claim with the one figure or table that proves it, and compare things in a table. If a
-   picture is needed, make it with `my-diagram`.
+4. Show each claim with the one figure or table that proves it, and compare things in a table. Use
+   the figures in the guide first; make a picture with `my-diagram` only when none of them fits.
 5. Give what got worse the same prominence as what improved: before → after, in the same unit and
-   detail. If it affects the decision, say so in the conclusion too. Name what was not measured.
+   detail. Put only what could change the decision in the conclusion too. Name what was not measured.
    Follow `$HOME/.local/share/homeport-writing/references/fair-comparison.md`.
-6. Leave out how you investigated and what you tried. Put details that few readers need in the
-   appendix, but never a fact that could change the decision.
+6. Leave out how you investigated and what you tried. Put details that few readers need, such as how
+   a number was measured, in the appendix, but never a fact that could change the decision.
 7. Use plain words and explain a technical term where it first appears. Replace labels you made up
    with what they stand for.
 8. Ask nothing on the page. Put questions to the user through the question tool.
@@ -65,10 +67,14 @@ and grouping the support under it.
 2. Save it in the project as `.ccv/artifacts/<kind>-<slug>.json` unless the task names a path. In a
    Git repository, if `git check-ignore -q <path>` fails, add `.ccv/` to the file printed by
    `git rev-parse --git-path info/exclude`. Never commit the report.
-3. Compare every number, negation, and degree of certainty with its source.
+3. Compare every number, negation, and degree of certainty with its source. Do not turn a result the
+   source calls inconclusive into a pass or a fail. Where the source is silent or contradicts itself,
+   say so on the page; if a field still needs a value, say beside it that the source gives none. When
+   a recommendation is yours and not the source's, word it as your judgment and give the reason.
 4. Pass the path to `register_artifact`. If it is refused, fix every listed problem and register
    again. Shorten the wording or move details to the appendix; never drop or soften a bad result to
-   pass. To update a report, pass its `artifactId`.
+   pass. To update a report, register the same file with the `artifactId` the tool returned as an
+   argument, not in the JSON.
 5. Reply with the conclusion, anything that needs attention, and the returned link in about three
    lines.
 
