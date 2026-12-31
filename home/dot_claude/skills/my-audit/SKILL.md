@@ -52,7 +52,8 @@ Write in Japanese, even when there are no fixes. Include the baseline and counts
 decision-dependent items if any, fixes with locations and check results, the review list with each
 item's identifier, category, area, location, evidence, recommendation and risk, and coverage limits.
 
-If `get_report_guide` is available, follow `my-report` with the `audit` kind:
+If `get_report_guide` is available and the audit found something, follow `my-report` with the
+`audit` kind:
 
 - Give the whole review list as the report's findings, and name the ones to read first in the
   opening chapter. If every item was fixed, list the fixed items there and mark them 修正済み.
