@@ -19,15 +19,12 @@
     )
     | map(select(((.hooks // null) | type) != "array" or (.hooks | length) > 0));
 
+  def bash_hook($command):
+    {"matcher": "Bash", "hooks": [{"command": $command, "timeout": 10, "type": "command"}]};
+
   $base
   | .hooks = (.hooks // {})
   | .hooks |= with_entries(.value |= without_commands("bulk-read-guard|long-output-guard"))
-  | .hooks.PreToolUse = (
-      (.hooks.PreToolUse // [])
-      + [{"matcher": "Bash", "hooks": [{"command": $bulkReadGuard, "timeout": 10, "type": "command"}]}]
-    )
-  | .hooks.PostToolUse = (
-      (.hooks.PostToolUse // [])
-      + [{"matcher": "Bash", "hooks": [{"command": $longOutputGuard, "timeout": 10, "type": "command"}]}]
-    )
+  | .hooks.PreToolUse = ((.hooks.PreToolUse // []) + [bash_hook($bulkReadGuard)])
+  | .hooks.PostToolUse = ((.hooks.PostToolUse // []) + [bash_hook($longOutputGuard)])
 ` -}}

@@ -58,14 +58,17 @@ jq --argjson limit "$PAGE_BYTES" --argjson notice_limit "$NOTICE_BYTES" '
     or test("^git\\s.*\\s--output")
     or test("^find\\s.*\\s-(?:exec|ok|delete|fprint|fls)");
 
+  # sed can write files from inside its quoted script: `w file` or `s/a/b/w file`.
+  def sed_writes: test("\\bsed\\s") and test("(?:^|[\\s;{/|,!0-9$gpiIme'\''\"])[wW]\\s+[^\\s'\''\"]");
+
   def is_pageable:
-    unquoted
+    (sed_writes | not) and (unquoted
     | gsub("[12&]?>\\s*/dev/null|2>&1"; "")
     | if test("\\$\\(|`|[<>]") or (gsub("&&"; ";") | test("&")) then false
       else
         [splits("&&|\\|\\||[;|\\n]") | sub("^" + prefix + "+"; "") | sub("[\\s})]+$"; "") | select(. != "")]
         | any(is_source) and all((is_source or is_read_only) and (writes | not))
-      end;
+      end);
 
   # ripgrep prints files in a different order on every run unless it sorts.
   def sorts_or_single_thread: test("\\s(?:--sortr?[\\s=]|-j\\s*1\\b|--threads[\\s=]1\\b)");
@@ -109,12 +112,13 @@ jq --argjson limit "$PAGE_BYTES" --argjson notice_limit "$NOTICE_BYTES" '
   | (if $cut then ($cut.total | if . then tonumber else null end) else ($lines | length) end) as $count
 
   # Lines the first run and the paged run may print in a different place.
+  | (if $page.from == null and ($command | unquoted | sorts_or_single_thread | not)
+     then $command | with_sorted_rg else $page.inner end) as $rerun
   | ($page.from == null and (
-      (($command | with_sorted_rg) != $command and ($command | unquoted | sorts_or_single_thread | not))
+      $rerun != $command
       or ($body | test("\u001b\\[|\r\n"))
       or any($lines[]; test("^(?:warning|error|fatal|hint|rg|grep|find|sed): ")))) as $restart
-  | (if $restart and ($command | unquoted | sorts_or_single_thread | not)
-     then $page.inner | with_sorted_rg else $page.inner end | group) as $source
+  | ($rerun | group) as $source
 
   # The fixed text around the shown lines takes under 900 bytes.
   | ($notice_limit - 900 - ($source | utf8bytelength)) as $room

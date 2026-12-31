@@ -218,6 +218,9 @@ assert_passed 'rg x $(make list)'
 assert_passed 'find . -name "*.tmp" -delete'
 assert_passed "sed -i 's/a/b/' code.txt; git diff"
 assert_passed 'rg x | sort -o out.txt'
+assert_passed "rg x | sed 'w saved'"
+assert_passed "rg x | sed -n 's/a/b/gw saved'"
+assert_passed "rg x | sed '1,5w saved'"
 assert_passed 'git diff & make test'
 assert_passed 'rg -l x | xargs rm'
 
@@ -230,6 +233,7 @@ assert_paged 'rtk git log -p'
 assert_paged "rg -n 'a|b;c && d > e' src | head -2000"
 assert_paged 'grep -rn foo\|bar .'
 assert_paged 'gh pr diff 12'
+assert_paged "git diff | sed -n '1,900p'"
 
 # rg output that is already ordered continues from the next line.
 reason="$(reason_of "$(run_guard 'rg --sort path x' "$TMP_DIR/raw")")"
