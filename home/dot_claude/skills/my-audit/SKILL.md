@@ -7,9 +7,8 @@ description: >-
   follow-ups such as 「レビュー物も全て修正」. Not for one PR (my-pr), one bug (my-diagnose), or model updates
   (my-update-models).
 compatibility: >-
-  Reports as a self-contained HTML artifact when an HTML artifact registration tool is available
-  (register_artifact from the ccv-user-question MCP server); otherwise reports in chat. The
-  1440 px and 390 px render check uses agent-browser or Playwright when installed.
+  Registers the report as a page when Homeport's `get_report_guide` and `register_artifact` (from
+  the ccv-user-question MCP server) are available; otherwise reports in chat.
 ---
 
 # Audit
@@ -53,6 +52,19 @@ Write in Japanese, even when there are no fixes. Include the baseline and counts
 decision-dependent items if any, fixes with locations and check results, the review list with each
 item's identifier, category, area, location, evidence, recommendation and risk, and coverage limits.
 
-If HTML artifact registration is available, follow [report.md](references/report.md) and return the
-registered link with a concise summary. Otherwise, report the same sections in chat with a Markdown
-table for the review list.
+If `get_report_guide` is available and the audit found something, follow `my-report` with the
+`audit` kind:
+
+- Give the whole review list as the report's findings, and name the ones to read first in the
+  opening chapter. If every item was fixed, list the fixed items there and mark them 修正済み.
+  State an open decision as a finding with its recommendation and risk, not as a question.
+- Give the other sections as chapters: counts by area and category, fixes with locations and check
+  results (omit when nothing was fixed), and the baseline checks with coverage limits. As what got
+  worse, report checks that fail or got slower and values below an earlier record; if there are
+  none, say what was checked.
+- Save it as `.ccv/artifacts/audit-<repo>-<YYYYMMDD>.json` unless the selected mode names another
+  file. Register it as `<repo or audited part> 監査 YYYY-MM-DD` and reply with the counts, the items
+  that need attention, and the link in about three lines.
+
+If `get_report_guide` is unavailable, or the audit found nothing, report the same sections in chat
+with a Markdown table for the review list, and leave no report file in the repository.

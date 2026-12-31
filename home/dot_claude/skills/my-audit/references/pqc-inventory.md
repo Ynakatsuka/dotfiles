@@ -19,7 +19,7 @@ prioritized by security use, and AES-128 for migration to AES-256.
 
 List external dependencies from the code and what the operator should verify, such as CDN TLS, KMS,
 identity providers, SSH destinations, or managed services. Use the audit report delivery with
-.ccv/artifacts/pqc-audit.html, giving counts, the highest-priority five items, and the report link.
+.ccv/artifacts/pqc-audit.json, giving counts, the highest-priority five items, and the report link.
 
 For requested fixes, follow the review follow-up workflow. Verify each change where it runs, such as
 openssl version in the rebuilt image or recomputed hashes after a migration. Check negotiated

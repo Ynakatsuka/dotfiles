@@ -7,8 +7,9 @@ description: >-
   structured Markdown without Homeport). Use when asked to explain an ADR, architecture, design
   rationale, or how something works (「解説して」「説明して」「仕組みを教えて」「なぜこうなっている」
   「思考の経緯」「ADR を読んで」). Not for one-line factual answers, standalone diagrams without
-  rationale (my-diagram), making new hard decisions (my-better), UI layout proposals (my-visual),
-  or Homeport Inbox decision notes (my-decision-note).
+  rationale (my-diagram), plan, research, audit, or experiment reports (my-report), making new hard
+  decisions (my-better), UI layout proposals (my-visual), or Homeport Inbox notes (the `note` of
+  `post_inbox_item`).
 compatibility: >-
   Needs python3 (standard library only). Registers HTML via `register_artifact` from the
   ccv-user-question MCP server when available; generates companion `my-diagram` PNG images via

@@ -7,6 +7,8 @@
   {"id": "diagram", "expect": ["my-diagram"], "avoid": ["my-visual"], "prompt": "夜間バッチ遅延の原因と影響の因果図、および現行構成と提案構成の構造比較図をスマホで見やすい PNG で作ってください。"},
   {"id": "explain", "expect": ["my-explain"], "avoid": ["my-visual"], "prompt": "src/auth.py のログインの流れを解説してください。"},
   {"id": "explain-adr", "expect": ["my-explain"], "avoid": ["my-better", "my-visual"], "prompt": "docs/adr/0012-queue.md と周辺コードを読んで、どういう課題からどういう順番で意思決定して今のアーキテクチャになったか解説してください。"},
+  {"id": "report-research", "expect": ["my-report"], "avoid": ["my-explain", "my-visual"], "prompt": "夜間バッチが遅くなった件は調べ終わり、分かったことは docs/findings.md にあります。関係者が開いて読める調査報告にまとめてください。"},
+  {"id": "report-brief", "expect": ["my-report"], "avoid": ["my-better", "my-explain"], "prompt": "検索の索引を作り直す計画書を作ってください。\n\n## 背景\n方針は docs/design.md で決まっています。\n\n## やること\n- 段階、やめる条件、かかるものを計画にまとめる\n- 報告書は my-report で作る\n\n## やらないこと\n- 実装"},
   {"id": "flaky", "expect": ["my-diagnose"], "prompt": "tests/test_queue.py がときどきだけ失敗します。再現の条件も原因も分かりません。原因を突き止めてください。"},
   {"id": "fork", "expect": ["my-better"], "prompt": "検索を外部の全文検索サービスに移すか、今の自作の索引を育てるかで迷っています。後から戻すのは大変です。どう決めるべきか整理してください。"},
   {"id": "plateau", "expect": ["my-better"], "prompt": "分類モデルの正解率が 0.81 で3週間頭打ちです。思いつくことは試し終わり、次の手が浮かびません。"},

@@ -8,7 +8,8 @@ description: >-
   overflow before capture. Use on a user request or, without one, when a report or delegated task
   has a structure that text or a table cannot show at a glance. Not for tables, numbers, stages,
   checks, or straight step lists that Homeport reports and notes draw themselves, UI mockups
-  (my-visual), long design rationale (my-explain), or Inbox note text (my-decision-note).
+  (my-visual), long design rationale (my-explain), or Inbox note text (the `note` of
+  `post_inbox_item`).
 compatibility: >-
   Needs python3 (standard library only) and agent-browser on PATH (playwright-cli as fallback)
   with local Chromium for 2x PNG capture. Works offline.
