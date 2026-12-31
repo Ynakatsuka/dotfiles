@@ -28,6 +28,7 @@ Pick the kind whose question the reader will ask.
 | `research` | What is true, why, and how sure is that? |
 | `audit` | What should be fixed first? |
 | `experiment` | Should this result be adopted? |
+| `my-explain` | How does this paper or technical report's method work, and what does its evidence establish? |
 
 When two fit, go by what the reader does after reading: approve work (`plan`), understand a cause or
 compare facts (`research`), work through a list (`audit`), or accept or reject a measured change

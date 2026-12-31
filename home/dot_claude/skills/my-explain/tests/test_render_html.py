@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import subprocess
 import sys
@@ -15,6 +16,11 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import render_html
+
+PIXEL_PNG = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQMgn7Dw"
+    "AClAGcHVtGXwAAAABJRU5ErkJggg=="
+)
 
 
 def sample_rationale_doc() -> dict[str, Any]:
@@ -136,6 +142,120 @@ class RenderHtmlTests(unittest.TestCase):
         self.assertIn("触る前に知るべき前提（見直し条件）", html_out)
         self.assertIn("未確認・当事者に確認すべきこと", html_out)
         self.assertNotIn("<script", html_out)
+
+    def test_renders_paper_chapters_with_offline_assets_and_evidence(self) -> None:
+        doc = {
+            "title": "技術報告書の解説",
+            "summary": "選択を実行より先に行う。",
+            "chapters": [
+                {
+                    "title": "選択と評価",
+                    "blocks": [
+                        {
+                            "type": "paragraph",
+                            "text": "この式の根拠は `Eq. (1)`。",
+                            "evidence": "confirmed",
+                            "sources": ["Paper p. 7"],
+                        },
+                        {
+                            "type": "equation",
+                            "lines": ["x < y", "B = k × b"],
+                            "evidence": "inferred",
+                            "calculation": True,
+                            "sources": ["Paper p. 8"],
+                        },
+                        {
+                            "type": "table",
+                            "title": "比較",
+                            "columns": ["設定", "時間"],
+                            "rows": [["Baseline", "1 ms\n2 ms"]],
+                            "evidence": "confirmed",
+                            "sources": ["Paper p. 11"],
+                        },
+                    ],
+                },
+                {
+                    "title": "実行経路",
+                    "blocks": [
+                        {
+                            "type": "figure",
+                            "title": "並行する処理",
+                            "alt": 'GPU と "SSD" の間の転送',
+                            "pngBase64": PIXEL_PNG,
+                            "evidence": "inferred",
+                        },
+                        {"type": "paragraph", "text": "記載なし", "evidence": "unknown"},
+                    ],
+                },
+            ],
+        }
+        output = render_html.render_document(doc)
+        self.assertIn('href="#chapter-2"', output)
+        self.assertIn('id="chapter-2"', output)
+        self.assertIn("<code>Eq. (1)</code>", output)
+        self.assertIn("原文の記述", output)
+        self.assertIn("Paper p. 7", output)
+        self.assertIn("<div>x &lt; y</div><div>B = k × b</div>", output)
+        self.assertIn("解説者の概算・計算", output)
+        self.assertIn("Paper p. 8", output)
+        self.assertIn("解説者の推定・評価", output)
+        self.assertIn('class="paper-table-scroll" tabindex="0" role="region" aria-label="比較"', output)
+        self.assertIn("<caption>比較</caption>", output)
+        self.assertIn("<td>1 ms<br>2 ms</td>", output)
+        self.assertIn('src="data:image/png;base64,', output)
+        self.assertIn('alt="GPU と &quot;SSD&quot; の間の転送"', output)
+        self.assertIn("記載なし", output)
+        self.assertNotIn("<script", output)
+        self.assertNotIn('src="http', output)
+
+    def test_rejects_invalid_paper_data(self) -> None:
+        base = {"title": "Paper", "summary": "Summary"}
+        invalid = [
+            ([], "chapters: non-empty list"),
+            ([{"title": "章", "blocks": []}], "blocks: non-empty list"),
+        ]
+        blocks = [
+            ({"type": "paragraph", "text": "Claim", "evidence": "confirmed"}, "require a source"),
+            (
+                {"type": "equation", "lines": ["x"], "evidence": "unknown", "calculation": True},
+                "only inferred",
+            ),
+            (
+                {"type": "equation", "lines": ["x"], "evidence": "inferred", "calculation": True},
+                "calculations require a source",
+            ),
+            (
+                {
+                    "type": "table", "title": "Table", "columns": ["a", "b"],
+                    "rows": [["one"]], "evidence": "inferred",
+                },
+                "expected 2 cells",
+            ),
+            (
+                {
+                    "type": "figure", "title": "Figure", "alt": "Description",
+                    "pngBase64": "https://example.com/figure.png", "evidence": "inferred",
+                },
+                "invalid base64",
+            ),
+        ]
+        invalid.extend(([{"title": "章", "blocks": [block]}], error) for block, error in blocks)
+        for chapters, error in invalid:
+            with self.subTest(error=error), self.assertRaisesRegex(render_html.ValidationError, error):
+                render_html.render_document({**base, "chapters": chapters})
+        with self.assertRaisesRegex(render_html.ValidationError, "unknown key.*decisions"):
+            render_html.render_document({**base, "chapters": [], "decisions": []})
+
+    def test_rejects_incomplete_or_corrupt_paper_png(self) -> None:
+        png = base64.b64decode(PIXEL_PNG)
+        invalid = [
+            (png[:8], "incomplete PNG image"),
+            (png[:-12], "incomplete PNG image"),
+            (png[:-1] + bytes([png[-1] ^ 1]), "invalid PNG chunk checksum"),
+        ]
+        for data, error in invalid:
+            with self.subTest(error=error), self.assertRaisesRegex(render_html.ValidationError, error):
+                render_html.validate_paper_png(base64.b64encode(data).decode("ascii"), "pngBase64")
 
     def test_renders_mechanism_only_document(self) -> None:
         doc = {
