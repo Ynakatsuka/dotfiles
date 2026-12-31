@@ -31,6 +31,8 @@ approval_policy = "never"
 sandbox_mode = "danger-full-access"
 model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
+# Codex caps this at 90% of the model's context window, so it can only lower the default.
+model_auto_compact_token_limit = 200000
 service_tier = "default"
 suppress_unstable_features_warning = true
 {{- /* Preserve the ChatGPT app's Computer Use turn notifier; top-level keys must precede tables. */}}
