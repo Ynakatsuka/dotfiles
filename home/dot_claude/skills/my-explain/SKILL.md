@@ -1,15 +1,15 @@
 ---
 name: my-explain
 description: >-
-  Explains an ADR, architecture, design, or mechanism by reconstructing the problem, constraints,
-  sequential decisions, rejected alternatives, and resulting structure, rendered as a Homeport
-  HTML artifact paired with a `story`-ready chapter outline and key `my-diagram` PNG images (or
-  structured Markdown without Homeport). Use when asked to explain an ADR, architecture, design
-  rationale, or how something works (「解説して」「説明して」「仕組みを教えて」「なぜこうなっている」
-  「思考の経緯」「ADR を読んで」). Not for one-line factual answers, standalone diagrams without
-  rationale (my-diagram), plan, research, audit, or experiment reports (my-report), making new hard
-  decisions (my-better), UI layout proposals (my-visual), or Homeport Inbox notes (the `note` of
-  `post_inbox_item`).
+  Explains research papers and technical reports from their methods, equations, implementation,
+  and experiments, or ADRs, architectures, designs, and mechanisms from their constraints and
+  decision chains. Renders structured JSON as a Homeport HTML artifact (or Markdown without
+  Homeport). Use for 「論文を解説して」「技術報告書を読み解いて」「手法・数式・実験を詳しく」
+  「ADR を読んで」「アーキテクチャを説明して」「設計の思考の経緯」「仕組みを教えて」
+  「なぜこうなっている」, including when no skill is named.
+  Not for short factual answers, standalone diagrams (my-diagram), reports on the user's own
+  plan, investigation, audit, or experiment (my-report), new hard decisions (my-better),
+  UI proposals (my-visual), or Homeport Inbox notes.
 compatibility: >-
   Needs python3 (standard library only). Registers HTML via `register_artifact` from the
   ccv-user-question MCP server when available; generates companion `my-diagram` PNG images via
@@ -17,12 +17,12 @@ compatibility: >-
   `playwright-cli`) are available; otherwise replies in structured Markdown.
 ---
 
-# Architecture & Mechanism Explanations
+# Paper, Design & Mechanism Explanations
 
 Explain by reconstructing the thinking that produced the design — problem, constraints, sequential
-decisions, rejected alternatives, and resulting structure — instead of dumping a static diagram or
-raw chronological history. If a 1-3 line plain answer settles the question, answer in chat and skip
-this skill.
+decisions, rejected alternatives, and resulting structure — or trace a publication from its
+problem and method through its evidence. If a 1-3 line plain answer settles the question, answer
+in chat and skip this skill.
 
 ## Explanation or report
 
@@ -31,15 +31,30 @@ the `.json` file). Pick by what the reader asks:
 
 | The reader asks | Use |
 |---|---|
+| How does this paper or technical report's method work, and what do its experiments establish? | This skill, [paper workflow](references/papers.md) |
 | Why is it built this way, or how does it work? | This skill (HTML) |
 | What happens next, and where does it stop? | `plan` report |
 | Why did it happen, or which option fits, and how sure is that? | `research` report |
 | What should be fixed first? | `audit` report |
 | Should the result be adopted? | `experiment` report |
 
-For a report, stop here and follow `get_report_guide`. When a request needs both, such as an
-incident whose cause lies in the design, write the report and link the explanation from its
-`links`. Without `get_report_guide`, this skill still covers only the first row.
+For a plan, research, audit, or experiment report, follow `my-report` and `get_report_guide`.
+When a report also needs an explanation, link the explanation from the report's `links`.
+
+## 0. Establish the reader and select the workflow
+
+- Before drafting, infer the reader's domain and expertise from the request first, then the user's
+  shared profile and work preferences. Keep personal details out of the skill and deliverable.
+  If the sources leave room for a reasonable assumption, state it and proceed. Ask only if the
+  missing information materially changes the result and cannot be inferred.
+- For an expert, keep standard field terminology and the source's original names. Define only
+  source-specific terms or names you introduce, at their first use. Skip generic explanations
+  and everyday analogies. Add a concise glossary when it helps readers look up
+  source-specific names and abbreviations. Keep introductory explanations of standard terms out
+  of it. Treat 「詳しく」「わかりやすく」 as requests for depth and a traceable argument. Use
+  beginner framing when the reader or request calls for it.
+- For a paper or technical report, follow [the paper workflow and JSON format](references/papers.md),
+  then use the delivery steps below. For an ADR, design, or mechanism, continue with step 1.
 
 ## 1. Mine primary sources
 
@@ -105,7 +120,10 @@ script (`scripts/render_html.py`).
 3. Call `register_artifact` with the HTML path, a clear Japanese display name, and `kind: "research"`
    (or `"work"` for repository work). When the tool has a `handwritten` field, pass
    `{"reason": "noFittingKind", "note": "<one sentence on why no report kind fits>"}`.
-4. Prepare the companion deliverables for the Homeport confirmation screen (`story` note):
+4. For papers, link the artifact with a 3–5 part outline of the main conclusions. Attach the
+   inspected mobile screenshots and any structural figure that aids the explanation when
+   `preview_image` is available. For ADR, design, and mechanism explanations, prepare the
+   existing companion deliverables for the Homeport confirmation screen (`story` note):
    - When `preview_image` and a local browser (`agent-browser` or `playwright-cli`) are available,
      draw 1 to 2 key structures with `my-diagram` (for example, what crosses a boundary, or a loop
      in the state changes) under `.ccv/artifacts/`, inspect them, and register each with
@@ -121,11 +139,10 @@ script (`scripts/render_html.py`).
 
 ### When `register_artifact` is unavailable
 
-Present the same sections directly in chat Markdown (summary -> baseline & forces -> causal decision
-chain -> structure -> fences -> unknowns) with explicit evidence labels. Create no HTML file unless
-the user explicitly asks for one.
+Present the chosen workflow's sections in chat Markdown with explicit evidence labels and source
+locations. Create no HTML file unless the user explicitly asks for one.
 
-## 4. JSON schema
+## 4. JSON schema for ADRs, designs, and mechanisms
 
 Required keys: `title`, `summary`, and at least one of `decisions` or `structure`. Set `evidence`
 explicitly on every entry in `baseline`, `forces`, `decisions`, and `fences` (never omit it;

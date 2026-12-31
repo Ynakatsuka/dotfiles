@@ -12,12 +12,15 @@ Design goals:
 from __future__ import annotations
 
 import argparse
+import base64
 import html
 import json
 import os
 import re
 import sys
+from binascii import crc32
 from pathlib import Path
+from struct import unpack_from
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -45,6 +48,7 @@ ALLOWED_TOP_KEYS = frozenset(
         "fences",
         "unknowns",
         "links",
+        "chapters",
     }
 )
 ALLOWED_BASELINE_KEYS = frozenset({"title", "description", "evidence", "sources"})
@@ -83,6 +87,13 @@ ALLOWED_NODE_KEYS = frozenset(
 ALLOWED_FENCE_KEYS = frozenset({"invariant", "why", "revisitWhen", "evidence", "sources"})
 ALLOWED_UNKNOWN_KEYS = frozenset({"item", "ask"})
 ALLOWED_LINK_KEYS = frozenset({"label", "url"})
+PAPER_ROOT_KEYS = frozenset({"title", "tags", "summary", "chapters", "links"})
+PAPER_BLOCK_FIELDS = {
+    "paragraph": frozenset({"text"}),
+    "equation": frozenset({"lines"}),
+    "table": frozenset({"columns", "rows"}),
+    "figure": frozenset({"pngBase64", "alt"}),
+}
 
 # Mirrors Homeport's inbox_dedup_guard.py artifact checks so validation catches
 # issues deterministically before register_artifact is ever called.
@@ -661,6 +672,55 @@ CSS = """\
 """
 
 
+PAPER_CSS = """\
+  .paper-toc ol { padding-inline-start: 1.6em; }
+  .paper-toc li { margin-block: 0.4rem; }
+  .paper-chapter { scroll-margin-block-start: 1rem; }
+  .paper-chapter > h2 { font-size: 1.25rem; }
+  .paper-block { font-size: 1.0625rem; line-height: 1.75; }
+  .paper-block > * + * { margin-block-start: 0.45rem; }
+  .paper-block + .paper-block { margin-block-start: 1.5rem; }
+  .paper-evidence { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.55rem; }
+  .paper-evidence .sources { margin: 0; }
+  .paper-equation {
+    padding: 0.65rem 0.8rem;
+    background: var(--soft);
+    border-inline-start: 3px solid var(--accent);
+    font-family: "Cambria Math", "STIX Two Math", "DejaVu Sans", system-ui, sans-serif;
+    white-space: pre-wrap;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    letter-spacing: 0;
+  }
+  .paper-equation > div + div { margin-block-start: 0.25rem; }
+  .paper-table-scroll { max-inline-size: 100%; overflow-x: auto; }
+  .paper-table {
+    inline-size: 100%;
+    table-layout: auto;
+    border-collapse: collapse;
+    font-size: 1rem;
+    word-break: normal;
+  }
+  .paper-table caption, .paper-figure figcaption {
+    text-align: start;
+    font-weight: 700;
+    margin-block-end: 0.45rem;
+  }
+  .paper-table :is(th, td) {
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--border);
+    text-align: start;
+    vertical-align: top;
+  }
+  .paper-table th { background: var(--soft); }
+  .paper-figure img { display: block; max-inline-size: 100%; block-size: auto; }
+  .paper-figure figcaption { margin-block: 0.45rem 0; }
+  @media (max-width: 480px) {
+    .paper-table :is(th, td) { padding-inline: 0.3rem; }
+  }
+"""
+
+
 class ValidationError(ValueError):
     """Raised when input JSON or rendered HTML violates the skill contract."""
 
@@ -720,9 +780,9 @@ def normalize_sources(value: Any, path: str) -> list[str]:
     return result
 
 
-def badge_html(evidence: str) -> str:
+def badge_html(evidence: str, *, label_override: str | None = None) -> str:
     cls, icon, label = EVIDENCE_META[evidence]
-    return f'<span class="badge badge-{cls}">{icon} {label}</span>'
+    return f'<span class="badge badge-{cls}">{icon} {label_override or label}</span>'
 
 
 def sources_html(sources: list[str]) -> str:
@@ -730,6 +790,120 @@ def sources_html(sources: list[str]) -> str:
         return ""
     chips = " ".join(f"<code>{html.escape(src, quote=True)}</code>" for src in sources)
     return f'<div class="sources"><span>根拠:</span> {chips}</div>'
+
+
+def paper_list(value: Any, path: str) -> list[Any]:
+    if not isinstance(value, list) or not value:
+        raise ValidationError(f"{path}: non-empty list is required")
+    return value
+
+
+def paper_texts(value: Any, path: str) -> list[str]:
+    return [
+        require_non_empty_str(item, f"{path}[{index}]")
+        for index, item in enumerate(paper_list(value, path))
+    ]
+
+
+def validate_paper_png(image: str, path: str) -> None:
+    try:
+        png = base64.b64decode(image, validate=True)
+    except ValueError as error:
+        raise ValidationError(f"{path}: invalid base64") from error
+    if not png.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValidationError(f"{path}: expected PNG data")
+
+    data = memoryview(png)
+    offset = 8
+    image_bytes = 0
+    while offset + 12 <= len(data):
+        length, kind = unpack_from(">I4s", data, offset)
+        end = offset + 8 + length
+        if end + 4 > len(data):
+            break
+        if crc32(data[offset + 4 : end]) != unpack_from(">I", data, end)[0]:
+            raise ValidationError(f"{path}: invalid PNG chunk checksum")
+        if offset == 8 and (
+            kind != b"IHDR" or length != 13 or not all(unpack_from(">II", data, offset + 8))
+        ):
+            raise ValidationError(f"{path}: invalid PNG header")
+        if kind == b"IDAT":
+            image_bytes += length
+        offset = end + 4
+        if kind == b"IEND":
+            if length == 0 and image_bytes and offset == len(data):
+                return
+            break
+    raise ValidationError(f"{path}: incomplete PNG image")
+
+
+def normalize_paper_block(block: Any, path: str) -> dict[str, Any]:
+    if not isinstance(block, dict):
+        raise ValidationError(f"{path}: expected object")
+    kind = require_non_empty_str(block.get("type"), f"{path}.type")
+    if kind not in PAPER_BLOCK_FIELDS:
+        raise ValidationError(f"{path}.type: expected one of {', '.join(PAPER_BLOCK_FIELDS)}")
+    keys = frozenset({"type", "title", "evidence", "sources", "calculation"})
+    check_allowed_keys(block, keys | PAPER_BLOCK_FIELDS[kind], path)
+    evidence = normalize_evidence(block.get("evidence"), f"{path}.evidence")
+    sources = normalize_sources(block.get("sources"), f"{path}.sources")
+    if evidence == "confirmed" and not sources:
+        raise ValidationError(f"{path}.sources: confirmed blocks require a source")
+    calculation = block.get("calculation", False)
+    if not isinstance(calculation, bool) or (calculation and evidence != "inferred"):
+        raise ValidationError(f"{path}.calculation: only inferred blocks may set this to true")
+    if calculation and not sources:
+        raise ValidationError(f"{path}.sources: calculations require a source")
+    title = (
+        require_non_empty_str(block.get("title"), f"{path}.title")
+        if kind in {"table", "figure"}
+        else optional_str(block.get("title"), f"{path}.title")
+    )
+    result = {
+        "type": kind,
+        "title": title,
+        "evidence": evidence,
+        "sources": sources,
+        "calculation": calculation,
+    }
+    if kind == "paragraph":
+        result["text"] = require_non_empty_str(block.get("text"), f"{path}.text")
+    elif kind == "equation":
+        result["lines"] = paper_texts(block.get("lines"), f"{path}.lines")
+    elif kind == "table":
+        columns = paper_texts(block.get("columns"), f"{path}.columns")
+        rows = []
+        for index, row in enumerate(paper_list(block.get("rows"), f"{path}.rows")):
+            row_path = f"{path}.rows[{index}]"
+            cells = paper_texts(row, row_path)
+            if len(cells) != len(columns):
+                raise ValidationError(f"{row_path}: expected {len(columns)} cells")
+            rows.append(cells)
+        result.update(columns=columns, rows=rows)
+    else:
+        image = require_non_empty_str(block.get("pngBase64"), f"{path}.pngBase64")
+        validate_paper_png(image, f"{path}.pngBase64")
+        result.update(
+            pngBase64=image,
+            alt=require_non_empty_str(block.get("alt"), f"{path}.alt"),
+        )
+    return result
+
+
+def normalize_chapters(value: Any) -> list[dict[str, Any]]:
+    chapters = []
+    for index, chapter in enumerate(paper_list(value, "chapters")):
+        path = f"chapters[{index}]"
+        if not isinstance(chapter, dict):
+            raise ValidationError(f"{path}: expected object")
+        check_allowed_keys(chapter, frozenset({"title", "blocks"}), path)
+        title = require_non_empty_str(chapter.get("title"), f"{path}.title")
+        blocks = [
+            normalize_paper_block(block, f"{path}.blocks[{offset}]")
+            for offset, block in enumerate(paper_list(chapter.get("blocks"), f"{path}.blocks"))
+        ]
+        chapters.append({"title": title, "blocks": blocks})
+    return chapters
 
 
 def normalize_structures(data: dict[str, Any]) -> list[dict[str, Any]]:
@@ -824,6 +998,10 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValidationError("root: JSON object is required")
     check_allowed_keys(data, ALLOWED_TOP_KEYS, "root")
+    chapters = None
+    if "chapters" in data:
+        check_allowed_keys(data, PAPER_ROOT_KEYS, "root (chapters)")
+        chapters = normalize_chapters(data["chapters"])
 
     title = require_non_empty_str(data.get("title"), "title")
     summary = require_non_empty_str(data.get("summary"), "summary")
@@ -923,7 +1101,7 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
 
     structures = normalize_structures(data)
 
-    if not decisions and not structures:
+    if chapters is None and not decisions and not structures:
         raise ValidationError("root: at least one of non-empty 'decisions' or 'structure' is required")
 
     fences: list[dict[str, Any]] = []
@@ -984,7 +1162,7 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
                 )
             links.append({"label": label, "url": url})
 
-    return {
+    result = {
         "title": title,
         "tags": tags,
         "summary": summary,
@@ -996,6 +1174,9 @@ def validate_and_normalize(data: Any) -> dict[str, Any]:
         "unknowns": unknowns,
         "links": links,
     }
+    if chapters is not None:
+        result["chapters"] = chapters
+    return result
 
 
 def render_baseline_and_forces(
@@ -1267,6 +1448,63 @@ def render_links(links: list[dict[str, str]]) -> str:
     return "\n".join(parts)
 
 
+def render_paper_block(block: dict[str, Any]) -> str:
+    kind = block["type"]
+    title = format_inline(block["title"]) if block["title"] else ""
+    heading = f"<h3>{title}</h3>" if title and kind in {"paragraph", "equation"} else ""
+    if kind == "paragraph":
+        content = f'<p>{format_inline(block["text"])}</p>'
+    elif kind == "equation":
+        lines = "".join(f"<div>{html.escape(line)}</div>" for line in block["lines"])
+        content = f'<div class="paper-equation">{lines}</div>'
+    elif kind == "table":
+        headers = "".join(f'<th scope="col">{format_inline(cell)}</th>' for cell in block["columns"])
+        rows = "".join(
+            "<tr>"
+            + "".join(f"<td>{'<br>'.join(map(format_inline, cell.splitlines()))}</td>" for cell in row)
+            + "</tr>"
+            for row in block["rows"]
+        )
+        region_label = html.escape(block["title"], quote=True)
+        content = (
+            f'<div class="paper-table-scroll" tabindex="0" role="region" aria-label="{region_label}">'
+            f'<table class="paper-table"><caption>{title}</caption>'
+            f"<thead><tr>{headers}</tr></thead><tbody>{rows}</tbody></table></div>"
+        )
+    else:
+        alt = html.escape(block["alt"], quote=True)
+        content = (
+            f'<figure class="paper-figure"><img src="data:image/png;base64,{block["pngBase64"]}" '
+            f'alt="{alt}"><figcaption>{title}</figcaption></figure>'
+        )
+    label = "解説者の概算・計算" if block["calculation"] else {
+        "confirmed": "原文の記述",
+        "inferred": "解説者の推定・評価",
+    }.get(block["evidence"])
+    evidence = badge_html(block["evidence"], label_override=label)
+    sources = sources_html(block["sources"])
+    return (
+        f'<div class="paper-block">{heading}{content}'
+        f'<div class="paper-evidence">{evidence}{sources}</div></div>'
+    )
+
+
+def render_chapters(chapters: list[dict[str, Any]]) -> list[str]:
+    toc = []
+    sections = []
+    for index, chapter in enumerate(chapters, start=1):
+        anchor = f"chapter-{index}"
+        title = format_inline(chapter["title"])
+        toc.append(f'<li><a href="#{anchor}">{title}</a></li>')
+        blocks = "\n".join(render_paper_block(block) for block in chapter["blocks"])
+        sections.append(
+            f'<section id="{anchor}" class="paper-chapter">'
+            f"<h2>{title}</h2>\n{blocks}\n</section>"
+        )
+    navigation = '<nav class="paper-toc" aria-label="章の目次"><h2>目次</h2><ol>'
+    return [navigation + "\n".join(toc) + "</ol></nav>", *sections]
+
+
 def check_homeport_guards(rendered_html: str) -> None:
     if PAGE_MAX_WIDTH.search(rendered_html):
         raise ValidationError(
@@ -1300,6 +1538,10 @@ def render_document(data: Any) -> str:
         render_unknowns(doc["unknowns"]),
         render_links(doc["links"]),
     ]
+    css = CSS
+    if "chapters" in doc:
+        body_sections = [*render_chapters(doc["chapters"]), render_links(doc["links"])]
+        css += PAPER_CSS
     joined_sections = "\n\n".join(s for s in body_sections if s)
 
     rendered = "\n".join(
@@ -1311,7 +1553,7 @@ def render_document(data: Any) -> str:
             '<meta name="viewport" content="width=device-width, initial-scale=1">',
             f'<title>{html.escape(doc["title"], quote=True)}</title>',
             "<style>",
-            CSS,
+            css,
             "</style>",
             "</head>",
             "<body>",
