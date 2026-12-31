@@ -284,9 +284,46 @@ assert_allowed "heredoc write into a large file" Bash "{\"command\":\"cat <<'EOF
 assert_allowed "cat of a missing file" Bash '{"command":"cat nope.txt"}'
 assert_allowed "unrelated tool" Write '{"file_path":"'"$TMP_DIR"'/work/big.txt","content":"x"}'
 
+# --- bulk-read-guard with Antigravity CLI input ------------------------------------
+
+run_agy_guard() {
+  jq -cn --arg name "$1" --argjson args "$2" --arg cwd "$TMP_DIR/work" '{
+    hookEventName: "PreToolUse",
+    toolCall: {id: "call_1", name: $name, args: $args},
+    stepIdx: 1,
+    cwd: $cwd
+  }' | bash "$GUARD"
+}
+
+assert_agy_denied() {
+  local label=$1 output
+  output="$(run_agy_guard "$2" "$3")"
+  jq -e '.decision == "deny" and (.reason | contains("bulk-read --question") and contains("StartLine/EndLine"))
+    and (has("hookSpecificOutput") | not)' <<<"$output" >/dev/null 2>&1 || fail "$label was not denied: $output"
+}
+
+assert_agy_allowed() {
+  local label=$1 output
+  output="$(run_agy_guard "$2" "$3")"
+  [ "$output" = '{}' ] || fail "$label was not passed through: $output"
+}
+
+assert_agy_denied "read_file of a large file" read_file '{"Path":"'"$TMP_DIR"'/work/big.txt"}'
+assert_agy_denied "read_file of a relative path" read_file '{"Path":"big.txt"}'
+assert_agy_denied "read_file with a range over the threshold" read_file '{"Path":"big.txt","StartLine":10,"EndLine":390}'
+assert_agy_denied "read_file with only a wide EndLine" read_file '{"Path":"big.txt","EndLine":380}'
+assert_agy_allowed "read_file with a bounded range" read_file '{"Path":"big.txt","StartLine":10,"EndLine":359}'
+assert_agy_allowed "read_file near the end" read_file '{"Path":"big.txt","StartLine":300}'
+assert_agy_allowed "read_file by byte offset" read_file '{"Path":"big.txt","ByteOffset":100}'
+assert_agy_allowed "read_file of a small file" read_file '{"Path":"small.txt"}'
+assert_agy_allowed "read_file of a missing file" read_file '{"Path":"nope.txt"}'
+assert_agy_denied "run_command cat of a large file" run_command '{"CommandLine":"cat big.txt","WaitMsBeforeAsync":5000}'
+assert_agy_allowed "run_command with a bounded sed" run_command "{\"CommandLine\":\"sed -n '1,40p' big.txt\"}"
+assert_agy_allowed "another Antigravity tool" list_dir '{"Path":"big.txt"}'
+
 # --- hooks.json.tmpl ---------------------------------------------------------------
 # The Codex template re-reads the deployed file, so it must drop stale guard
-# entries and re-add exactly one guard, and rendering its own output must be a
+# entries and re-add exactly one entry per guard, and rendering its own output must be a
 # fixed point.
 
 mkdir -p "$TMP_DIR/home/.codex"
@@ -299,6 +336,8 @@ render_hooks() {
 first_render="$(render_hooks)"
 [ "$(jq '[.. | strings | select(contains("bulk-read-guard"))] | length' <<<"$first_render")" -eq 1 ] ||
   fail "hooks.json.tmpl did not render exactly one guard: $first_render"
+[ "$(jq '[.hooks.PostToolUse[].hooks[].command | select(contains("long-output-guard"))] | length' <<<"$first_render")" -eq 1 ] ||
+  fail "hooks.json.tmpl did not render exactly one long-output-guard: $first_render"
 jq -e '.hooks.Stop[0].hooks[0].command == "keep-me"' <<<"$first_render" >/dev/null ||
   fail "hooks.json.tmpl dropped an unrelated hook: $first_render"
 printf '%s\n' "$first_render" >"$TMP_DIR/home/.codex/hooks.json"

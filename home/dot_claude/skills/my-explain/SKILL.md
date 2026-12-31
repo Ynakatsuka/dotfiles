@@ -24,6 +24,23 @@ decisions, rejected alternatives, and resulting structure — instead of dumping
 raw chronological history. If a 1-3 line plain answer settles the question, answer in chat and skip
 this skill.
 
+## Explanation or report
+
+Homeport draws four kinds of report from JSON (`get_report_guide`, then `register_artifact` with
+the `.json` file). Pick by what the reader asks:
+
+| The reader asks | Use |
+|---|---|
+| Why is it built this way, or how does it work? | This skill (HTML) |
+| What happens next, and where does it stop? | `plan` report |
+| Why did it happen, or which option fits, and how sure is that? | `research` report |
+| What should be fixed first? | `audit` report |
+| Should the result be adopted? | `experiment` report |
+
+For a report, stop here and follow `get_report_guide`. When a request needs both, such as an
+incident whose cause lies in the design, write the report and link the explanation from its
+`links`. Without `get_report_guide`, this skill still covers only the first row.
+
 ## 1. Mine primary sources
 
 - Read the actual ADR, design doc, and code directly. Do not stop at a single ADR when code,
@@ -86,13 +103,14 @@ script (`scripts/render_html.py`).
 
    Never hand-edit the generated HTML; fix the JSON and re-run if validation reports an error.
 3. Call `register_artifact` with the HTML path, a clear Japanese display name, and `kind: "research"`
-   (or `"work"` for repository work). When the tool accepts `handwritten`, pass the reason
-   `noFittingKind` and a short note that the page explains a design or mechanism.
+   (or `"work"` for repository work). When the tool has a `handwritten` field, pass
+   `{"reason": "noFittingKind", "note": "<one sentence on why no report kind fits>"}`.
 4. Prepare the companion deliverables for the Homeport confirmation screen (`story` note):
    - When `preview_image` and a local browser (`agent-browser` or `playwright-cli`) are available,
-     generate 1 to 2 key phone-readable diagram PNG images with `my-diagram` (for example, the
-     overall architecture/flow or the causal chain of decisions) under `.ccv/artifacts/`, inspect
-     them at phone width, and register each with `preview_image`. If `preview_image` or the browser
+     draw 1 to 2 key structures with `my-diagram` (for example, what crosses a boundary, or a loop
+     in the state changes) under `.ccv/artifacts/`, inspect them, and register each with
+     `preview_image`. Draw none when nothing passes the test in its section 1: a chain of
+     decisions reads better in the HTML than as boxes. If `preview_image` or the browser
      is unavailable, skip PNG generation and note the reason in your reply while still delivering
      the registered HTML and `story` outline.
    - Reply with a concise `story`-ready chapter outline (3 to 5 chapters where each heading +

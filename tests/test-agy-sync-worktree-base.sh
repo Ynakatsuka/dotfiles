@@ -70,15 +70,18 @@ jq -e '."sync-worktree-base".SessionStart | length == 1' <<<"$MERGED" >/dev/null
   fail "sync-worktree-base SessionStart hook was not added"
 jq -e '."sync-worktree-base".SessionStart[0].command | endswith("/.local/bin/agy-sync-worktree-base")' <<<"$MERGED" >/dev/null ||
   fail "sync-worktree-base command path mismatch"
+jq -e '."bulk-read-guard".PreToolUse | length == 1 and .[0].matcher == "read_file|run_command"
+  and (.[0].hooks[0].command | endswith("/.local/bin/bulk-read-guard"))' <<<"$MERGED" >/dev/null ||
+  fail "bulk-read-guard was not registered for the read and shell tools"
 
 # Empty or whitespace-only input creates valid hooks.json from scratch.
 FRESH="$("$BASH_TEST_BIN" "$MODIFY_SCRIPT" </dev/null)"
-jq -e 'keys == ["sync-worktree-base"]' <<<"$FRESH" >/dev/null ||
-  fail "empty input did not create sync-worktree-base cleanly"
+jq -e 'keys == ["bulk-read-guard", "sync-worktree-base"]' <<<"$FRESH" >/dev/null ||
+  fail "empty input did not create the managed hooks cleanly"
 
 WHITESPACE_FRESH="$(printf '  \t\n  ' | "$BASH_TEST_BIN" "$MODIFY_SCRIPT")"
-jq -e 'keys == ["sync-worktree-base"]' <<<"$WHITESPACE_FRESH" >/dev/null ||
-  fail "whitespace-only input did not create sync-worktree-base cleanly"
+jq -e 'keys == ["bulk-read-guard", "sync-worktree-base"]' <<<"$WHITESPACE_FRESH" >/dev/null ||
+  fail "whitespace-only input did not create the managed hooks cleanly"
 
 # Non-object JSON input must fail instead of silently emitting broken output.
 if printf '[]\n' | "$BASH_TEST_BIN" "$MODIFY_SCRIPT" >/dev/null 2>&1; then

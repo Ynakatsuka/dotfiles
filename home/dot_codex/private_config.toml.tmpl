@@ -31,6 +31,8 @@ approval_policy = "never"
 sandbox_mode = "danger-full-access"
 model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
+# Codex caps this at 90% of the model's context window, so it can only lower the default.
+model_auto_compact_token_limit = 200000
 service_tier = "default"
 suppress_unstable_features_warning = true
 {{- /* Preserve the ChatGPT app's Computer Use turn notifier; top-level keys must precede tables. */}}
@@ -43,6 +45,8 @@ suppress_unstable_features_warning = true
 multi_agent_v2.enabled = true
 multi_agent_v2.min_wait_timeout_ms = 120000
 multi_agent_v2.default_wait_timeout_ms = 120000
+# Return a code-mode cell when it finishes, or after 5 minutes instead of 30 seconds.
+code_mode.default_exec_yield_time_ms = 300000
 default_mode_request_user_input = true
 # Codex 0.176.0 and later list skills by name only unless this is false.
 omit_skill_descriptions = false

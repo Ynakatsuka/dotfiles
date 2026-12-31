@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PreToolUse guard shared by Claude Code and Codex. Denies unbounded reads of
+# PreToolUse guard shared by Claude Code, Codex, and Antigravity CLI. Denies unbounded reads of
 # large text files so the agent delegates them to `bulk-read` or reads a
 # bounded range instead of loading the whole file into its context.
 #
@@ -8,11 +8,13 @@
 #   Bash (Claude Code and Codex, which reports its shell tool as "Bash" with
 #        tool_input.command as a string): `cat`, `rtk cat`, and `cat <file`
 #        arguments, resolved against the event-level `cwd`
+#   read_file and run_command (Antigravity CLI): toolCall.args, treated as the
+#        Read and Bash forms above
 # Anything else, unreadable or binary targets, and unparsable commands pass
 # through. This is a guard against accidental whole-file reads, not a security
 # boundary: `head -n 100000`, `awk`, `bat`, `xargs cat`, globs, quoted paths
 # with spaces, and relative paths after `cd` are not inspected.
-# A deny is emitted as PreToolUse JSON, which both clients honour.
+# A deny is emitted as PreToolUse JSON, in the shape each client honours.
 # Requires: jq.
 
 set -uo pipefail
@@ -29,9 +31,36 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 INPUT=$(cat)
+ANTIGRAVITY=0
+RANGE_HINT="offset/limit"
+if jq -e 'has("toolCall")' <<<"$INPUT" >/dev/null 2>&1; then
+  ANTIGRAVITY=1
+  RANGE_HINT="StartLine/EndLine"
+  # ByteOffset is already a bounded request, so leave it alone.
+  INPUT=$(jq '
+    .toolCall.args as $args
+    | {cwd} + (
+        if .toolCall.name == "read_file" and ($args | has("ByteOffset") | not) then
+          {tool_name: "Read", tool_input: {
+            file_path: $args.Path,
+            offset: $args.StartLine,
+            limit: (if ($args.EndLine | type) == "number" then $args.EndLine - ($args.StartLine // 1) + 1 else null end)
+          }}
+        elif .toolCall.name == "run_command" then
+          {tool_name: "Bash", tool_input: {command: $args.CommandLine}}
+        else {} end
+      )
+  ' <<<"$INPUT")
+fi
 TOOL_NAME=$(jq -r '.tool_name // empty' <<<"$INPUT")
 CWD=$(jq -r '.cwd // empty' <<<"$INPUT")
 [ -n "$CWD" ] || CWD="$PWD"
+
+# Let the call through. Antigravity CLI expects a JSON object even then.
+pass() {
+  [ "$ANTIGRAVITY" -eq 0 ] || echo '{}'
+  exit 0
+}
 
 # Print the line count of a readable text file; fail for anything else.
 count_lines() {
@@ -50,15 +79,15 @@ deny() {
   local quoted
   quoted=$(printf '%q ' "$@")
   quoted=${quoted% }
-  jq -n \
-    --arg reason "bulk-read-guard: ${quoted} spans ${lines} lines (limit ${BULK_READ_MAX_LINES}). For a summary of the file, run \`bulk-read --question \"<what you need to know>\" ${quoted}\` which sends the file verbatim and returns a summary. For exact lines or edits, use a bounded range (offset/limit, sed -n 'A,Bp')." \
-    '{
+  jq -n --argjson antigravity "$ANTIGRAVITY" \
+    --arg reason "bulk-read-guard: ${quoted} spans ${lines} lines (limit ${BULK_READ_MAX_LINES}). For a summary of the file, run \`bulk-read --question \"<what you need to know>\" ${quoted}\` which sends the file verbatim and returns a summary. For exact lines or edits, use a bounded range (${RANGE_HINT}, sed -n 'A,Bp')." \
+    'if $antigravity == 1 then {decision: "deny", reason: $reason} else {
       "hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
         "permissionDecisionReason": $reason
       }
-    }'
+    } end'
   exit 0
 }
 
@@ -67,8 +96,8 @@ case "$TOOL_NAME" in
     file_path=$(jq -r '.tool_input.file_path // empty' <<<"$INPUT")
     limit=$(jq -r '.tool_input.limit // empty' <<<"$INPUT")
     offset=$(jq -r '.tool_input.offset // empty' <<<"$INPUT")
-    [ -n "$file_path" ] || exit 0
-    lines=$(count_lines "$file_path") || exit 0
+    [ -n "$file_path" ] || pass
+    lines=$(count_lines "$file_path") || pass
     span=$lines
     if [[ "$offset" =~ ^[0-9]+$ ]] && [ "$offset" -ge 1 ]; then
       span=$((lines - offset + 1))
@@ -80,7 +109,7 @@ case "$TOOL_NAME" in
     ;;
   Bash)
     command_text=$(jq -r '.tool_input.command // empty' <<<"$INPUT")
-    [ -n "$command_text" ] || exit 0
+    [ -n "$command_text" ] || pass
     normalized=${command_text//$'\n'/;}
     normalized=${normalized//&&/;}
     normalized=${normalized//||/;}
@@ -132,4 +161,4 @@ case "$TOOL_NAME" in
     ;;
 esac
 
-exit 0
+pass
