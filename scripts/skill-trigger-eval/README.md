@@ -7,7 +7,7 @@ finished work.
 ## Usage
 
 Sign in to the CLIs first. The runs use those accounts, never an API key, and count toward their
-usage limits: 30 cases × 3 repeats × 3 CLIs is 270 short sessions.
+usage limits: 32 cases × 3 repeats × 3 CLIs is 288 short sessions.
 
 ```bash
 # Start with the shared skills and current global instructions.
@@ -45,14 +45,14 @@ results can differ between machines.
 
 | File | Content |
 |---|---|
-| `cases.json` | 18 requests that need a shared skill, 5 for moved or retired skills that should open none, and 7 that still need none |
+| `cases.json` | 20 requests that need a shared skill, 5 for moved or retired skills that should open none, and 7 that still need none |
 | `debate-cases.json` | 3 requests that must reach `my-better debate` and 1 that must not |
 | `drafts/` | Historical descriptions keyed to the original names. Use with the matching revision of the skills and cases. |
 | `results/` | One row per run: first opened skill, `ok`, tool calls before the run stopped, seconds, error. Cases with `must_open` add `all_opened`, the skills in the order they were opened. |
 | `tests/` | Checks of when a run stops and how it is scored, with fake CLIs: `bash tests/test.sh skill-trigger-eval` |
 
-Two requests for `my-report` were added on 2026-12-31. The other request texts are unchanged. The two
-visual requests now expect `my-visual`.
+Two requests for `my-report` and two for `my-slack-writer` were added on 2026-12-31. The other
+request texts are unchanged. The two visual requests now expect `my-visual`.
 The five `out_of_scope` requests are scored separately in the shared-only setup.
 Compare the current positive cases with the same cases in the historical results, except `brief-ui-pr`.
 

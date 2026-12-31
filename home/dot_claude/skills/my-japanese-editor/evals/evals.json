@@ -24,7 +24,7 @@
     },
     {
       "id": 3,
-      "prompt": "社内共有用の箇条書きにしてください。『移行日は10月3日に決まりました。担当は佐藤さんです。旧システムの停止時刻はまだ決まっていないため、9月26日までに確認します。』",
+      "prompt": "社内文書に載せる箇条書きにしてください。『移行日は10月3日に決まりました。担当は佐藤さんです。旧システムの停止時刻はまだ決まっていないため、9月26日までに確認します。』",
       "expected_output": "決定、対応、未解決事項を区別し、担当者・日付を保持した装飾のない箇条書き。",
       "assertions": [
         "移行日10月3日を決定事項として記載している",
@@ -46,7 +46,7 @@
     },
     {
       "id": 5,
-      "prompt": "Turn these notes into bullet points for a team update: 'Migration is October 3. Sato owns it. The legacy shutdown time is undecided and must be confirmed by September 26.'",
+      "prompt": "Turn these notes into bullet points for a project document: 'Migration is October 3. Sato owns it. The legacy shutdown time is undecided and must be confirmed by September 26.'",
       "expected_output": "Plain English bullet points that preserve the decision, owner, open question, and deadline.",
       "assertions": [
         "The response remains in English",

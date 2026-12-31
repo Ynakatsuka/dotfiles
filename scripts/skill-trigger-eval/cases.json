@@ -3,6 +3,8 @@
   {"id": "pr-review", "expect": ["my-pr", "code-review"], "prompt": "PR #12 をレビューして、直すべき点だけ挙げてください。コードは変えないでください。"},
   {"id": "browser", "expect": ["my-browser"], "prompt": "https://example.com をブラウザで開いて、見出しの文言とスクリーンショットを取ってください。"},
   {"id": "japanese", "expect": ["my-japanese-editor"], "prompt": "docs/guide.md の文章が AI っぽくて読みにくいです。意味は変えずに、自然な日本語に直してください。"},
+  {"id": "slack-share", "expect": ["my-slack-writer"], "avoid": ["my-japanese-editor"], "prompt": "docs/change.md の変更を、チームの Slack チャンネルで知らせる文章を書いてください。投稿は自分でします。"},
+  {"id": "slack-brief", "expect": ["my-slack-writer"], "avoid": ["my-japanese-editor", "my-report"], "prompt": "Slack のスレッドへの返信の下書きを用意してください。\n\n## 背景\n設定画面の並べ方は docs/design.md の案Bで進めたいです。デザイン担当の人に、この進め方で問題ないか聞きます。\n\n## 範囲\n返信の本文を書くところまで。送信と下書きの保存はしないでください。"},
   {"id": "mock", "expect": ["my-visual"], "avoid": ["my-diagram"], "prompt": "設定画面の項目の並べ方を3案考えて、見比べられる画像で見せてください。まだ実装しないでください。"},
   {"id": "diagram", "expect": ["my-diagram"], "avoid": ["my-visual"], "prompt": "夜間バッチ遅延の原因と影響の因果図、および現行構成と提案構成の構造比較図をスマホで見やすい PNG で作ってください。"},
   {"id": "explain", "expect": ["my-explain"], "avoid": ["my-visual"], "prompt": "src/auth.py のログインの流れを解説してください。"},
