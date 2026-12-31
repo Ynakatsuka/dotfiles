@@ -33,6 +33,7 @@ register test-ccv-statusline-proxy bash tests/test-ccv-statusline-proxy.sh 'bash
 register test-codex-config bash tests/test-codex-config.sh 'bash chezmoi jq'
 register test-codex-cdx-trust bash tests/test-codex-cdx-trust.sh 'bash chezmoi git jq zsh'
 register test-codex-skills-link bash tests/test-codex-skills-link.sh 'bash chezmoi'
+register test-decrypt-age-key bash tests/test-decrypt-age-key.sh 'bash chezmoi'
 register test-delegation bash tests/test-delegation.sh 'bash chezmoi jq python3'
 register test-disk-tree bash tests/test-disk-tree.sh 'bash python3'
 register test-dotfiles-brew-upgrade bash tests/test-dotfiles-brew-upgrade.sh 'bash'

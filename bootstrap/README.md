@@ -123,6 +123,8 @@ Before `chezmoi init --apply`, the dotfiles step on macOS and Ubuntu asks whethe
 
 On Linux, the `standard` plan applies the dotfiles before mise installs age, so the first apply skips encrypted files. Once the plan finishes, run `chezmoi apply` twice: the first run asks for the passphrase and caches the age key, and the second deploys the encrypted files.
 
+If the key cannot be decrypted, for example because of a wrong passphrase, `chezmoi apply` stops before it deploys anything, and so does the bootstrap. Run it again to retry; after the key is cached, one more `chezmoi apply` deploys the encrypted files. To deploy the other files without the key, run `chezmoi apply --exclude=scripts`.
+
 ### Customize
 
 - macOS apps: edit `bootstrap/macos/Brewfile`
