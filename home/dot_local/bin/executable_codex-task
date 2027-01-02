@@ -47,7 +47,9 @@ USAGE
 
 prompt=""
 prompt_file=""
+prompt_file_set=0
 resume_id=""
+resume_set=0
 playbooks=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -57,13 +59,14 @@ while [[ $# -gt 0 ]]; do
         usage >&2
         exit 2
       }
-      case "$1" in
-        -p | --prompt) prompt="$2" ;;
-        -f | --prompt-file) prompt_file="$2" ;;
-        --resume) resume_id="$2" ;;
-        -u | --use) playbooks+=("$2") ;;
-      esac
+      opt="$1"
+      val="$2"
       shift 2
+      ;;
+    -p=* | --prompt=* | -f=* | --prompt-file=* | --resume=* | -u=* | --use=*)
+      opt="${1%%=*}"
+      val="${1#*=}"
+      shift
       ;;
     -h | --help)
       usage
@@ -75,14 +78,30 @@ while [[ $# -gt 0 ]]; do
       exit 2
       ;;
   esac
+  case "$opt" in
+    -p | --prompt) prompt="$val" ;;
+    -f | --prompt-file)
+      prompt_file_set=1
+      prompt_file="$val"
+      ;;
+    --resume)
+      resume_set=1
+      resume_id="$val"
+      ;;
+    -u | --use) playbooks+=("$val") ;;
+  esac
 done
 
-if [[ -n "$prompt" && -n "$prompt_file" ]]; then
+if [[ "$resume_set" -eq 1 && -z "${resume_id//[[:space:]]/}" ]]; then
+  echo "codex-task: --resume requires a non-empty session id" >&2
+  exit 2
+fi
+if [[ -n "$prompt" && "$prompt_file_set" -eq 1 ]]; then
   echo "codex-task: pass either --prompt or --prompt-file, not both" >&2
   exit 2
 fi
-if [[ -n "$prompt_file" ]]; then
-  if [[ ! -f "$prompt_file" || ! -r "$prompt_file" ]]; then
+if [[ "$prompt_file_set" -eq 1 ]]; then
+  if [[ -z "$prompt_file" || ! -f "$prompt_file" || ! -r "$prompt_file" ]]; then
     echo "codex-task: not a readable prompt file: $prompt_file" >&2
     exit 2
   fi
@@ -93,30 +112,36 @@ if [[ -z "${prompt//[[:space:]]/}" ]]; then
   usage >&2
   exit 2
 fi
+host_os="$(uname -s)"
 playbook_dir="$(dirname "${BASH_SOURCE[0]}")/../share/codex-task/playbooks"
 for playbook in ${playbooks[@]+"${playbooks[@]}"}; do
-  if [[ ! "$playbook" =~ ^[a-z][a-z-]*$ || ! -f "$playbook_dir/$playbook.md" ]]; then
-    available=""
-    for playbook_file in "$playbook_dir"/*.md; do
-      [[ -f "$playbook_file" ]] && available+=" $(basename "$playbook_file" .md)"
-    done
-    echo "codex-task: unknown playbook: $playbook (available:${available:- none in $playbook_dir})" >&2
+  if [[ ! "$playbook" =~ ^[a-z][a-z-]*$ ]]; then
+    echo "codex-task: unknown playbook: $playbook (invalid name)" >&2
     exit 2
   fi
-done
-host_os=""
-for playbook in ${playbooks[@]+"${playbooks[@]}"}; do
   case "$playbook" in
     computer-use | chrome)
-      if [[ -z "$host_os" ]]; then
-        host_os="$(uname -s)"
-      fi
       if [[ "$host_os" != "Darwin" ]]; then
         echo "codex-task: --use $playbook is macOS-only (current OS: ${host_os:-unknown}). On Linux, use headless browser CLIs (agent-browser / playwright-cli) or the Homeport shared browser instead." >&2
         exit 2
       fi
       ;;
   esac
+  if [[ ! -f "$playbook_dir/$playbook.md" ]]; then
+    available=""
+    for playbook_file in "$playbook_dir"/*.md; do
+      [[ -f "$playbook_file" ]] || continue
+      name="$(basename "$playbook_file" .md)"
+      if [[ "$host_os" != "Darwin" ]]; then
+        case "$name" in
+          computer-use | chrome) continue ;;
+        esac
+      fi
+      available+=" $name"
+    done
+    echo "codex-task: unknown playbook: $playbook (available:${available:- none in $playbook_dir})" >&2
+    exit 2
+  fi
 done
 for command_name in codex jq; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
@@ -135,6 +160,9 @@ stderr_path="$run_dir/stderr.log"
   cat <<'PROMPT'
 You are running non-interactively for another agent, and nobody can answer questions during this run. If a missing decision, a login you cannot complete under my-browser or the task's approval, a missing permission, or an ambiguous target blocks you, stop and report what is needed. The caller has obtained the user's approval for the actions this task names; take no other external or irreversible action. Do not repeat an external write, such as a message or form submission, after an error; report the error instead. If you stop because an action needs the user's confirmation right before it happens, start your final message with "CONFIRMATION NEEDED:" and state the exact action, target, and content. End with a short report of what you did, the tools you used, and the result, including IDs or links when available.
 PROMPT
+  if [[ "$host_os" != "Darwin" ]]; then
+    printf '\nHost OS constraint: this host is %s, not macOS. macOS Computer Use and the Chrome plugin are unavailable; do not attempt to use them. For browser work, use headless browser CLIs (agent-browser / playwright-cli), and for user-only sign-in (SSO without 1Password, MFA codes, passkeys, CAPTCHAs) hand off through the Homeport shared browser when available or report the blocked step if unavailable; for Slack unsent drafts with attachments, stop and report that macOS is required.\n' "${host_os:-non-macOS}"
+  fi
   for playbook in ${playbooks[@]+"${playbooks[@]}"}; do
     printf '\n<playbook name="%s">\n' "$playbook"
     cat "$playbook_dir/$playbook.md"

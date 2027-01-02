@@ -33,6 +33,7 @@ The draft tool cannot attach files. Uploading a file and sharing it in a channel
 5. The tool shares one file per call, and each call is a separate post. For several files, put the message text only on the first call, share the others in the same channel or thread without `initial_comment`, and report each file ID.
 
 ### Unsent draft with files
+{{- if eq .chezmoi.os "darwin" }}
 
 On macOS, prefer the hybrid **Slack MCP + Slack Desktop (`com.tinyspeck.slackmacgap`) via Computer Use** flow so `<@USER_ID>` mentions render as real mention pills and multiline text avoids IME/paste issues:
 
@@ -44,5 +45,7 @@ On macOS, prefer the hybrid **Slack MCP + Slack Desktop (`com.tinyspeck.slackmac
 6. Poll `sky.get_app_state({ app, disableDiff: true })` until Slack finishes uploading and processing all files (no in-progress upload text remains), then verify in both the accessibility tree and a final screenshot that all attachments appear in order, mentions and body text are intact, `Also send to channel` (`以下にも投稿する`) matches the request, and the draft stays **unsent**. Never press `Return` in the composer or click Send. Report the draft ID, file order, and confirmation that the composer kept the attachments unsent.
 
 If the user explicitly requests Chrome or Slack Desktop is unavailable on macOS, use Slack in Chrome with the Chrome plugin instead: open `https://app.slack.com/client/<team ID>/<channel ID>`, attach the file(s) through the file chooser flow, ensure the draft text is present, stop before sending, and report whether the composer kept the attachments.
+{{- else }}
 
 On Linux, Computer Use and the Chrome plugin are unavailable; do not save a text-only draft unless the task explicitly allows dropping attachments. Stop and report that attaching files to an unsent draft requires macOS (or explicit user approval for a text-only draft or direct file upload).
+{{- end }}

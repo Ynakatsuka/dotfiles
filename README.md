@@ -191,9 +191,9 @@ status line through that proxy on Linux and runs `ccusage` directly elsewhere.
 
 ### OS Boundary, UAT Separation, and Host Cleanup
 
-`codex-task` enforces the macOS/Linux boundary with `uname -s`: `--use computer-use` and `--use chrome` exit immediately with status `2` on non-macOS hosts and direct Linux workflows to headless browser CLIs (`agent-browser` / `playwright-cli`) or the Homeport shared browser. UAT accounts are kept separate from agent subscription accounts: standard UAT defaults to a clean headless browser with a dedicated test account (via `op` CLI or test config), and only SSO/passkey-required UAT uses the macOS Chrome InsightX work profile or a dedicated UAT profile.
+`codex-task` enforces the macOS/Linux boundary with `uname -s`: `--use computer-use` and `--use chrome` exit immediately with status `2` on non-macOS hosts and direct Linux workflows to headless browser CLIs (`agent-browser` / `playwright-cli`) or the Homeport shared browser. On Linux, `chezmoi` omits (and removes) the macOS-only `chrome.md` and `computer-use.md` playbooks, branches `CLAUDE.md` / Codex `AGENTS.md` / `slack.md` by OS, and `home/.chezmoitemplates/claude-settings.json` denies `mcp__slack__*` and `mcp__claude_ai_Slack__*`. UAT accounts are kept separate from agent subscription accounts: standard UAT defaults to a clean headless browser with a dedicated test account (via `op` CLI or test config), and only SSO/passkey-required UAT uses the macOS Chrome InsightX work profile or a dedicated UAT profile.
 
-Managed templates (`home/.chezmoitemplates/claude-settings.json`, `home/dot_codex/private_config.toml.tmpl`) do not define Claude Slack MCP servers or hardcoded Codex `node_repl` entries. Clean up unmanaged host-local duplicates once per machine:
+Managed templates (`home/.chezmoitemplates/claude-settings.json`, `home/dot_codex/private_config.toml.tmpl`) do not define Claude Slack MCP servers or hardcoded Codex `node_repl` entries. `mise run check-agent-environment` (`dotfiles-agent-env-check`) automatically fails and prints remediation commands if a user-scope `slack` entry reappears in `~/.claude.json` or duplicate `node_repl` entries appear in `~/.codex/config.toml`. Clean up unmanaged host-local duplicates once per machine:
 
 #### macOS one-shot verification and cleanup
 
@@ -202,7 +202,7 @@ Managed templates (`home/.chezmoitemplates/claude-settings.json`, `home/dot_code
    ```bash
    rg -n '^\[mcp_servers(\."?node_repl"?|\b)|node_repl' ~/.codex/config.toml
    cp -n ~/.codex/config.toml "$HOME/.codex/config.toml.bak.$(date +%Y%m%d-%H%M%S)"
-   # If duplicate [mcp_servers.node_repl] blocks exist, edit ~/.codex/config.toml to keep one valid entry, then verify:
+   # If duplicate [mcp_servers.node_repl] blocks exist, edit ~/.codex/config.toml to keep one valid entry, then verify (Python 3.11+):
    python3 -c 'import pathlib, tomllib; tomllib.loads(pathlib.Path.home().joinpath(".codex/config.toml").read_text()); print("TOML OK")'
    ```
 

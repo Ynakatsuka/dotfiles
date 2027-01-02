@@ -10,15 +10,40 @@ GUARD="$REPO_ROOT/home/dot_local/bin/executable_bulk-read-guard"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
+CHEZMOI_BIN="$(bash "$REPO_ROOT/tests/resolve-chezmoi.sh")"
 mkdir -p "$TMP_DIR/bin" "$TMP_DIR/work" "$TMP_DIR/deployed/.local/bin" "$TMP_DIR/deployed/.local/libexec/delegation" \
-  "$TMP_DIR/deployed/.local/share/codex-task"
+  "$TMP_DIR/deployed/.local/share/codex-task/playbooks" \
+  "$TMP_DIR/deployed-linux/.local/bin" "$TMP_DIR/deployed-linux/.local/libexec/delegation" \
+  "$TMP_DIR/deployed-linux/.local/share/codex-task/playbooks"
 cp "$REPO_ROOT/home/dot_local/bin/executable_bulk-read" "$TMP_DIR/deployed/.local/bin/bulk-read"
 cp "$REPO_ROOT/home/dot_local/bin/executable_codex-task" "$TMP_DIR/deployed/.local/bin/codex-task"
-cp -R "$REPO_ROOT/home/dot_local/share/codex-task/playbooks" "$TMP_DIR/deployed/.local/share/codex-task/playbooks"
+cp "$REPO_ROOT/home/dot_local/bin/executable_codex-task" "$TMP_DIR/deployed-linux/.local/bin/codex-task"
+for pb_tmpl in "$REPO_ROOT"/home/dot_local/share/codex-task/playbooks/*.md.tmpl; do
+  pb_name="$(basename "$pb_tmpl" .tmpl)"
+  "$CHEZMOI_BIN" execute-template --override-data '{"chezmoi":{"os":"darwin"}}' <"$pb_tmpl" \
+    >"$TMP_DIR/deployed/.local/share/codex-task/playbooks/$pb_name"
+done
+# Pre-populate stale macOS playbooks in the Linux fixture and verify real `chezmoi apply`
+# removes them while deploying Linux slack.md (idempotently).
+printf 'stale chrome\n' >"$TMP_DIR/deployed-linux/.local/share/codex-task/playbooks/chrome.md"
+printf 'stale computer-use\n' >"$TMP_DIR/deployed-linux/.local/share/codex-task/playbooks/computer-use.md"
+: >"$TMP_DIR/chezmoi-linux.toml"
+apply_linux_playbooks() {
+  HOME="$TMP_DIR/deployed-linux" "$CHEZMOI_BIN" \
+    --config "$TMP_DIR/chezmoi-linux.toml" \
+    --source "$REPO_ROOT" \
+    --destination "$TMP_DIR/deployed-linux" \
+    --override-data '{"chezmoi":{"os":"linux"}}' \
+    apply --force "$TMP_DIR/deployed-linux/.local/share/codex-task/playbooks"
+}
+apply_linux_playbooks
 cp "$REPO_ROOT/home/dot_local/libexec/delegation/codex-exec.bash" \
   "$TMP_DIR/deployed/.local/libexec/delegation/codex-exec.bash"
+cp "$REPO_ROOT/home/dot_local/libexec/delegation/codex-exec.bash" \
+  "$TMP_DIR/deployed-linux/.local/libexec/delegation/codex-exec.bash"
 BULK_READ="$TMP_DIR/deployed/.local/bin/bulk-read"
 CODEX_TASK="$TMP_DIR/deployed/.local/bin/codex-task"
+CODEX_TASK_LINUX="$TMP_DIR/deployed-linux/.local/bin/codex-task"
 cat >"$TMP_DIR/bin/codex" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -87,7 +112,6 @@ fi
 exec $(printf '%q' "$UNAME_BIN") "\$@"
 EOF
 chmod +x "$TMP_DIR/bin/uname"
-CHEZMOI_BIN="$(bash "$REPO_ROOT/tests/resolve-chezmoi.sh")"
 JQ_DIR="$(dirname "$JQ_BIN")"
 export PATH="$TMP_DIR/bin:$JQ_DIR:/usr/bin:/bin"
 export CODEX_TEST_ARGS="$TMP_DIR/codex-args"
@@ -163,43 +187,112 @@ fi
 if bash "$CODEX_TASK" --prompt-file missing.md 2>/dev/null; then
   fail "codex-task accepted a missing prompt file"
 fi
+# Verify OS-conditional playbook & instruction templates omit macOS-only files on Linux.
+[ -s "$TMP_DIR/deployed/.local/share/codex-task/playbooks/chrome.md" ] ||
+  fail "chrome.md.tmpl did not render on darwin"
+[ -s "$TMP_DIR/deployed/.local/share/codex-task/playbooks/computer-use.md" ] ||
+  fail "computer-use.md.tmpl did not render on darwin"
+[ ! -e "$TMP_DIR/deployed-linux/.local/share/codex-task/playbooks/chrome.md" ] ||
+  fail "chezmoi apply on linux did not remove stale chrome.md"
+[ ! -e "$TMP_DIR/deployed-linux/.local/share/codex-task/playbooks/computer-use.md" ] ||
+  fail "chezmoi apply on linux did not remove stale computer-use.md"
+[ -s "$TMP_DIR/deployed-linux/.local/share/codex-task/playbooks/slack.md" ] ||
+  fail "chezmoi apply on linux did not deploy slack.md"
+linux_slack_before="$(cat "$TMP_DIR/deployed-linux/.local/share/codex-task/playbooks/slack.md")"
+apply_linux_playbooks
+[ ! -e "$TMP_DIR/deployed-linux/.local/share/codex-task/playbooks/chrome.md" ] ||
+  fail "second chezmoi apply on linux recreated chrome.md"
+[ "$(cat "$TMP_DIR/deployed-linux/.local/share/codex-task/playbooks/slack.md")" = "$linux_slack_before" ] ||
+  fail "second chezmoi apply on linux changed slack.md"
+! grep -q 'open -a Slack' "$TMP_DIR/deployed-linux/.local/share/codex-task/playbooks/slack.md" ||
+  fail "linux slack.md still contains macOS open -a Slack instructions"
+grep -q 'attaching files to an unsent draft requires macOS' "$TMP_DIR/deployed-linux/.local/share/codex-task/playbooks/slack.md" ||
+  fail "linux slack.md omitted Linux attachment guard"
+grep -q 'open -a Slack' "$TMP_DIR/deployed/.local/share/codex-task/playbooks/slack.md" ||
+  fail "darwin slack.md omitted macOS Slack Desktop flow"
+
+linux_claude_md="$("$CHEZMOI_BIN" --source "$REPO_ROOT" execute-template --override-data '{"chezmoi":{"os":"linux"}}' <"$REPO_ROOT/home/dot_claude/CLAUDE.md.tmpl")"
+darwin_claude_md="$("$CHEZMOI_BIN" --source "$REPO_ROOT" execute-template --override-data '{"chezmoi":{"os":"darwin"}}' <"$REPO_ROOT/home/dot_claude/CLAUDE.md.tmpl")"
+grep -q 'never call `codex-task --use computer-use` or `--use chrome` on Linux' <<<"$linux_claude_md" ||
+  fail "linux CLAUDE.md.tmpl did not branch to Linux guidance"
+grep -q 'Delegate Computer Use to Codex with `codex-task --use computer-use' <<<"$darwin_claude_md" ||
+  fail "darwin CLAUDE.md.tmpl did not branch to macOS guidance"
+
+linux_codex_md="$("$CHEZMOI_BIN" --source "$REPO_ROOT" execute-template --override-data '{"chezmoi":{"os":"linux"}}' <"$REPO_ROOT/home/dot_codex/AGENTS.md.tmpl")"
+darwin_codex_md="$("$CHEZMOI_BIN" --source "$REPO_ROOT" execute-template --override-data '{"chezmoi":{"os":"darwin"}}' <"$REPO_ROOT/home/dot_codex/AGENTS.md.tmpl")"
+! grep -q '## Codex Computer Use' <<<"$linux_codex_md" ||
+  fail "linux Codex AGENTS.md.tmpl still includes Codex Computer Use section"
+! grep -q 'chrome.md' <<<"$linux_codex_md" ||
+  fail "linux Codex AGENTS.md.tmpl still references chrome.md"
+grep -q '## Codex Computer Use' <<<"$darwin_codex_md" ||
+  fail "darwin Codex AGENTS.md.tmpl omitted Codex Computer Use section"
+
 set +e
-failure_output="$(bash "$CODEX_TASK" --use nope --prompt "a" 2>&1)"
+failure_output="$(CODEX_TEST_UNAME=Darwin bash "$CODEX_TASK" --use nope --prompt "a" 2>&1)"
 failure_status=$?
 set -e
 [ "$failure_status" -eq 2 ] || fail "codex-task accepted an unknown playbook: $failure_status"
 grep -q 'unknown playbook: nope (available: chrome computer-use slack)' <<<"$failure_output" ||
-  fail "codex-task did not list the available playbooks: $failure_output"
+  fail "codex-task did not list Darwin playbooks: $failure_output"
+set +e
+failure_output="$(CODEX_TEST_UNAME=Linux bash "$CODEX_TASK" --use nope --prompt "a" 2>&1)"
+failure_status=$?
+set -e
+[ "$failure_status" -eq 2 ] || fail "codex-task accepted an unknown playbook on Linux: $failure_status"
+grep -q 'unknown playbook: nope (available: slack)' <<<"$failure_output" ||
+  fail "codex-task did not filter macOS playbooks on Linux: $failure_output"
 if bash "$CODEX_TASK" --use ../slack --prompt "a" 2>/dev/null; then
   fail "codex-task accepted a playbook path"
 fi
+if bash "$CODEX_TASK" --use= --prompt "a" 2>/dev/null; then
+  fail "codex-task accepted an empty --use="
+fi
+if bash "$CODEX_TASK" --resume "" --prompt "a" 2>/dev/null; then
+  fail "codex-task accepted an empty --resume"
+fi
+if bash "$CODEX_TASK" --resume= --prompt "a" 2>/dev/null; then
+  fail "codex-task accepted an empty --resume="
+fi
+if bash "$CODEX_TASK" --prompt-file= 2>/dev/null; then
+  fail "codex-task accepted an empty --prompt-file="
+fi
 [ ! -s "$CODEX_TEST_ARGS" ] || fail "codex-task called codex for invalid arguments"
 
-# OS boundary guard: macOS-only playbooks fail before invoking codex on non-macOS hosts.
+# OS boundary guard: macOS-only playbooks fail before invoking codex on non-macOS hosts,
+# across space-separated, =, short-flag, and --resume combinations, even when macOS playbooks
+# are not deployed on Linux.
 for linux_args in \
   "--use computer-use" \
   "--use chrome" \
+  "--use=computer-use" \
+  "--use=chrome" \
+  "-u=chrome" \
+  "-u=computer-use" \
   "--use slack --use chrome" \
   "--use slack --use computer-use" \
+  "--resume thread-123 --use chrome" \
+  "--resume=thread-123 --use=computer-use" \
   "-u chrome"; do
-  : >"$CODEX_TEST_ARGS"
-  set +e
-  # shellcheck disable=SC2086
-  failure_output="$(CODEX_TEST_UNAME=Linux bash "$CODEX_TASK" $linux_args --prompt "a" 2>&1)"
-  failure_status=$?
-  set -e
-  [ "$failure_status" -eq 2 ] || fail "codex-task allowed '$linux_args' on Linux: $failure_status"
-  [ ! -s "$CODEX_TEST_ARGS" ] || fail "codex-task invoked codex for '$linux_args' on Linux"
-  grep -q 'macOS-only' <<<"$failure_output" ||
-    fail "codex-task OS guard omitted macOS-only notice for '$linux_args': $failure_output"
-  grep -q 'agent-browser / playwright-cli' <<<"$failure_output" ||
-    fail "codex-task OS guard omitted headless browser alternative for '$linux_args': $failure_output"
-  grep -q 'Homeport shared browser' <<<"$failure_output" ||
-    fail "codex-task OS guard omitted Homeport shared browser alternative for '$linux_args': $failure_output"
+  for runner in "$CODEX_TASK" "$CODEX_TASK_LINUX"; do
+    : >"$CODEX_TEST_ARGS"
+    set +e
+    # shellcheck disable=SC2086
+    failure_output="$(CODEX_TEST_UNAME=Linux bash "$runner" $linux_args --prompt "a" 2>&1)"
+    failure_status=$?
+    set -e
+    [ "$failure_status" -eq 2 ] || fail "codex-task ($runner) allowed '$linux_args' on Linux: $failure_status"
+    [ ! -s "$CODEX_TEST_ARGS" ] || fail "codex-task ($runner) invoked codex for '$linux_args' on Linux"
+    grep -q 'macOS-only' <<<"$failure_output" ||
+      fail "codex-task OS guard omitted macOS-only notice for '$linux_args': $failure_output"
+    grep -q 'agent-browser / playwright-cli' <<<"$failure_output" ||
+      fail "codex-task OS guard omitted headless browser alternative for '$linux_args': $failure_output"
+    grep -q 'Homeport shared browser' <<<"$failure_output" ||
+      fail "codex-task OS guard omitted Homeport shared browser alternative for '$linux_args': $failure_output"
+  done
 done
 
 printf 'Draft a reply in the thread with the Slack app.\n' >task.md
-task_output="$(CODEX_TEST_UNAME=Linux bash "$CODEX_TASK" --prompt-file task.md 2>/dev/null)"
+task_output="$(CODEX_TEST_UNAME=Linux bash "$CODEX_TASK_LINUX" --prompt-file task.md 2>/dev/null)"
 grep -q '^Drafted the Slack reply.$' <<<"$task_output" ||
   fail "codex-task stdout lacks the final message: $task_output"
 grep -q '^  codex_apps/slack.slack_send_message_draft: 1 completed$' <<<"$task_output" ||
@@ -215,20 +308,30 @@ grep -q 'Draft a reply in the thread with the Slack app.' "$CODEX_TEST_PROMPT" |
   fail "codex exec stdin lacks the task"
 grep -q 'nobody can answer questions' "$CODEX_TEST_PROMPT" ||
   fail "codex exec stdin lacks the non-interactive preamble"
+grep -q 'Host OS constraint: this host is Linux, not macOS.' "$CODEX_TEST_PROMPT" ||
+  fail "codex exec stdin lacks the Linux OS constraint preamble"
+grep -q 'Homeport shared browser when available' "$CODEX_TEST_PROMPT" ||
+  fail "codex exec stdin lacks the Homeport shared browser handoff guidance"
 ! grep -q '<playbook' "$CODEX_TEST_PROMPT" || fail "codex-task added a playbook nobody asked for"
 ! grep -q 'waiting for confirmation' <<<"$task_output" || fail "codex-task reported a confirmation that was not requested"
 first_run_dir="${task_output##*run files in }"
 [ -s "$first_run_dir/events.jsonl" ] || fail "codex-task did not keep the events in $first_run_dir"
 
-CODEX_TEST_UNAME=Linux bash "$CODEX_TASK" --use slack --prompt "Read channel." >/dev/null 2>&1
+CODEX_TEST_UNAME=Linux bash "$CODEX_TASK_LINUX" --use slack --prompt "Read channel." >/dev/null 2>&1
 grep -q '^<playbook name="slack">$' "$CODEX_TEST_PROMPT" || fail "codex-task did not allow --use slack on Linux"
+grep -q 'unless the task explicitly allows dropping attachments' "$CODEX_TEST_PROMPT" ||
+  fail "Linux slack playbook prompt omitted attachment-dropping prohibition"
+! grep -q 'open -a Slack' "$CODEX_TEST_PROMPT" ||
+  fail "Linux slack playbook prompt leaked macOS Slack Desktop steps"
 
 task_output="$(CODEX_TEST_UNAME=Linux bash "$CODEX_TASK" --resume thread-123 --prompt "Send the draft." 2>/dev/null)"
 grep -q -- '^exec resume --skip-git-repo-check --json --output-last-message [^ ]*/result.md thread-123 -$' "$CODEX_TEST_ARGS" ||
   fail "codex-task did not resume the session: $(cat "$CODEX_TEST_ARGS")"
 [ "${task_output##*run files in }" != "$first_run_dir" ] || fail "codex-task reused a run directory"
 
-CODEX_TEST_UNAME=Darwin bash "$CODEX_TASK" --use slack --use chrome --prompt "Attach /tmp/a.png." >/dev/null 2>&1
+CODEX_TEST_UNAME=Darwin bash "$CODEX_TASK" --use=slack --use=chrome --prompt="Attach /tmp/a.png." >/dev/null 2>&1
+! grep -q 'Host OS constraint:' "$CODEX_TEST_PROMPT" ||
+  fail "darwin codex-task added non-macOS host constraint"
 grep -q '^<playbook name="slack">$' "$CODEX_TEST_PROMPT" || fail "codex-task did not add the slack playbook"
 grep -q 'slack_complete_file_upload' "$CODEX_TEST_PROMPT" || fail "the slack playbook content is missing"
 grep -q '^<playbook name="chrome">$' "$CODEX_TEST_PROMPT" || fail "codex-task did not add a second playbook"
