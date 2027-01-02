@@ -73,6 +73,20 @@ JQ_BIN="$(command -v jq)" || {
   echo "test-delegation: jq is required" >&2
   exit 1
 }
+UNAME_BIN="$(command -v uname)" || {
+  echo "test-delegation: uname is required" >&2
+  exit 1
+}
+cat >"$TMP_DIR/bin/uname" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+if [ "\${1:-}" = "-s" ] && [ -n "\${CODEX_TEST_UNAME:-}" ]; then
+  printf '%s\n' "\$CODEX_TEST_UNAME"
+  exit 0
+fi
+exec $(printf '%q' "$UNAME_BIN") "\$@"
+EOF
+chmod +x "$TMP_DIR/bin/uname"
 CHEZMOI_BIN="$(bash "$REPO_ROOT/tests/resolve-chezmoi.sh")"
 JQ_DIR="$(dirname "$JQ_BIN")"
 export PATH="$TMP_DIR/bin:$JQ_DIR:/usr/bin:/bin"
@@ -161,8 +175,31 @@ if bash "$CODEX_TASK" --use ../slack --prompt "a" 2>/dev/null; then
 fi
 [ ! -s "$CODEX_TEST_ARGS" ] || fail "codex-task called codex for invalid arguments"
 
+# OS boundary guard: macOS-only playbooks fail before invoking codex on non-macOS hosts.
+for linux_args in \
+  "--use computer-use" \
+  "--use chrome" \
+  "--use slack --use chrome" \
+  "--use slack --use computer-use" \
+  "-u chrome"; do
+  : >"$CODEX_TEST_ARGS"
+  set +e
+  # shellcheck disable=SC2086
+  failure_output="$(CODEX_TEST_UNAME=Linux bash "$CODEX_TASK" $linux_args --prompt "a" 2>&1)"
+  failure_status=$?
+  set -e
+  [ "$failure_status" -eq 2 ] || fail "codex-task allowed '$linux_args' on Linux: $failure_status"
+  [ ! -s "$CODEX_TEST_ARGS" ] || fail "codex-task invoked codex for '$linux_args' on Linux"
+  grep -q 'macOS-only' <<<"$failure_output" ||
+    fail "codex-task OS guard omitted macOS-only notice for '$linux_args': $failure_output"
+  grep -q 'agent-browser / playwright-cli' <<<"$failure_output" ||
+    fail "codex-task OS guard omitted headless browser alternative for '$linux_args': $failure_output"
+  grep -q 'Homeport shared browser' <<<"$failure_output" ||
+    fail "codex-task OS guard omitted Homeport shared browser alternative for '$linux_args': $failure_output"
+done
+
 printf 'Draft a reply in the thread with the Slack app.\n' >task.md
-task_output="$(bash "$CODEX_TASK" --prompt-file task.md 2>/dev/null)"
+task_output="$(CODEX_TEST_UNAME=Linux bash "$CODEX_TASK" --prompt-file task.md 2>/dev/null)"
 grep -q '^Drafted the Slack reply.$' <<<"$task_output" ||
   fail "codex-task stdout lacks the final message: $task_output"
 grep -q '^  codex_apps/slack.slack_send_message_draft: 1 completed$' <<<"$task_output" ||
@@ -183,19 +220,22 @@ grep -q 'nobody can answer questions' "$CODEX_TEST_PROMPT" ||
 first_run_dir="${task_output##*run files in }"
 [ -s "$first_run_dir/events.jsonl" ] || fail "codex-task did not keep the events in $first_run_dir"
 
-task_output="$(bash "$CODEX_TASK" --resume thread-123 --prompt "Send the draft." 2>/dev/null)"
+CODEX_TEST_UNAME=Linux bash "$CODEX_TASK" --use slack --prompt "Read channel." >/dev/null 2>&1
+grep -q '^<playbook name="slack">$' "$CODEX_TEST_PROMPT" || fail "codex-task did not allow --use slack on Linux"
+
+task_output="$(CODEX_TEST_UNAME=Linux bash "$CODEX_TASK" --resume thread-123 --prompt "Send the draft." 2>/dev/null)"
 grep -q -- '^exec resume --skip-git-repo-check --json --output-last-message [^ ]*/result.md thread-123 -$' "$CODEX_TEST_ARGS" ||
   fail "codex-task did not resume the session: $(cat "$CODEX_TEST_ARGS")"
 [ "${task_output##*run files in }" != "$first_run_dir" ] || fail "codex-task reused a run directory"
 
-bash "$CODEX_TASK" --use slack --use chrome --prompt "Attach /tmp/a.png." >/dev/null 2>&1
+CODEX_TEST_UNAME=Darwin bash "$CODEX_TASK" --use slack --use chrome --prompt "Attach /tmp/a.png." >/dev/null 2>&1
 grep -q '^<playbook name="slack">$' "$CODEX_TEST_PROMPT" || fail "codex-task did not add the slack playbook"
 grep -q 'slack_complete_file_upload' "$CODEX_TEST_PROMPT" || fail "the slack playbook content is missing"
 grep -q '^<playbook name="chrome">$' "$CODEX_TEST_PROMPT" || fail "codex-task did not add a second playbook"
 [ "$(grep -n '^<playbook name="slack">$' "$CODEX_TEST_PROMPT" | cut -d: -f1)" -lt \
   "$(grep -n '^<task>$' "$CODEX_TEST_PROMPT" | cut -d: -f1)" ] || fail "codex-task put the playbook after the task"
 
-task_output="$(bash "$CODEX_TASK" --use computer-use --prompt "ASK_FOR_CONFIRMATION" 2>/dev/null)"
+task_output="$(CODEX_TEST_UNAME=Darwin bash "$CODEX_TASK" --use computer-use --prompt "ASK_FOR_CONFIRMATION" 2>/dev/null)"
 grep -q '^codex-task: Codex is waiting for confirmation' <<<"$task_output" ||
   fail "codex-task did not flag the confirmation request: $task_output"
 grep -q -- '--resume thread-123 --prompt' <<<"$task_output" ||

@@ -24,8 +24,8 @@ absolute path of any file to attach.
 
 --use adds a playbook with the tools and steps for one kind of task:
   slack         reading, drafts, posts, threads, scheduled posts, and file uploads
-  computer-use  macOS desktop apps through Computer Use
-  chrome        the user's Chrome through the Chrome plugin
+  computer-use  macOS desktop apps through Computer Use (macOS only)
+  chrome        the user's Chrome through the Chrome plugin (macOS only)
 
 The caller must name only actions the user has approved. Codex is told that
 the named actions are approved and that it must take no other external or
@@ -103,6 +103,20 @@ for playbook in ${playbooks[@]+"${playbooks[@]}"}; do
     echo "codex-task: unknown playbook: $playbook (available:${available:- none in $playbook_dir})" >&2
     exit 2
   fi
+done
+host_os=""
+for playbook in ${playbooks[@]+"${playbooks[@]}"}; do
+  case "$playbook" in
+    computer-use | chrome)
+      if [[ -z "$host_os" ]]; then
+        host_os="$(uname -s)"
+      fi
+      if [[ "$host_os" != "Darwin" ]]; then
+        echo "codex-task: --use $playbook is macOS-only (current OS: ${host_os:-unknown}). On Linux, use headless browser CLIs (agent-browser / playwright-cli) or the Homeport shared browser instead." >&2
+        exit 2
+      fi
+      ;;
+  esac
 done
 for command_name in codex jq; do
   if ! command -v "$command_name" >/dev/null 2>&1; then

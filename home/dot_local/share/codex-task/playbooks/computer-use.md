@@ -1,6 +1,6 @@
 # Computer Use playbook
 
-Use the Computer Use plugin through `node_repl`, following its `computer-use` skill.
+macOS only. Use the Computer Use plugin through `node_repl`, following its `computer-use` skill.
 
 - Bootstrap once per `node_repl` session: `globalThis.sky = (await import("@oai/sky")).sky;`
 - Start with `sky.get_app_state({ app })`, which also launches the app. Pass the display name or bundle ID, for example Slack `com.tinyspeck.slackmacgap`, Chrome `com.google.Chrome`, Finder `com.apple.finder`, or Notes `com.apple.Notes`. Call `sky.list_apps()` only when the name does not resolve.

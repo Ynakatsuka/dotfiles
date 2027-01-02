@@ -189,6 +189,62 @@ CCV (Claude Code Viewer) runs only on Linux hosts, so `~/.config/ccv-preview/`, 
 deploy only there. `~/.claude/scripts/statusline.sh` routes the Claude Code
 status line through that proxy on Linux and runs `ccusage` directly elsewhere.
 
+### OS Boundary, UAT Separation, and Host Cleanup
+
+`codex-task` enforces the macOS/Linux boundary with `uname -s`: `--use computer-use` and `--use chrome` exit immediately with status `2` on non-macOS hosts and direct Linux workflows to headless browser CLIs (`agent-browser` / `playwright-cli`) or the Homeport shared browser. UAT accounts are kept separate from agent subscription accounts: standard UAT defaults to a clean headless browser with a dedicated test account (via `op` CLI or test config), and only SSO/passkey-required UAT uses the macOS Chrome InsightX work profile or a dedicated UAT profile.
+
+Managed templates (`home/.chezmoitemplates/claude-settings.json`, `home/dot_codex/private_config.toml.tmpl`) do not define Claude Slack MCP servers or hardcoded Codex `node_repl` entries. Clean up unmanaged host-local duplicates once per machine:
+
+#### macOS one-shot verification and cleanup
+
+1. Inspect `~/.codex/config.toml` for duplicate `node_repl` tables before applying dotfiles (keep the active ChatGPT-owned registration; remove only duplicate blocks after backing up):
+
+   ```bash
+   rg -n '^\[mcp_servers(\."?node_repl"?|\b)|node_repl' ~/.codex/config.toml
+   cp -n ~/.codex/config.toml "$HOME/.codex/config.toml.bak.$(date +%Y%m%d-%H%M%S)"
+   # If duplicate [mcp_servers.node_repl] blocks exist, edit ~/.codex/config.toml to keep one valid entry, then verify:
+   python3 -c 'import pathlib, tomllib; tomllib.loads(pathlib.Path.home().joinpath(".codex/config.toml").read_text()); print("TOML OK")'
+   ```
+
+2. Apply dotfiles and run the local environment checks in one pass:
+
+   ```bash
+   chezmoi git pull -- --ff-only && chezmoi diff && chezmoi apply -v
+   if [ -f ~/.claude.json ]; then
+     jq '.mcpServers // {} | keys' ~/.claude.json
+   else
+     echo "~/.claude.json not found"
+   fi
+   # If "slack" appears in ~/.claude.json, remove it:
+   # claude mcp remove -s user slack
+
+   # Chrome profiles and NativeMessagingHosts (confirm 1-to-1 InsightX work / dedicated UAT profile mapping)
+   jq -r '.profile.info_cache | to_entries[] | "\(.key)\t\(.value.name)\t\(.value.user_name // "-")"' \
+     "$HOME/Library/Application Support/Google/Chrome/Local State"
+   ls -la "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts" \
+     "/Library/Google/Chrome/NativeMessagingHosts" 2>/dev/null || true
+
+   # Non-interactive 1Password CLI check
+   op --version && op whoami --format json | jq '{email, url, account_uuid}'
+   op item list --categories Login --format json | jq 'length'
+
+   # Open macOS Accessibility & Screen Recording settings to verify ChatGPT / Codex permissions
+   open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+   open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+   ```
+
+   In Chrome, verify that the Codex/ChatGPT extension and Native Messaging host target only the InsightX work profile or a dedicated UAT profile (1-to-1), without mixing personal profiles.
+
+#### Linux local duplicate Slack MCP cleanup
+
+Claude Code's runtime `~/.claude.json` is outside dotfiles management. Remove any user-scope `slack` MCP entry on Linux:
+
+```bash
+jq '.mcpServers // {} | keys' ~/.claude.json
+claude mcp remove -s user slack
+jq '.mcpServers // {} | keys' ~/.claude.json
+```
+
 ### RTK Command Rewriting
 
 RTK reduces token-heavy shell output. Codex is instructed to invoke it directly, while Claude Code uses the Bash `PreToolUse` hooks in `home/.chezmoitemplates/claude-settings.json`:

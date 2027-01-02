@@ -8,11 +8,11 @@
 - A `PostToolUse` hook replaces Git diffs and search results over 16,000 bytes with their beginning, the total line count, and the commands for the rest. `exec_command` rejects with that text, so print the rejection reason. Narrow the paths or pattern first. When every line matters, as in a code review, run every listed command, two per `exec` cell.
 - `exec_command` returns within 30 seconds; an empty `write_stdin` poll returns as soon as the command exits. For longer commands, wait in the same `exec` cell: `let r = await tools.exec_command({cmd, workdir, yield_time_ms: 30000}); while (r.session_id) { text(r.output); r = await tools.write_stdin({session_id: r.session_id, yield_time_ms: 300000}); } text(r);`
 - Pass `yield_time_ms: 300000` to `wait`. Never poll with shorter waits or `sleep`; check at most once every 5 minutes. For external state such as CI, run a command that exits when it settles (`gh pr checks --watch` or an until-loop) and wait for it the same way.
-- For Slack or macOS Computer Use tasks, follow the playbooks under `~/.local/share/codex-task/playbooks/` (`slack.md`, `computer-use.md`).
+- For Slack, macOS Chrome, or macOS Computer Use tasks, follow the playbooks under `~/.local/share/codex-task/playbooks/` (`slack.md`, `chrome.md`, `computer-use.md`). The Chrome plugin and Computer Use are macOS-only; on Linux, use headless browser CLIs (`agent-browser` / `playwright-cli`) or the Homeport shared browser.
 
 ## Codex Computer Use
 
-- Use Computer Use only when the user explicitly requests it or the task needs a desktop app outside the browser.
+- macOS only. Use Computer Use only when the user explicitly requests it or the task needs a desktop app outside the browser.
 
 ## Codex Subagent Routing
 

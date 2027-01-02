@@ -4,5 +4,5 @@
 
 - A `PreToolUse` hook rewrites supported Bash commands through `rtk` to reduce output tokens. Use native commands for exact raw output or syntax that RTK does not support, and surface hook warnings rather than assuming a rewrite succeeded.
 - A `PreToolUse` guard denies unbounded `Read` and `cat` of files over 350 lines. Search for the relevant section or set `offset` and `limit` for exact reads. To summarize large or several related files, run `bulk-read --question "<specific question>" <file>...`. It sends those files verbatim and returns a summary. Verify exact details before editing.
-- Delegate Computer Use to Codex with `codex-task --use computer-use --prompt-file <file>`, following the same steps as the Slack rule above. Do not use Claude's own Computer Use or Slack tools.
+- On macOS only, delegate Computer Use to Codex with `codex-task --use computer-use --prompt-file <file>`, following the same steps as the Slack rule above (on Linux, `--use computer-use` and `--use chrome` are unavailable; use headless CLIs or the Homeport shared browser). Do not use Claude's own Computer Use or Slack tools.
 - When a referenced skill is not in the surfaced skill list, check `~/.claude/skills/` before reporting it missing.
