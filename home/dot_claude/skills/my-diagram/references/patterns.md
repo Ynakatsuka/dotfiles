@@ -30,6 +30,8 @@ CSS variables for anything else: `--ink`, `--muted`, `--line`, `--border`, `--su
 ## Crossing a boundary
 
 What sits on which side, and what passes through. Color only the crossing the reader must notice.
+For a Homeport decision note fitting within 2–10 nodes, 1–4 zones, and 1–14 edges (no self-loops),
+prefer built-in `chapters[].graph` (`layout: "layers"`) instead of rendering a PNG.
 
 ```html
 <h1>社外へ出るのは住所だけ</h1>
@@ -57,7 +59,9 @@ What sits on which side, and what passes through. Color only the crossing the re
 
 ## States with a loop and a merge
 
-Where work comes back, and where separate paths meet again.
+Where work comes back, and where separate paths meet again. For a Homeport decision note fitting
+within 2–10 nodes and 1–14 edges (no self-loops), prefer built-in `chapters[].graph`
+(`layout: "flow"`) instead of rendering a PNG.
 
 ```html
 <h1>失敗した送信は2つの道で戻る</h1>

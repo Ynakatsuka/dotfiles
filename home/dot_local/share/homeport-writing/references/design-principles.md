@@ -38,7 +38,7 @@
 - 節は中身を表す `h2` の見出しで区切る。1段落に1つの話題を2〜3文で書き、長くなったら段落を分ける。出典: [GOV.UK Clear structure](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-structure/)
 - 書き上げた本文は `gemini-polish.md` の手順で Gemini に日本語を整えてもらい、事実・数値・識別子を元と照合する。
 
-- 平易な言葉で、主語と動詞をはっきりさせ、一文を短くする。専門用語は初出で説明する。出典: [GOV.UK Clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/)
+- 平易な言葉で、主語と動詞をはっきりさせ、一文を短くする。プロジェクトや資料固有の用語は初出で1文で説明する（一般的な業界用語の解説は省く）。出典: [GOV.UK Clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/)
 - 見出しは中身を表す言葉にし、大事な語を前に置く。「概要」のような汎用の見出しは使わない。出典: [GOV.UK Clear structure](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-structure/)
 - リンクの文言はリンク先の名前にする。「こちら」「詳細」は使わない。出典: [GOV.UK Add links](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/add-links/)
 - 画像の `alt` には、何が写っているかを一言で書く。
