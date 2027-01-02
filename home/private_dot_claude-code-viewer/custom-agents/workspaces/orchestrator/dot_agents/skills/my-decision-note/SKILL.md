@@ -28,7 +28,7 @@ Every item that waits for the user gets a note.
 
 | Template | Use it for | Main parts (besides `conclusion`) |
 |---|---|---|
-| `story` | Default for multi-point work: business reports, approval/ops investigations, design comparisons, explanations, proposals, estimates, experiments | `chapters` (1–7), each with a 1-sentence `conclusion` and up to 2 figures (`table`, `comparison`, `bars`, `intervals`, `flow`, `graph`, `image`) |
+| `story` | Default for multi-point work: business reports, approval/ops investigations, design comparisons, explanations, proposals, estimates, experiments | `chapters` (1–7), each with a short `heading`, up to 2 figures (`table`, `comparison`, `bars`, `intervals`, `flow`, `graph`, `image`), and a 1-sentence `conclusion` |
 | `short` | One quick question, notice, or reply draft | `points`, `steps`, `draft` (plus optional `remaining`, `links`, `checks`) |
 | `verify` | Checking a finished screen or PR change | `checks`, before/after `images` |
 | `incident` | A failure, cause chain, and fix | `incident`, `timeline` |
@@ -39,9 +39,12 @@ Every item that waits for the user gets a note.
 **Omit `note.template` by default**; Homeport picks it from the parts given (`verify` for
 `confirmation: "verification"` with `checks`/`images`, `incident` for `incident`, then `story`
 whenever `chapters` is given). Never pass `"template": "result"`, `"compare"`, or `"short"`
-alongside `chapters`. With 2 or more chapters, Homeport builds an opening table of contents from
-each chapter's 1-sentence `conclusion`. Non-`verify` templates fold `checks` cleanly at the end.
-All templates accept top-level `glossary`, `inquiry`, `remaining`, and `links`.
+alongside `chapters`. Homeport automatically extracts up to 3 headline metrics into a strip under
+the opening conclusion from `metrics`/`bars` (omitted when none exist). With 2 or more chapters,
+it builds a borderless opening index from each chapter's short `heading` (keep each `heading`
+brief and scannable) and renders every chapter visual-first (`heading` → figures → `conclusion`
+and `points`). Non-`verify` templates fold `checks` cleanly at the end. All templates accept
+top-level `glossary`, `inquiry`, `remaining`, and `links`.
 
 ## 2. Write the content
 
@@ -63,9 +66,10 @@ preferences. Also:
   List unmeasured items in `caveats` as 「未測定: …」. When `bars` or `metrics` is full, drop an
   improvement before a worse number.
 - **Glossary (`note.glossary`)**: optional, 1–8 entries of `{ term (<=60), meaning (<=180) }`
-  (unique terms ignoring case/NFKC). Rendered as a collapsible glossary bar (right under the TOC in
-  a 2+-chapter `story`, or right under the verdict otherwise) with dotted-underline inline cues
-  (`注1` on first use) matching `term` verbatim in prose.
+  (unique terms ignoring case/NFKC). Rendered as a single-row collapsible glossary bar (right under
+  the opening index in a 2+-chapter `story`, or right under the conclusion otherwise) with subtle
+  dotted-underline inline links (no superscript markers; tapping opens the glossary bar) matching
+  `term` verbatim in prose.
   - Define **only** project-, product-, organization-, or model-specific terms, custom compounds,
     or internal acronyms actually used in the note, each in one plain sentence grounded in the
     session. Prefer plain words over internal symbols (`F3`, `r5`, `2A`).
