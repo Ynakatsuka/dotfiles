@@ -17,9 +17,9 @@ connector for public read-only questions they can answer.
 
 | Work | Browser |
 |---|---|
-| Development app, automated check, or isolated screenshot | Fresh headless profile. Use the project's Playwright setup when available. |
-| On Mac, ordinary site work or work needing the user's sign-in, passkey, extensions, tabs, password manager, or live view | The user's Chrome through the signed-in browser integration. Use headless on Mac for scripted work, extraction without user state, or login with 1Password credentials under Stored credentials. |
-| On Linux | Headless; sign in with 1Password credentials under Stored credentials when the task requires or approves it. For steps only the user can perform (a sign-in that cannot use 1Password, SMS/email/authenticator-app codes, passkeys, or CAPTCHAs), use a session browser tool that hands off that step; without one, report the site and precise blocker. |
+| Development app, standard UAT, automated check, or isolated screenshot | Fresh headless profile (`agent-browser` / `playwright-cli`, or the project's Playwright setup when available) with a dedicated test account (1Password `op` CLI or test configuration). Keep UAT accounts separate from agent subscription accounts. |
+| On Mac (`Darwin`), work needing the user's Chrome sign-in, SSO, passkey, extensions, tabs, password manager, or live view | The user's Chrome through the signed-in browser integration. For UAT that requires SSO or passkeys, use the InsightX work profile or a dedicated UAT profile. Use headless on Mac for standard UAT, scripted work, extraction without user state, or login with 1Password credentials under Stored credentials. |
+| On Linux | Headless (`agent-browser` / `playwright-cli`); sign in with 1Password credentials under Stored credentials when the task requires or approves it. Never call `codex-task --use chrome` or `--use computer-use` (macOS-only). For steps only the user can perform (SSO or sign-in that cannot use 1Password, SMS/email/authenticator-app codes, passkeys, or CAPTCHAs), use the Homeport shared browser / session browser tool that hands off that step; without one, report the site and precise blocker. |
 
 Follow the approved scope through the requested outcome. Ask when an action is outside that scope,
 irreversible, or requires the user. On browser failure, report the error and name the browser you
@@ -29,16 +29,18 @@ happened. If the outcome is still unknown, ask before repeating it.
 ## Client differences
 
 - **Claude Code:** Delegate browser work with `codex-task --prompt-file <file>`. Add `--use chrome`
-  for signed-in Chrome. Include exact URLs, input, authorized actions and absolute attachment or
-  output paths. Background long runs and check the reported tool calls and result. Relay a user
-  decision and continue with the printed `--resume` command. If delegation fails, report it, check
-  completed actions, then continue from the first unfinished step. Use Claude in Chrome through
-  `chrome-browser` for the signed-in route when needed. Run project tests and local mock rendering
-  from `my-visual` directly.
-- **Codex:** Use the Chrome plugin for the signed-in route.
-- **Gemini:** Run the headless CLI directly. For the signed-in route, use an available signed-in
-  integration or `codex-task --use chrome --prompt-file <file>` when available. If neither is
-  available, report the blocked step.
+  on macOS only for signed-in Chrome (or use Claude in Chrome through `chrome-browser` on macOS when
+  needed). On Linux, never pass `--use chrome` or `--use computer-use`; use headless CLIs or the
+  Homeport shared browser instead. Include exact URLs, input, authorized actions and absolute
+  attachment or output paths. Background long runs and check the reported tool calls and result.
+  Relay a user decision and continue with the printed `--resume` command. If delegation fails,
+  report it, check completed actions, then continue from the first unfinished step. Run project
+  tests and local mock rendering from `my-visual` directly.
+- **Codex:** On macOS, use the Chrome plugin for the signed-in route. On Linux, use headless CLIs
+  or the Homeport shared browser.
+- **Gemini:** Run the headless CLI directly. On macOS, use an available signed-in integration or
+  `codex-task --use chrome --prompt-file <file>` for the signed-in route. On Linux, use the Homeport
+  shared browser when available; otherwise report the blocked step.
 
 ## Headless
 

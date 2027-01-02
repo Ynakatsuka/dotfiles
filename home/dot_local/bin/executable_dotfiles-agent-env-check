@@ -5,7 +5,218 @@ set -euo pipefail
 ZSH_BIN="$(command -v zsh)"
 CURRENT_USER="${USER:-$(id -un)}"
 CURRENT_LOGNAME="${LOGNAME:-$CURRENT_USER}"
-REQUIRED_COMMANDS="codex gh uv ruff gcloud jq yq fd rg ast-grep rtk"
+REQUIRED_COMMANDS="codex gh uv ruff gcloud jq yq fd rg ast-grep rtk python3"
+
+IFS= read -r -d '' check_script <<'ZSH' || true
+missing=""
+for command_name in ${=REQUIRED_COMMANDS}; do
+  if ! command -v "$command_name" >/dev/null 2>&1; then
+    missing="${missing}${missing:+ }${command_name}"
+  fi
+done
+if [ -n "$missing" ]; then
+  printf "Missing commands in a clean non-interactive zsh: %s\n" "$missing" >&2
+  exit 1
+fi
+
+external_dir="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-agent-env-check.XXXXXX")"
+cleanup() {
+  rm -rf -- "$external_dir"
+}
+trap cleanup EXIT
+
+case "$external_dir" in
+  "$HOME"/*)
+    printf "Agent environment probe must run outside HOME: %s\n" "$external_dir" >&2
+    exit 1
+    ;;
+esac
+
+cd "$external_dir"
+codex --version >/dev/null
+
+check_status=0
+
+claude_json="$HOME/.claude.json"
+if [ -f "$claude_json" ]; then
+  slack_keys=""
+  if ! slack_keys="$(jq -s -r '
+    if length != 1 or (.[0] | type) != "object" then
+      error("expected a single top-level JSON object")
+    elif (.[0].mcpServers | type) == "object" then
+      [.[0].mcpServers | keys[] | select(ascii_downcase == "slack")] | join("\n")
+    else
+      ""
+    end
+  ' "$claude_json")"; then
+    printf "Invalid JSON in %s; fix the file before continuing.\n" "$claude_json" >&2
+    check_status=1
+  elif [ -n "$slack_keys" ]; then
+    slack_summary="$(printf "%s\n" "$slack_keys" | paste -sd "," -)"
+    printf "Duplicate user-scope Slack MCP server in %s (%s). Claude Code must delegate Slack to Codex via codex-task instead.\n" \
+      "$claude_json" "$slack_summary" >&2
+    printf "%s\n" "$slack_keys" | while IFS= read -r key; do
+      [ -n "$key" ] || continue
+      printf "  Remove with: claude mcp remove -s user %q\n" "$key" >&2
+    done
+    printf "  Verify with: jq '.mcpServers // {} | keys' ~/.claude.json\n" >&2
+    check_status=1
+  fi
+fi
+
+codex_config="$HOME/.codex/config.toml"
+if [ -f "$codex_config" ]; then
+  if ! python3 -B - "$codex_config" <<'PY'
+import pathlib
+import re
+import sys
+
+config_path = pathlib.Path(sys.argv[1])
+if sys.version_info < (3, 11):
+    sys.stderr.write(
+        f"Python 3.11+ is required to validate {config_path} "
+        f"(found {sys.version.split()[0]}); run `mise install python`.\n"
+    )
+    sys.exit(1)
+
+import tomllib
+
+text = config_path.read_text(encoding="utf-8")
+
+
+def fmt_key(value):
+    s = str(value)
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in s):
+        return ascii(s)
+    return s
+
+
+def strip_multiline_strings(raw):
+    """Replace contents of TOML multiline strings with blank lines so header scanning ignores them."""
+    out = []
+    i = 0
+    n = len(raw)
+    in_ml = None
+    in_single_line = None
+    while i < n:
+        ch = raw[i]
+        if in_ml is not None:
+            if in_ml == '"""' and ch == "\\" and i + 1 < n:
+                if raw[i + 1] == "\n":
+                    out.append("\n")
+                i += 2
+                continue
+            if raw[i : i + 3] == in_ml:
+                in_ml = None
+                i += 3
+                continue
+            if ch == "\n":
+                out.append("\n")
+            i += 1
+            continue
+        if in_single_line is not None:
+            if in_single_line == '"' and ch == "\\" and i + 1 < n:
+                out.append(raw[i : i + 2])
+                i += 2
+                continue
+            out.append(ch)
+            if ch == in_single_line or ch == "\n":
+                in_single_line = None
+            i += 1
+            continue
+        if ch == "#":
+            end = raw.find("\n", i)
+            if end == -1:
+                break
+            out.append("\n")
+            i = end + 1
+            continue
+        if raw[i : i + 3] in ('"""', "'''"):
+            in_ml = raw[i : i + 3]
+            i += 3
+            continue
+        if ch in ('"', "'"):
+            in_single_line = ch
+            out.append(ch)
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+header_re = re.compile(
+    r"""^\s*\[\s*mcp_servers\s*\.\s*(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))(?:\s*\.\s*([^\]]+?))?\s*\]\s*$"""
+)
+header_lines = {}
+for lineno, line in enumerate(strip_multiline_strings(text).splitlines(), 1):
+    match = header_re.match(line)
+    if not match:
+        continue
+    key = match.group(1) or match.group(2) or match.group(3)
+    subtable = re.sub(r"\s+", "", match.group(4) or "")
+    normalized = re.sub(r"[^a-z0-9]+", "_", key.lower()).strip("_")
+    if normalized == "node_repl":
+        header_lines.setdefault((key, subtable), []).append(lineno)
+
+duplicate_headers = {
+    table: lines for table, lines in header_lines.items() if len(lines) > 1
+}
+
+
+def print_node_repl_remediation():
+    sys.stderr.write(
+        "  Inspect: rg -n '^\\[mcp_servers(\\.\"?node_repl\"?|\\b)|node_repl' ~/.codex/config.toml\n"
+        "  Backup:  cp -n ~/.codex/config.toml \"$HOME/.codex/config.toml.bak.$(date +%Y%m%d-%H%M%S)\"\n"
+        "  Fix:     keep one valid ChatGPT-owned [mcp_servers.node_repl] block, remove duplicates, then verify (Python 3.11+):\n"
+        "           python3 -c 'import pathlib, tomllib; tomllib.loads(pathlib.Path.home().joinpath(\".codex/config.toml\").read_text()); print(\"TOML OK\")'\n"
+    )
+
+
+try:
+    data = tomllib.loads(text)
+except tomllib.TOMLDecodeError as exc:
+    sys.stderr.write(f"Invalid TOML in {config_path}: {exc}\n")
+    if duplicate_headers:
+        details = ", ".join(
+            f"[mcp_servers.{fmt_key(key)}{('.' + sub) if sub else ''}] (lines {','.join(str(n) for n in lines)})"
+            for (key, sub), lines in sorted(duplicate_headers.items())
+        )
+        sys.stderr.write(
+            f"Duplicate node_repl MCP table in {config_path}: {details}.\n"
+        )
+        print_node_repl_remediation()
+    elif "node_repl" in str(exc):
+        print_node_repl_remediation()
+    sys.exit(1)
+
+mcp_servers = data.get("mcp_servers")
+if isinstance(mcp_servers, dict):
+    node_repl_keys = []
+    for name, cfg in mcp_servers.items():
+        if not isinstance(cfg, dict):
+            continue
+        cmd = cfg.get("command")
+        cmd_base = pathlib.PurePath(cmd).name if isinstance(cmd, str) and cmd else ""
+        env_map = cfg.get("env")
+        has_trusted = isinstance(env_map, dict) and "NODE_REPL_TRUSTED_SERVICES" in env_map
+        if cmd_base == "node_repl" or has_trusted:
+            node_repl_keys.append(name)
+    if len(node_repl_keys) > 1:
+        formatted = ", ".join(fmt_key(name) for name in sorted(node_repl_keys))
+        sys.stderr.write(
+            f"Duplicate node_repl MCP server entries in {config_path}: {formatted}.\n"
+        )
+        print_node_repl_remediation()
+        sys.exit(1)
+PY
+  then
+    check_status=1
+  fi
+fi
+
+exit "$check_status"
+ZSH
 
 env -i \
   HOME="$HOME" \
@@ -15,33 +226,6 @@ env -i \
   PATH="/usr/local/bin:/usr/bin:/bin" \
   TERM="${TERM:-dumb}" \
   REQUIRED_COMMANDS="$REQUIRED_COMMANDS" \
-  "$ZSH_BIN" -lc '
-    missing=""
-    for command_name in ${=REQUIRED_COMMANDS}; do
-      if ! command -v "$command_name" >/dev/null 2>&1; then
-        missing="${missing}${missing:+ }${command_name}"
-      fi
-    done
-    if [ -n "$missing" ]; then
-      printf "Missing commands in a clean non-interactive zsh: %s\n" "$missing" >&2
-      exit 1
-    fi
-
-    external_dir="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-agent-env-check.XXXXXX")"
-    cleanup() {
-      rm -rf -- "$external_dir"
-    }
-    trap cleanup EXIT
-
-    case "$external_dir" in
-      "$HOME"/*)
-        printf "Agent environment probe must run outside HOME: %s\n" "$external_dir" >&2
-        exit 1
-        ;;
-    esac
-
-    cd "$external_dir"
-    codex --version >/dev/null
-  '
+  "$ZSH_BIN" -lc "$check_script"
 
 echo "dotfiles-agent-env-check: OK"

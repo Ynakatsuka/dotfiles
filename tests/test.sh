@@ -36,6 +36,7 @@ register test-codex-skills-link bash tests/test-codex-skills-link.sh 'bash chezm
 register test-decrypt-age-key bash tests/test-decrypt-age-key.sh 'bash chezmoi'
 register test-delegation bash tests/test-delegation.sh 'bash chezmoi jq python3'
 register test-disk-tree bash tests/test-disk-tree.sh 'bash python3'
+register test-dotfiles-agent-env-check bash tests/test-dotfiles-agent-env-check.sh 'bash jq python3 zsh'
 register test-dotfiles-brew-upgrade bash tests/test-dotfiles-brew-upgrade.sh 'bash'
 register test-dotfiles-mise-up bash tests/test-dotfiles-mise-up.sh 'bash jq'
 register test-gbc zsh tests/test-gbc.zsh 'zsh git'

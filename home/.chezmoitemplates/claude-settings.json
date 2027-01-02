@@ -6,7 +6,9 @@
     "defaultMode": "bypassPermissions",
     "disableAutoMode": "disable",
     "deny": [
-      "NotebookEdit"
+      "NotebookEdit",
+      "mcp__slack__*",
+      "mcp__claude_ai_Slack__*"
     ]
   },
   "hooks": {
