@@ -3,13 +3,13 @@ name: my-diagram
 description: >-
   Draws phone-readable structure diagrams as 2x PNG for reports, investigations, design
   comparisons, explanations, and proposals (「図解」「構成図」「フロー図」「因果図」「比較図」
-  「状態遷移図」「シーケンス図」): what crosses a boundary, merges and loops, exchanges over time,
-  two-axis maps, and changes in a structure. Draws free-form SVG/HTML and checks text size and
-  overflow before capture. Use on a user request or, without one, when a report or delegated task
-  has a structure that text or a table cannot show at a glance. Not for tables, numbers, stages,
-  checks, or straight step lists that Homeport reports and notes draw themselves, UI mockups
-  (my-visual), long design rationale (my-explain), or Inbox note text (the `note` of
-  `post_inbox_item`).
+  「状態遷移図」「シーケンス図」): exchanges over time, two-axis maps, structural diffs, and
+  boundaries or branching/looping graphs beyond Homeport's built-in limits. Draws free-form
+  SVG/HTML and checks text size and overflow before capture. Use on a user request or, without one,
+  when a report or delegated task has a structure that text, tables, or Homeport's built-in parts
+  cannot show at a glance. Not for tables, numbers, range/baseline intervals, compact decision-note
+  graphs (`chapters[].graph`), stages, checks, straight step lists, UI mockups (my-visual), long
+  design rationale (my-explain), or Inbox note text (the `note` of `post_inbox_item`).
 compatibility: >-
   Needs python3 (standard library only) and agent-browser on PATH (playwright-cli as fallback)
   with local Chromium for 2x PNG capture. Works offline.
@@ -22,34 +22,32 @@ picture that proves it.
 
 ## 1. Decide whether to draw
 
-Draw when the claim is about **how things connect**, and a sentence or a table would make the
-reader rebuild that in their head:
+Draw when the claim is about **how things connect**, and neither a sentence, a table, nor
+Homeport's built-in parts can show it at a glance:
 
-| The claim is about | Draw |
+| The claim is about | Draw with `my-diagram` |
 |---|---|
-| What sits inside or outside, and what crosses the line | Boundary diagram |
-| Work that comes back, or paths that meet again | States with loops and merges |
-| Who does what while someone else waits | Lanes over time |
+| Who does what while someone else waits | Lanes over time (sequence) |
 | Where candidates fall on two independent axes | Two-by-two map |
 | Which parts of a structure are removed and added | One structure with the difference marked |
+| Boundaries or branching/merging/looping flows in a **report** or standalone doc, or exceeding decision-note `graph` limits (>10 nodes, >4 zones, >14 edges, or self-loops) | Boundary diagram or states with loops and merges |
 
 Do not draw what Homeport draws itself. Give it the data instead:
 
-| Content | Homeport part |
+| Content | Homeport built-in part |
 |---|---|
 | Rows and columns, facts per item | `table` |
-| Before and after numbers | `bars` |
-| Values with a range of noise | `intervals` (report) |
+| Before and after numbers (auto-displays ratio `×` when `unit !== "%"` and `before`/`after` are positive and differ) | `bars` |
+| Ranges, estimate bounds, or baseline comparisons (budget, effort, SLA/latency, KPI spans, CIs) | `intervals` (report and note `chapters[].intervals`) |
+| Branching/merging/looping flows (approvals, handoffs, cause trees, pipelines) or named boundary zones (orgs, permissions, systems) within 2–10 nodes, 1–4 zones, 1–14 edges, no self-loops | `graph` (note `chapters[].graph`: `layout: "flow"` or `"layers"`) |
 | Options and how they differ | `comparison` |
 | Stages of a plan, what happens if, when to stop | `stages`, `branches`, `stops` (report) or `plan` (note) |
-| Cost | `cost` (report) |
-| How sure each cause is | `evidence` (report) |
-| Pass or fail against a line | `criteria` (report) or `checks` (note) |
-| Audit findings | `findings` (report) |
+| Cost / evidence / criteria / checks / findings | `cost`, `evidence`, `criteria`, `findings` (report) or `checks` (note) |
 | 2 to 6 steps in one straight line | `flow` |
 
 "Report" is the JSON of `get_report_guide` and `register_artifact`; "note" is the `note` of
-`post_inbox_item`. Where neither is available, use a Markdown table or list.
+`post_inbox_item` (at most 2 figures per chapter, at most 1 `image`). Where neither is available,
+use a Markdown table or list.
 
 **Never put a list into boxes.** If the picture is a stack of cards joined by downward arrows, or
 if it still makes sense with every line removed, it is a list: use the part above or plain text.

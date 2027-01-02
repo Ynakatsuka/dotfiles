@@ -62,6 +62,7 @@ register test-scheduled-maintenance bash tests/test-scheduled-maintenance.sh 'ba
 register test-session-resume bash tests/test-session-resume.sh 'bash python3 zsh'
 register test-update-bootstrap bash tests/test-update-bootstrap.sh 'bash awk mise'
 register test-url-boundary-hook bash tests/test-url-boundary-hook.sh 'bash python3'
+register homeport-writing unittest tests/homeport-writing 'python3'
 register my-better unittest home/dot_claude/skills/my-better/tests 'python3'
 register my-diagram unittest home/dot_claude/skills/my-diagram/tests 'python3'
 register my-explain unittest home/dot_claude/skills/my-explain/tests 'python3'

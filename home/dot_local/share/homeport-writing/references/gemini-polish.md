@@ -11,10 +11,10 @@
 
 ### 判断ノート
 
-`conclusion` を1つ、箇条の欄（`points`、`caveats`、`remaining` など）を欄ごとに1つ、`chapters` は各章の `conclusion` を上から並べて1つのブロックにする。`original` は1項目を1行で書く。各ブロックの `guidance` には次をそのまま入れる。
+`conclusion` を1つ、箇条の欄（`points`、`caveats`、`remaining` など）を欄ごとに1つ、`chapters` は各章の `conclusion` を上から並べて1つのブロックにする。`glossary` の `meaning` や `graph`・`intervals` の短い説明文（`caption`・`note`）を整える場合も同じ形式で別ブロックにし、`glossary[].term`・`graph` の ID・`intervals` の数値欄は書き換え対象に入れない。`glossary` を使うノートでは `job.json` に `"glossary"` を含めるか `--glossary` で渡し、`glossary[].term` の表記が本文中で変わらないことを照合する。`original` は1項目を1行で書く。各ブロックの `guidance` には次をそのまま入れる。
 
 ```text
-スマホで読む、判断のための文章。1行が1項目なので、行の数と順番を変えず、どの行も元より長くしない。見出し、記号、Markdown の装飾を足さない。数値、日付、`code` の中、「」の中の文言は一字も変えず、事実を足さない。
+スマホで読む、判断のための文章。1行が1項目なので、行の数と順番を変えず、どの行も元より長くしない。見出し、記号、Markdown の装飾を足さない。数値、符号（+ - − ± ×）、日付、`code` の中、「」の中の文言、用語集の見出し語は一字も変えず、事実を足さない。
 ```
 
 ### 長い解説
@@ -34,7 +34,7 @@ python3 "$HOME/.claude/skills/my-japanese-editor/scripts/rewrite_with_antigravit
 python3 "$HOME/.local/share/homeport-writing/scripts/check_facts.py" job.json result.json
 ```
 
-`check_facts.py` は、ブロックごとに `code`・URL・「」の文言・英数字の識別子・数値の落ちたものと増えたものを出し、差があれば終了コード 1 を返す。続けて自分で元と候補を読み比べる。
+`check_facts.py` は、ブロックごとに `code`・URL・「」の文言・`glossary` の用語（指定時）・英数字の識別子・符号付き数値や `±`・`×` の落ちたものと増えたものを出し、差があれば終了コード 1 を返す。続けて自分で元と候補を読み比べる。
 
 - 落ちた項目が経緯や試したことの記述だけなら、そのまま受け入れる。
 - 判断や理解に要る事実・数値・識別子が変わった、落ちた、増えた場合や、確度（予定と済み、推測と確認）や否定が変わった場合は、その点を `issues` に書いて `repair` を一度だけ実行する。判断ノートで行の数や順番が変わった場合も同じ。入力と出力の形は `$HOME/.claude/skills/my-japanese-editor/references/antigravity.md` のとおり。
